@@ -1,0 +1,1250 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { ChordLine } from "@/components/ChordLine";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { TapRange } from "@/components/TapRange";
+import { guessKey, KEYS, stripChords, transposeLyrics, type SongChords } from "@/lib/chords";
+import { groupSlides, hiddenSlideIndices, opensSection } from "@/lib/sections";
+import { arrangedEntries, effectiveArrangement } from "@/lib/arrangements";
+import { renderInline } from "@/lib/inline-format";
+import { MAX_SHOWN_LANGS, shownLangs } from "@/lib/multiling";
+import { cjkSerifStack, isLangCode, langDef, serifBaseStack, type LangCode } from "@/lib/langs";
+import { startsRoleRun, type Role } from "@/lib/song-roles";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ChevronDown, Pencil, Plus, X } from "lucide-react";
+import {
+  loadPrefs,
+  centeredTabScroll,
+  phoneQrColors,
+  phoneQrUrl,
+  phoneSetForLangs,
+  phoneSetHasChords,
+  savePrefs,
+  type FontFamily,
+  type PhoneSet,
+  type PhoneSlide,
+  type ViewerPrefs,
+} from "@/lib/phone-viewer";
+import { moveSwipe, startSwipe, swipeStep, type SwipeTrack } from "@/lib/set-swipe";
+
+/** QR overlay fade, in and out. */
+const QR_FADE_MS = 200;
+
+/** The font circles' letters, as on the remote's Template settings. */
+const FONT_SHORT: Record<FontFamily, { label: string; short: string }> = {
+  sans: { label: "Sans", short: "Sa" },
+  serif: { label: "Serif", short: "Se" },
+  mono: { label: "Mono", short: "Mo" },
+};
+/** Settings menu open/close animation (matches the duration-150 class). */
+const MENU_ANIM_MS = 150;
+
+// The phone gathering view, as a self-contained presentational component. Two
+// surfaces render it identically:
+//   · /g/<token> — congregants, fed by Supabase rows.
+//   · the presenter's "mobile" preview — the leader, fed by local library data.
+// Keeping one component is what makes the preview a faithful mirror.
+
+/** One passage (a run of verses) as it reads in each shown version: its
+ *  reference and the verses joined, per version, skipping versions the run has
+ *  no text for. */
+function passageByVersion(
+  run: PhoneSlide[],
+  versions: string[],
+): { version: string; ref?: string; text: string }[] {
+  const out: { version: string; ref?: string; text: string }[] = [];
+  for (const v of versions) {
+    const text = run
+      .map((s) => s.linesByVersion?.[v]?.trim() ?? "")
+      .filter(Boolean)
+      .join(" ");
+    if (!text) continue;
+    out.push({ version: v, ref: run[0]?.referencesByVersion?.[v] ?? run[0]?.reference, text });
+  }
+  return out;
+}
+
+const FONT_FAMILY_CSS: Record<FontFamily, string> = {
+  sans: "ui-sans-serif, system-ui, sans-serif",
+  // Chinese lines get phyto's own Chinese serif (see serifBaseStack).
+  serif: serifBaseStack("Georgia, serif"),
+  mono: "'Space Mono', monospace",
+};
+
+// Baseline reading-text size (in rem) before the viewer's font-size slider is applied.
+const BASE_FONT_REM = 1.5;
+
+const setHasChords = phoneSetHasChords;
+
+/** Every lyric line of a set, joined — the input `guessKey` needs when a song
+ *  has chords but was never given an explicit key in the editor. */
+function allLines(set: PhoneSet): string {
+  return (set.slides ?? []).flatMap((s) => s.lines ?? []).join("\n");
+}
+
+/** The key a set's chords are actually written in: the editor's own, or a
+ *  guess from the chords themselves when the leader never set one. This is
+ *  the baseline a viewer's own transpose choice moves away from. */
+function setWrittenKey(set: PhoneSet): string {
+  return set.chords?.key ?? guessKey(allLines(set)) ?? "C";
+}
+
+// ---------------------------------------------------------------------------
+// Root component
+// ---------------------------------------------------------------------------
+
+export function PhoneViewer({
+  sets,
+  hiddenBySet = {},
+  arrangementsBySet = {},
+  embedded = false,
+  showSettings = true,
+  activeId,
+  onActiveChange,
+  onChordChange,
+  onEditSet,
+  alwaysShowChords = false,
+  prefs: controlledPrefs,
+  onPrefsChange,
+  onAddSet,
+  menuExtra,
+  bare = false,
+}: {
+  /** One set with no tab bar and no menu (the set editor's Phone tab). */
+  bare?: boolean;
+  /** The leader's own live gathering, signed in: a + after the last tab adds
+   *  a set on the fly. */
+  onAddSet?: () => void;
+  /** More of the phone menu, under QR Code (the live link: account, Edit). */
+  menuExtra?: ReactNode;
+  sets: PhoneSet[];
+  /** Stable section keys hidden by the leader, keyed by set id. Those sections
+   *  are dropped from the rendered content — the same hiding the presenter does. */
+  hiddenBySet?: Record<string, string[]>;
+  /** Song arrangements (ordered section keys, repeats allowed), keyed by set
+   *  id. A song with one plays in that order instead of the hiding above. */
+  arrangementsBySet?: Record<string, string[]>;
+  /** Rendered inside the presenter as a preview: fill the parent (not the whole
+   *  screen) and don't touch document-level title/background. */
+  embedded?: boolean;
+  /** Show the hamburger settings menu. The presenter preview turns this off. */
+  showSettings?: boolean;
+  /** Drive the active tab from the outside (e.g. the presenter's set list).
+   *  When it changes, the viewer follows. */
+  activeId?: string | null;
+  /** Called whenever the active set changes from inside (tab tap / swipe), so
+   *  the caller can keep its own selection in sync. */
+  onActiveChange?: (setId: string) => void;
+  /** When provided, chord key/display changes are written back to the actual
+   *  set through this callback (and persist for everyone) instead of staying a
+   *  per-viewer override. The presenter preview passes this. */
+  onChordChange?: (setId: string, patch: { key?: string; display?: "letters" | "numbers" }) => void;
+  /** When provided, hovering the set body reveals a pencil that calls this with
+   *  the active set id (the presenter preview uses it to open the editor). */
+  onEditSet?: (setId: string) => void;
+  /** Controlled display prefs. When provided (with onPrefsChange), an external
+   *  panel drives the same prefs this view renders with (the presenter preview
+   *  uses this); otherwise the view keeps its own prefs. */
+  prefs?: ViewerPrefs;
+  onPrefsChange?: (prefs: ViewerPrefs) => void;
+  /** The leader's own preview (the phone gathering's Phone view): a song with
+   *  chords switched on always shows them, whatever this device's viewer
+   *  toggle says. The stored toggle is left untouched for /g. */
+  alwaysShowChords?: boolean;
+}) {
+  const [activeSetId, setActiveSetId] = useState<string | null>(activeId ?? sets[0]?.id ?? null);
+  const [activeTabId, setActiveTabId] = useState<string | null>(activeId ?? sets[0]?.id ?? null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const menuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrShown, setQrShown] = useState(false);
+  const qrTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Prefs are internal by default, or driven from outside when controlled.
+  const [internalPrefs, setInternalPrefs] = useState<ViewerPrefs>(loadPrefs);
+  const prefs = controlledPrefs ?? internalPrefs;
+  const setPrefs = (updater: ViewerPrefs | ((p: ViewerPrefs) => ViewerPrefs)) => {
+    const next = typeof updater === "function" ? updater(prefs) : updater;
+    if (onPrefsChange) onPrefsChange(next);
+    else setInternalPrefs(next);
+  };
+  // A viewer's own transpose/letters-numbers choice, kept per set so flipping
+  // between tabs and back doesn't lose it. Deliberately not persisted.
+  const [chordOverrides, setChordOverrides] = useState<
+    Record<string, { key: string; display: "letters" | "numbers" }>
+  >({});
+  const menuRef = useRef<HTMLDivElement>(null);
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  // The set's words scroll on their own; a new set starts at its top.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<SwipeTrack | null>(null);
+
+  useEffect(() => {
+    savePrefs(prefs);
+  }, [prefs]);
+
+  // Select a set from inside (tab tap / swipe), reporting back to the caller.
+  const selectSet = (id: string) => {
+    setActiveSetId(id);
+    setActiveTabId(id);
+    onActiveChange?.(id);
+  };
+
+  // Follow the externally controlled active id (e.g. the presenter's set list).
+  useEffect(() => {
+    if (activeId && activeId !== activeSetId && sets.some((s) => s.id === activeId)) {
+      setActiveSetId(activeId);
+      setActiveTabId(activeId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
+
+  // Keep the active set valid as the set list changes (tabs added/removed).
+  useEffect(() => {
+    setActiveSetId((prev) => {
+      const next = prev && sets.some((s) => s.id === prev) ? prev : (sets[0]?.id ?? null);
+      setActiveTabId(next);
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sets.map((s) => s.id).join("|")]);
+
+  useEffect(() => {
+    if (!tabBarRef.current) return;
+    const idx = sets.findIndex((s) => s.id === activeTabId);
+    if (idx < 0) return;
+    const buttons = tabBarRef.current.querySelectorAll("button");
+    const activeButton = buttons[idx] as HTMLElement | undefined;
+    if (activeButton) {
+      const bar = tabBarRef.current;
+      const buttonRect = activeButton.getBoundingClientRect();
+      const containerRect = bar.getBoundingClientRect();
+      const relativeLeft = buttonRect.left - containerRect.left + bar.scrollLeft;
+      bar.scrollTo({
+        left: centeredTabScroll(relativeLeft, buttonRect.width, bar.clientWidth, bar.scrollWidth),
+        behavior: "smooth",
+      });
+    }
+  }, [activeTabId, sets]);
+
+  // Only the standalone viewer paints the document background; the embedded
+  // preview must leave the presenter's own page chrome alone.
+  useEffect(() => {
+    if (embedded) return;
+    const bg = prefs.isDark ? "#000000" : "#ffffff";
+    document.documentElement.style.backgroundColor = bg;
+    document.body.style.backgroundColor = bg;
+    return () => {
+      document.documentElement.style.backgroundColor = "";
+      document.body.style.backgroundColor = "";
+    };
+  }, [prefs.isDark, embedded]);
+
+  // Menu close plays the exit animation, then unmounts.
+  const closeMenu = () => {
+    if (menuTimer.current) clearTimeout(menuTimer.current);
+    setMenuClosing(true);
+    menuTimer.current = setTimeout(() => {
+      setMenuOpen(false);
+      setMenuClosing(false);
+    }, MENU_ANIM_MS);
+  };
+  const toggleMenu = () => {
+    if (menuOpen && !menuClosing) {
+      closeMenu();
+      return;
+    }
+    if (menuTimer.current) clearTimeout(menuTimer.current);
+    setMenuClosing(false);
+    setMenuOpen(true);
+  };
+  useEffect(
+    () => () => {
+      if (menuTimer.current) clearTimeout(menuTimer.current);
+    },
+    [],
+  );
+
+  // Close menu on outside click
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        closeMenu();
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [menuOpen]);
+
+  // QR overlay fades in and out: mount first, then raise opacity on the next
+  // frame; on close, drop opacity and unmount once the fade has run.
+  const openQr = () => {
+    if (qrTimer.current) clearTimeout(qrTimer.current);
+    setQrOpen(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => setQrShown(true)));
+  };
+  const closeQr = () => {
+    setQrShown(false);
+    if (qrTimer.current) clearTimeout(qrTimer.current);
+    qrTimer.current = setTimeout(() => setQrOpen(false), QR_FADE_MS);
+  };
+  useEffect(
+    () => () => {
+      if (qrTimer.current) clearTimeout(qrTimer.current);
+    },
+    [],
+  );
+
+  // Esc closes the QR overlay (a tap anywhere closes it too).
+  useEffect(() => {
+    if (!qrOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeQr();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [qrOpen]);
+
+  const activeIdx = sets.findIndex((s) => s.id === activeSetId);
+  const activeSet = sets[activeIdx] ?? sets[0] ?? null;
+  const shownSetId = activeSet?.id ?? null;
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [shownSetId]);
+
+  // Multilanguage songs: this phone's own choice of languages, per song, for
+  // this visit. Until it picks, it reads what the leader shows.
+  const [langChoice, setLangChoice] = useState<Record<string, string[]>>({});
+  const activeLangs = activeSet?.langs ?? [];
+  const activeChosen = activeSet
+    ? (langChoice[activeSet.id] ??
+      (shownLangs(
+        activeLangs as LangCode[],
+        activeSet.langsShown as LangCode[] | undefined,
+      ) as string[]))
+    : [];
+  const toggleLang = (code: string) => {
+    if (!activeSet) return;
+    const on = activeChosen.includes(code);
+    if (on && activeChosen.length === 1) return;
+    if (!on && activeChosen.length >= MAX_SHOWN_LANGS) return;
+    const next = on ? activeChosen.filter((l) => l !== code) : [...activeChosen, code];
+    setLangChoice((c) => ({ ...c, [activeSet.id]: next }));
+  };
+
+  // When chord changes write back to the set (presenter preview), the set is the
+  // single source of truth — ignore the per-viewer overrides so the controls
+  // always show what the set actually stores.
+  const persistChords = !!onChordChange;
+
+  // The active song's chord view: its own written key/display unless this
+  // viewer has transposed or switched it themselves this session.
+  const activeChordConfig = (() => {
+    if (!activeSet || !setHasChords(activeSet)) return null;
+    const writtenKey = setWrittenKey(activeSet);
+    const override = persistChords ? undefined : chordOverrides[activeSet.id];
+    return {
+      writtenKey,
+      key: override?.key ?? writtenKey,
+      display: override?.display ?? activeSet.chords?.display ?? "letters",
+    };
+  })();
+
+  // Chords follow the viewer's Show/Hide choice in every context — the g view's
+  // hamburger and the presenter's settings panel both drive prefs.showChords,
+  // except the leader's own phone preview, which always shows them.
+  const showChords = alwaysShowChords || prefs.showChords;
+
+  const setActiveChordOverride = (
+    patch: Partial<{ key: string; display: "letters" | "numbers" }>,
+  ) => {
+    if (!activeSet || !activeChordConfig) return;
+    if (persistChords) {
+      onChordChange!(activeSet.id, patch);
+      return;
+    }
+    setChordOverrides((prev) => ({
+      ...prev,
+      [activeSet.id]: { key: activeChordConfig.key, display: activeChordConfig.display, ...patch },
+    }));
+  };
+
+  const themeClasses = prefs.isDark ? "bg-black text-white" : "bg-white text-black";
+  const borderClass = prefs.isDark ? "border-white/10" : "border-black/10";
+  const mutedClass = prefs.isDark ? "text-white/40" : "text-black/40";
+
+  return (
+    <div
+      // The visible screen exactly (100dvh, not 100vh, which on a phone runs
+      // under the browser's bar): a short set has nothing to scroll. Standalone,
+      // it clears the status bar (the app draws the page under it; browsers
+      // report 0).
+      className={`flex flex-col ${
+        embedded ? "h-full" : "h-[100dvh] pt-[env(safe-area-inset-top,0px)]"
+      } ${themeClasses}`}
+      style={{
+        fontFamily: FONT_FAMILY_CSS[prefs.fontFamily],
+        fontSize: `${prefs.fontSize * BASE_FONT_REM}rem`,
+      }}
+    >
+      {/* Tab bar (hidden for a single set shown bare, as in the set editor). */}
+      {!bare && (
+        <div className={`relative flex shrink-0 items-stretch border-b ${borderClass}`}>
+          {/* Hamburger — hidden in the presenter preview. */}
+          {showSettings && (
+            <div ref={menuRef} className="relative shrink-0">
+              <button
+                onClick={toggleMenu}
+                className={`flex h-full items-center px-4 ${mutedClass} hover:text-inherit`}
+                aria-label="Settings"
+              >
+                <span className="flex flex-col gap-[5px]">
+                  <span className={`block h-[2px] w-5 ${prefs.isDark ? "bg-white" : "bg-black"}`} />
+                  <span className={`block h-[2px] w-5 ${prefs.isDark ? "bg-white" : "bg-black"}`} />
+                  <span className={`block h-[2px] w-5 ${prefs.isDark ? "bg-white" : "bg-black"}`} />
+                </span>
+              </button>
+
+              {/* Settings overlay: opens and closes like the app's dropdown menus
+                  (fade + slight zoom + slide from the hamburger). */}
+              {menuOpen && (
+                <div
+                  className={`absolute left-0 top-full z-50 mt-1 w-[192px] origin-top-left rounded-2xl border p-4 shadow-xl duration-150 ${
+                    menuClosing
+                      ? "animate-out fade-out-0 zoom-out-95 slide-out-to-top-2 fill-mode-forwards"
+                      : "animate-in fade-in-0 zoom-in-95 slide-in-from-top-2"
+                  } ${
+                    prefs.isDark
+                      ? "dark border-white/10 bg-neutral-900 text-white"
+                      : "border-black/10 bg-white text-black"
+                  }`}
+                  style={{ fontFamily: "'Space Mono', monospace", fontSize: "1rem" }}
+                >
+                  <ViewerSettings
+                    prefs={prefs}
+                    setPrefs={setPrefs}
+                    hasChords={sets.some((s) => setHasChords(s))}
+                    dark={prefs.isDark}
+                  />
+                  {/* QR Code: phone menu only (not the presenter's settings panel). */}
+                  <button
+                    onClick={() => {
+                      // Menu stays put while the QR fades in over it, then goes.
+                      openQr();
+                      if (menuTimer.current) clearTimeout(menuTimer.current);
+                      menuTimer.current = setTimeout(() => setMenuOpen(false), QR_FADE_MS);
+                    }}
+                    style={{ fontFamily: FONT_FAMILY_CSS.mono }}
+                    className={`mt-4 w-full rounded-lg border px-3 pb-[7px] pt-[5px] text-center text-[10px] uppercase tracking-wider transition ${
+                      prefs.isDark
+                        ? "border-white/40 hover:border-white"
+                        : "border-black/40 hover:border-black"
+                    }`}
+                  >
+                    QR Code
+                  </button>
+                  {menuExtra}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tabs */}
+          <div
+            ref={tabBarRef}
+            className="phone-tab-scroll flex overflow-x-auto"
+            style={{
+              scrollbarWidth: "thin",
+              scrollbarColor: `${
+                prefs.isDark ? "rgba(245,239,239,0.55)" : "rgba(33,33,33,0.55)"
+              } transparent`,
+              // Consumed by the ::-webkit-scrollbar-thumb rule above.
+              ["--phone-sb" as string]: prefs.isDark
+                ? "rgba(245,239,239,0.55)"
+                : "rgba(33,33,33,0.55)",
+            }}
+          >
+            {sets.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => selectSet(s.id)}
+                className={`shrink-0 whitespace-nowrap px-4 py-3 text-sm transition-colors ${
+                  s.id === activeTabId
+                    ? prefs.isDark
+                      ? "border-b-2 border-white text-white"
+                      : "border-b-2 border-black text-black"
+                    : mutedClass
+                }`}
+              >
+                {s.title}
+              </button>
+            ))}
+            {onAddSet && (
+              <button
+                onClick={onAddSet}
+                className={`flex shrink-0 items-center px-4 py-3 ${mutedClass}`}
+                aria-label="Add an item"
+                title="Add an item"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Languages: which of a Multilanguage song's languages this phone reads. */}
+      {activeLangs.length > 1 && (
+        <div
+          className={`flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 ${borderClass}`}
+        >
+          {activeLangs.map((code) => {
+            const on = activeChosen.includes(code);
+            const def = isLangCode(code) ? langDef(code) : null;
+            return (
+              <button
+                key={code}
+                onClick={() => toggleLang(code)}
+                aria-pressed={on}
+                title={def?.label ?? code}
+                style={{ fontFamily: "'Space Mono', monospace" }}
+                className={`pill h-7 border px-3 text-xs uppercase tracking-wider transition ${
+                  on
+                    ? prefs.isDark
+                      ? "border-white bg-white text-black"
+                      : "border-black bg-black text-white"
+                    : prefs.isDark
+                      ? "border-white text-white hover:bg-white/10"
+                      : "border-black text-black hover:bg-black/10"
+                }`}
+              >
+                {def?.short ?? code}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Chord controls — transpose and letters/numbers. */}
+      {showChords && activeChordConfig && (
+        <div
+          className={`flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 ${borderClass}`}
+        >
+          <div className="flex items-center gap-2">
+            {(["numbers", "letters"] as const).map((d) => {
+              const active = activeChordConfig.display === d;
+              return (
+                <button
+                  key={d}
+                  onClick={() => setActiveChordOverride({ display: d })}
+                  style={{ fontFamily: "'Space Mono', monospace" }}
+                  className={`pill h-7 border px-3 text-xs uppercase tracking-wider transition ${
+                    active
+                      ? prefs.isDark
+                        ? "border-white bg-white text-black"
+                        : "border-black bg-black text-white"
+                      : prefs.isDark
+                        ? "border-white text-white hover:bg-white/10"
+                        : "border-black text-black hover:bg-black/10"
+                  }`}
+                >
+                  {d}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Key only means anything for letters — numbers are key-agnostic. */}
+          {activeChordConfig.display === "letters" && (
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-[10px] uppercase tracking-wider ${mutedClass}`}
+                style={{ fontFamily: "'Space Mono', monospace" }}
+              >
+                Key
+              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    style={{ fontFamily: "'Space Mono', monospace" }}
+                    className={`pill flex h-7 items-center gap-1.5 border pl-3 pr-2.5 text-xs tracking-wider transition ${
+                      prefs.isDark
+                        ? "border-white text-white hover:bg-white/10"
+                        : "border-black text-black hover:bg-black/10"
+                    }`}
+                  >
+                    {activeChordConfig.key}
+                    <ChevronDown className="h-3 w-3 shrink-0" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className={`min-w-0 ${
+                    prefs.isDark
+                      ? "border-white/20 bg-black text-white"
+                      : "border-black/20 bg-white text-black"
+                  }`}
+                >
+                  {KEYS.map((k) => (
+                    <DropdownMenuItem
+                      key={k}
+                      onClick={() => setActiveChordOverride({ key: k })}
+                      style={{ fontFamily: "'Space Mono', monospace" }}
+                      className={`text-xs tracking-wider ${
+                        prefs.isDark
+                          ? "focus:bg-white/10 focus:text-white"
+                          : "focus:bg-black/10 focus:text-black"
+                      }`}
+                    >
+                      {k}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Set content */}
+      {/* The swipe between sets works on the whole area, not only where the
+          set's words reach. */}
+      <div
+        className="group relative flex min-h-0 flex-1 flex-col"
+        onTouchStart={(e) => {
+          if (e.touches.length > 1) {
+            swipe.current = null;
+            return;
+          }
+          const p = e.touches[0];
+          swipe.current = startSwipe(p.clientX, p.clientY);
+        }}
+        onTouchMove={(e) => {
+          if (!swipe.current) return;
+          if (e.touches.length > 1) {
+            swipe.current = null;
+            return;
+          }
+          const p = e.touches[0];
+          swipe.current = moveSwipe(swipe.current, p.clientX, p.clientY);
+        }}
+        onTouchEnd={(e) => {
+          if (!swipe.current) return;
+          const p = e.changedTouches[0];
+          const step = swipeStep(swipe.current, p.clientX, p.clientY);
+          swipe.current = null;
+          if (step === 1 && activeIdx < sets.length - 1) {
+            selectSet(sets[activeIdx + 1].id);
+          } else if (step === -1 && activeIdx > 0) {
+            selectSet(sets[activeIdx - 1].id);
+          }
+        }}
+      >
+        {onEditSet && activeSet && (
+          <button
+            onClick={() => onEditSet(activeSet.id)}
+            className={`pill absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center border opacity-0 shadow-lg transition group-hover:opacity-100 ${
+              prefs.isDark
+                ? "border-white/30 bg-black text-white hover:bg-white hover:text-black"
+                : "border-black/20 bg-white text-black hover:bg-black hover:text-white"
+            }`}
+            title="Edit this item"
+            aria-label="Edit this item"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        )}
+        <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {activeSet && (
+            <SetContent
+              set={phoneSetForLangs(activeSet, langChoice[activeSet.id])}
+              hiddenKeys={hiddenBySet[activeSet.id] ?? []}
+              arrangement={arrangementsBySet[activeSet.id]}
+              isDark={prefs.isDark}
+              showChords={showChords}
+              chordConfig={activeChordConfig}
+              serifFont={prefs.fontFamily === "serif" ? "Georgia, serif" : undefined}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* QR overlay: fills the screen in the phone theme; tap anywhere to close. */}
+      {qrOpen && (
+        <div
+          role="dialog"
+          aria-label="QR Code"
+          onClick={closeQr}
+          className={`fixed inset-0 z-[100] flex items-center justify-center transition-opacity ease-out ${
+            qrShown ? "opacity-100" : "opacity-0"
+          }`}
+          style={{
+            backgroundColor: phoneQrColors(prefs.isDark).bg,
+            transitionDuration: `${QR_FADE_MS}ms`,
+          }}
+        >
+          {/* The X is a cue only: the tap closes via the overlay like anywhere else. */}
+          <button
+            aria-label="Close"
+            className="absolute right-4 p-2"
+            style={{
+              top: "calc(env(safe-area-inset-top, 0px) + 1rem)",
+              color: phoneQrColors(prefs.isDark).fg,
+            }}
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <QRCodeSVG
+            value={phoneQrUrl(window.location.href)}
+            fgColor={phoneQrColors(prefs.isDark).fg}
+            bgColor={phoneQrColors(prefs.isDark).bg}
+            style={{ width: "min(80vw, 80vh, 400px)", height: "min(80vw, 80vh, 400px)" }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
+/** The display controls (font size / type / theme / chords) shown both in the
+ *  phone's hamburger menu and — for the presenter — as a panel beside the phone
+ *  preview. Styled to the phone theme it's editing (prefs.isDark). */
+export function ViewerSettings({
+  prefs,
+  setPrefs,
+  hasChords,
+  dark,
+}: {
+  prefs: ViewerPrefs;
+  setPrefs: (updater: (p: ViewerPrefs) => ViewerPrefs) => void;
+  hasChords: boolean;
+  /** Chrome theme (borders / muted text / active fills). The hamburger passes
+   *  the phone theme; the presenter panel passes the editor theme. Kept separate
+   *  from prefs.isDark, which is the phone theme the Theme swatches edit. */
+  dark: boolean;
+}) {
+  return (
+    <div
+      className="space-y-4 text-sm"
+      style={{ fontFamily: "'Space Mono', monospace", fontSize: "1rem" }}
+    >
+      {/* Font size */}
+      <div>
+        <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-wider">
+          <span>Font size</span>
+          <span className={dark ? "text-white/40" : "text-black/40"}>
+            {prefs.fontSize.toFixed(2)}×
+          </span>
+        </div>
+        <TapRange
+          min={0.85}
+          max={1.8}
+          step={0.05}
+          value={prefs.fontSize}
+          onValue={(v) => setPrefs((p) => ({ ...p, fontSize: v }))}
+          className="phone-range w-full"
+          // Colour the slider to the surrounding CHROME (the hamburger passes the
+          // phone theme; the presenter panel passes the editor/system theme), NOT
+          // the phone-preview Dark/Light toggle it's editing.
+          style={{ ["--phone-fg" as string]: dark ? "#f5efef" : "#212121" }}
+        />
+      </div>
+
+      {/* Font type */}
+      <div>
+        <div className="mb-2 text-[10px] uppercase tracking-wider">Font type</div>
+        {/* Three circles in a row, 8px apart. */}
+        <div className="flex gap-2">
+          {(["sans", "serif", "mono"] as FontFamily[]).map((f) => {
+            const active = prefs.fontFamily === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setPrefs((p) => ({ ...p, fontFamily: f }))}
+                style={{ fontFamily: FONT_FAMILY_CSS[f] }}
+                aria-label={FONT_SHORT[f].label}
+                title={FONT_SHORT[f].label}
+                className={`flex h-12 w-12 items-center justify-center rounded-full border text-base transition ${
+                  active
+                    ? dark
+                      ? "border-white bg-white text-black"
+                      : "border-black bg-black text-white"
+                    : dark
+                      ? "border-white/40 hover:border-white"
+                      : "border-black/40 hover:border-black"
+                }`}
+              >
+                {FONT_SHORT[f].short}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Theme (of the phone view): the Settings Light / Dark Mode toggle. */}
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase tracking-wider">Theme</span>
+        <ThemeToggle
+          dark={prefs.isDark}
+          onToggle={() => setPrefs((p) => ({ ...p, isDark: !p.isDark }))}
+        />
+      </div>
+
+      {/* Chords — a toggle, only when a set actually has any. */}
+      {hasChords && (
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] uppercase tracking-wider">Chords</span>
+          {/* The Theme toggle's shape and size (outlined track, solid knob),
+              without an icon; dimmer when off. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={prefs.showChords}
+            aria-label="Show chords"
+            onClick={() => setPrefs((p) => ({ ...p, showChords: !p.showChords }))}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-current/40 bg-transparent transition-opacity duration-200 hover:opacity-80 ${
+              prefs.showChords ? "" : "opacity-50"
+            }`}
+          >
+            <span
+              className="absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-current transition-[left] duration-200"
+              style={{ left: prefs.showChords ? "calc(100% - 1.25rem - 2px)" : "2px" }}
+            />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A viewer's current chord view for the active song — always derived from
+ *  the set, never written back to it. `null` when the song has no chords. */
+type ChordViewConfig = { writtenKey: string; key: string; display: "letters" | "numbers" };
+
+function SetContent({
+  set,
+  hiddenKeys,
+  arrangement,
+  isDark,
+  showChords,
+  chordConfig,
+  serifFont,
+}: {
+  set: PhoneSet;
+  hiddenKeys: string[];
+  arrangement?: string[];
+  isDark: boolean;
+  showChords: boolean;
+  chordConfig: ChordViewConfig | null;
+  /** The viewer's serif stack when Serif is picked: Japanese song lines then
+   *  keep the Japanese serif instead of the page's Chinese one. */
+  serifFont?: string;
+}) {
+  // Drop the sections the leader hid before anything is grouped or rendered —
+  // the phone mirrors the presenter's visibility exactly.
+  const hidden = hiddenSlideIndices(set.slides ?? [], hiddenKeys);
+  const slides = (set.slides ?? []).filter((_, i) => !hidden.has(i));
+  // An arranged song plays its sections in the leader's order, repeats
+  // included, with sections added to the song since then put in (the same
+  // resolution as the presenter). Keys left over from an edit are skipped; if
+  // none survive, the hiding above applies, the same fallback as the presenter.
+  const arranged =
+    set.type === "song" &&
+    arrangement?.length &&
+    arrangedEntries(set.slides ?? [], arrangement).length
+      ? arrangedEntries(set.slides ?? [], effectiveArrangement(set.slides ?? [], arrangement))
+      : [];
+
+  if (set.type === "scripture") {
+    // Group slides by section, preserving order
+    const groups: { section: string | undefined; lines: string[]; run: PhoneSlide[] }[] = [];
+    for (const slide of slides) {
+      const last = groups[groups.length - 1];
+      const key = slide.importIndex !== undefined ? `i${slide.importIndex}` : slide.section;
+      const lastKey =
+        last &&
+        (last.run[0]?.importIndex !== undefined ? `i${last.run[0].importIndex}` : last.section);
+      if (last && lastKey === key) {
+        last.lines.push(...(slide.lines ?? []));
+        last.run.push(slide);
+      } else {
+        groups.push({ section: slide.section, lines: [...(slide.lines ?? [])], run: [slide] });
+      }
+    }
+
+    const refClass = `text-xs uppercase tracking-widest ${isDark ? "opacity-40" : "opacity-50"}`;
+    if (set.versions?.length) {
+      // A stacked scripture: each passage in every version the workspace shows.
+      return (
+        <div className="space-y-6 px-4 py-6">
+          {groups.map((group, i) => (
+            <div key={i} className="space-y-3">
+              {passageByVersion(group.run, set.versions!).map((p) => (
+                <div key={p.version} className="space-y-1">
+                  {p.ref && <p className={refClass}>{p.ref}</p>}
+                  <p className="leading-relaxed">{renderInline(p.text)}</p>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-6 px-4 py-6">
+        {groups.map((group, i) => (
+          <div key={i} className="space-y-1">
+            {group.section && (
+              <p
+                className={`text-xs uppercase tracking-widest ${isDark ? "opacity-40" : "opacity-50"}`}
+              >
+                {group.section}
+              </p>
+            )}
+            <p className="leading-relaxed">{renderInline(group.lines.join(" "))}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (set.type === "song") {
+    // Group consecutive slides that share a section into one flowing block;
+    // an arranged song takes one block per arrangement entry instead.
+    // Call and Response roles ride along, one per line.
+    const rolesOf = (slide: PhoneSlide) =>
+      (slide.lines ?? []).map((_, i) => slide.roles?.[i] ?? null);
+    const langsOf = (slide: PhoneSlide) => (slide.lines ?? []).map((_, i) => slide.lineLangs?.[i]);
+    const groups: {
+      section: string | undefined;
+      lines: string[];
+      roles: (Role | null)[];
+      langs: (string | undefined)[];
+    }[] = [];
+    if (arranged.length > 0) {
+      for (const e of arranged) {
+        groups.push({
+          section: e.group.section ?? undefined,
+          lines: e.group.items.flatMap(({ slide }) => slide.lines ?? []),
+          roles: e.group.items.flatMap(({ slide }) => rolesOf(slide)),
+          langs: e.group.items.flatMap(({ slide }) => langsOf(slide)),
+        });
+      }
+    }
+    let prevSlide: PhoneSlide | undefined;
+    for (const slide of arranged.length > 0 ? [] : slides) {
+      const last = groups[groups.length - 1];
+      const opens = opensSection(prevSlide, slide);
+      prevSlide = slide;
+      if (last && !opens) {
+        last.lines.push(...(slide.lines ?? []));
+        last.roles.push(...rolesOf(slide));
+        last.langs.push(...langsOf(slide));
+      } else {
+        groups.push({
+          section: slide.section,
+          lines: [...(slide.lines ?? [])],
+          roles: rolesOf(slide),
+          langs: langsOf(slide),
+        });
+      }
+    }
+    // A song with no chords shouldn't get the wider chord-row spacing just
+    // because the viewer has chords switched on.
+    const showChordsHere = showChords && phoneSetHasChords(set);
+    return (
+      <div className="space-y-6 px-4 py-6">
+        {groups.map((group, i) => (
+          <SlideBlock
+            key={i}
+            section={group.section}
+            lines={group.lines}
+            roles={group.roles}
+            langs={group.langs}
+            serifFont={serifFont}
+            roleStyle={{
+              marks: slides.some((sl) => sl.roleMarks),
+              align: slides.find((sl) => sl.roleAlign)?.roleAlign,
+            }}
+            isDark={isDark}
+            chordConfig={chordConfig}
+            showChords={showChordsHere}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (set.type === "message") {
+    // A message mixes scripture passages, points and images in one order.
+    // Consecutive verses of the same passage flow together; each point/image is
+    // rendered on its own so the reader sees the same sequence as the screen.
+    type Blk =
+      | {
+          kind: "scripture";
+          key: string | number | undefined;
+          ref?: string;
+          lines: string[];
+          run: PhoneSlide[];
+        }
+      | { kind: "element"; slide: PhoneSlide };
+    const blocks: Blk[] = [];
+    for (const slide of slides) {
+      if (slide.kind === "scripture") {
+        const slideLines = slide.lines ?? [];
+        const key = slide.importIndex ?? slide.section;
+        const last = blocks[blocks.length - 1];
+        if (last && last.kind === "scripture" && last.key === key) {
+          last.lines.push(...slideLines);
+          last.run.push(slide);
+        } else {
+          blocks.push({
+            kind: "scripture",
+            key,
+            ref: slide.reference ?? slide.section,
+            lines: [...slideLines],
+            run: [slide],
+          });
+        }
+      } else {
+        blocks.push({ kind: "element", slide });
+      }
+    }
+
+    const refClass = `text-xs uppercase tracking-widest ${isDark ? "opacity-40" : "opacity-50"}`;
+    return (
+      <div className="space-y-6 px-4 py-6">
+        {blocks.map((b, i) => {
+          if (b.kind === "scripture") {
+            const stacked = set.versions?.length ? passageByVersion(b.run, set.versions) : [];
+            if (stacked.length) {
+              return (
+                <div key={i} className="space-y-3">
+                  {stacked.map((p) => (
+                    <div key={p.version} className="space-y-1">
+                      {p.ref && <p className={refClass}>{p.ref}</p>}
+                      <p className="leading-relaxed">{renderInline(p.text)}</p>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+            return (
+              <div key={i} className="space-y-1">
+                {b.ref && <p className={refClass}>{b.ref}</p>}
+                <p className="leading-relaxed">{renderInline(b.lines.join(" "))}</p>
+              </div>
+            );
+          }
+          const slide = b.slide;
+          if (slide.kind === "image") {
+            return slide.imageUrl ? (
+              <img key={i} src={slide.imageUrl} alt="" className="w-full rounded-lg" />
+            ) : null;
+          }
+          const lines = (slide.lines ?? []).filter((l) => l.trim());
+          // Points share the reading text size (they inherit it, so they scale
+          // with the viewer's font slider and read consistently beside verses);
+          // bullets are a touch smaller.
+          if (slide.pointType === "quote") {
+            return (
+              <div key={i} className="space-y-1">
+                <p className="font-semibold leading-relaxed">“{renderInline(lines.join(" "))}”</p>
+                {slide.attribution?.trim() && (
+                  <p className={`text-[0.8em] ${isDark ? "opacity-60" : "opacity-70"}`}>
+                    — {renderInline(slide.attribution.trim())}
+                  </p>
+                )}
+              </div>
+            );
+          }
+          if (slide.pointType === "bullets") {
+            return (
+              <div key={i} className="space-y-1 text-[0.85em]">
+                {slide.title?.trim() && (
+                  <p className="font-semibold">{renderInline(slide.title)}</p>
+                )}
+                <ul
+                  className={`space-y-1 pl-5 ${slide.listStyle === "numbers" ? "list-decimal" : "list-disc"}`}
+                >
+                  {lines.map((l, j) => (
+                    <li key={j} className="leading-relaxed">
+                      {renderInline(l)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          }
+          return (
+            <p key={i} className="font-semibold leading-relaxed">
+              {renderInline(lines.join(" "))}
+            </p>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (set.type === "media") {
+    // Sections (from the editor's dividers) show their names above their
+    // media, as a song's sections do.
+    const groups = groupSlides(slides);
+    const sectioned = groups.length > 1 || groups[0]?.section;
+    return (
+      <div className="space-y-6 px-4 py-6">
+        {groups.map((g) => {
+          const media = g.items
+            .map((i) => i.slide)
+            .filter((s) => s.imageUrl || s.youtubeId || s.videoUrl);
+          if (media.length === 0) return null;
+          return (
+            <div key={g.key} className="space-y-4">
+              {sectioned && g.section && (
+                <p
+                  className={`text-xs uppercase tracking-widest ${isDark ? "opacity-40" : "opacity-50"}`}
+                >
+                  {g.section}
+                </p>
+              )}
+              {media.map((slide, i) => (
+                <MediaSlide key={slide.id ?? i} slide={slide} />
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function MediaSlide({ slide }: { slide: PhoneSlide }) {
+  // YouTube → privacy-friendly nocookie embed.
+  if (slide.youtubeId) {
+    return (
+      <div className="aspect-video w-full">
+        <iframe
+          className="h-full w-full border-0"
+          src={`https://www.youtube-nocookie.com/embed/${slide.youtubeId}?rel=0&modestbranding=1&playsinline=1`}
+          title={slide.title ?? "Video"}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+    );
+  }
+
+  // Uploaded file / direct URL → native <video>.
+  if (slide.videoUrl) {
+    return (
+      <video
+        className="w-full bg-black"
+        src={slide.videoUrl}
+        controls
+        playsInline
+        preload="metadata"
+      />
+    );
+  }
+
+  if (slide.imageUrl) {
+    return <img src={slide.imageUrl} alt="" className="w-full" />;
+  }
+
+  return null;
+}
+
+/** Call and Response on the phone: a gap where the reader changes, and the
+ *  song's alignment (Left: People indented; split: People on the right). */
+function roleLineClass(
+  roles: (Role | null)[] | undefined,
+  j: number,
+  align?: "left" | "split",
+): string {
+  if (!roles?.some(Boolean)) return "";
+  const role = roles[j] ?? null;
+  // A gap wherever the reader changes, a line with no reader included.
+  const gap = j > 0 && (roles[j - 1] ?? null) !== role ? "mt-3" : "";
+  let side = "";
+  if (align === "left" && role === "people") side = "pl-6";
+  if (align === "split") side = role === "people" ? "text-right" : "text-left";
+  return `${gap} ${side}`.trim();
+}
+
+/** A song line's own serif when it is Japanese (kana or tagged), Traditional
+ *  Chinese or another CJK tag; plain lines keep the page's stack. */
+function lineSerifStyle(
+  serifFont: string | undefined,
+  line: string,
+  lang: string | undefined,
+): CSSProperties | undefined {
+  const stack = serifFont && cjkSerifStack(serifFont, stripChords(line), lang);
+  return stack ? { fontFamily: stack } : undefined;
+}
+
+function SlideBlock({
+  section,
+  lines,
+  roles,
+  langs,
+  serifFont,
+  roleStyle,
+  isDark,
+  chordConfig,
+  showChords,
+}: {
+  section: string | undefined;
+  lines: string[];
+  roles?: (Role | null)[];
+  langs?: (string | undefined)[];
+  serifFont?: string;
+  roleStyle?: { marks: boolean; align?: "left" | "split" };
+  isDark: boolean;
+  chordConfig: ChordViewConfig | null;
+  showChords: boolean;
+}) {
+  const mutedClass = isDark ? "opacity-40" : "opacity-50";
+  const chords: SongChords | undefined = chordConfig
+    ? { key: chordConfig.key, display: chordConfig.display }
+    : undefined;
+  return (
+    <div className={showChords ? "space-y-2" : "space-y-1"}>
+      {section?.trim() && (
+        <p className={`text-xs uppercase tracking-widest ${mutedClass}`}>{section}</p>
+      )}
+      {lines.map((line, j) => (
+        <ChordLine
+          key={j}
+          line={
+            chordConfig && chordConfig.writtenKey !== chordConfig.key
+              ? transposeLyrics(line, chordConfig.writtenKey, chordConfig.key)
+              : line
+          }
+          chords={chords}
+          show={showChords}
+          role={roles?.[j]}
+          lang={langs?.[j]}
+          style={lineSerifStyle(serifFont, line, langs?.[j])}
+          roleMark={!!roleStyle?.marks && !!roles && startsRoleRun(roles, j)}
+          className={`leading-relaxed ${roleLineClass(roles, j, roleStyle?.align)}`}
+          chordClassName="text-[0.7em] font-semibold"
+          chordStyle={{ fontFamily: "'Space Mono', monospace" }}
+        />
+      ))}
+    </div>
+  );
+}

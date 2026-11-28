@@ -1,0 +1,92 @@
+# OpenWorship
+
+Software for preparing worship content and presenting it on screens during a church gathering.
+
+## Language
+
+### Ownership
+
+**Workspace**:
+The single owner of a piece of content; either a **Personal workspace** or a **Group**.
+_Avoid_: Account, library, owner
+
+**Personal workspace**:
+The workspace that belongs to one person and that only they can use.
+_Avoid_: My library, private
+
+**Group**:
+A workspace shared by several people, such as a church or a band.
+_Avoid_: Team, organisation, church
+
+**Member**:
+A person who belongs to a **Group** and may use its content.
+_Avoid_: Collaborator, grantee
+
+**Owner**:
+The one **Member** accountable for a **Group**, who alone may delete it or hand it to someone else.
+
+**Admin**:
+A **Member** who may also invite and remove **Members** and change the **Group's** settings.
+_Avoid_: Manager, moderator
+
+### Content
+
+**Set**:
+An ordered list of **Items** prepared for one occasion and presented together.
+_Avoid_: Gathering, service, plan, playlist, set list
+
+**Item**:
+A titled sequence of **Slides** of one kind: a song, a scripture passage, a media deck or a message.
+_Avoid_: Deck, presentation, and "set" in phyto's sense
+
+**Slide**:
+One screenful of content within an **Item**.
+
+### Presenting
+
+**Live session**:
+The period during which one **Set** is being presented, from the moment an **Operator** starts it until it ends.
+_Avoid_: Room, broadcast, stream, "is live"
+
+**Operator**:
+The person who controls which **Slide** is showing during a **Live session**.
+_Avoid_: Presenter, host, controller
+
+**Screen**:
+A display that shows the current **Slide** of a **Live session** and controls nothing.
+_Avoid_: Output, viewer, projector, room
+
+**Screen link**:
+The address a **Screen** opens to follow one **Live session**; it stops working when that session ends.
+_Avoid_: Share link, share token, slug
+
+**Follower**:
+A person viewing a whole **Set** on their own device, without an account and without control.
+_Avoid_: Viewer, guest, phone view, musician
+
+**Set link**:
+The address a **Follower** opens to read one **Set**; it works until someone switches it off.
+_Avoid_: Share link, share token, public link
+
+## Relationships
+
+- A **Set** contains zero or more **Items** in order
+- An **Item** contains one or more **Slides** in order
+- The same **Item** may appear in many **Sets**; a change to the **Item** appears in every **Set** that uses it
+- Choices that apply to one occasion only belong to the **Item's** place in that **Set**, not to the **Item**
+- A **Live session** presents exactly one **Set** and has exactly one **Screen link**
+- A **Live session** ends when the **Operator** ends it, or by itself after six hours without a change of **Slide**
+- Each **Live session** gets a new **Screen link**; any number of **Screens** may use it
+- A **Set** has at most one **Set link**, which is off until a **Member** switches it on
+- A **Follower** sees the whole **Set** and, while it has a **Live session**, which **Slide** is current; a **Screen** sees only the current **Slide**
+- Nothing reached through a **Screen link** or a **Set link** can change anything
+- Every **Set** and every **Item** belongs to exactly one **Workspace**
+- A person has exactly one **Personal workspace** and may be a **Member** of many **Groups**
+- A **Group** has exactly one **Owner**, any number of **Admins**, and every **Member** may edit, delete and present its content
+- Content used in a second **Workspace** is a separate copy owned by that workspace
+
+## Flagged ambiguities
+
+- "Set" means the opposite of what it meant in phyto. phyto's "set" (one song or passage) is an **Item** here; phyto's "gathering" (the list for an occasion) is a **Set** here. Code and data ported from phyto must be renamed, not copied by name.
+
+- In phyto a set belonged to a person and reached groups through grants and individuals through shares, so one set lived in several places. Resolved: content has one owning **Workspace**; there are no grants and no per-person edit shares.

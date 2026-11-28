@@ -1,0 +1,183 @@
+import uuid
+from collections.abc import Iterable
+from typing import Any
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.adapters import get_live_channel
+from app.codes import long_code
+from app.errors import not_found
+from app.features.live.models import LiveSession
+from app.features.live.schemas import LiveOut, LiveState
+from app.features.sets.models import Set, SetEntry, SetLink
+from app.features.workspaces.models import User
+from app.models_common import utcnow
+
+
+def screen_topic(code: str) -> str:
+    return f"screen-{code}"
+
+
+def follow_topic(code: str) -> str:
+    return f"follow-{code}"
+
+
+def out(session: LiveSession) -> LiveOut:
+    from app.features.sets.service import screen_url
+
+    return LiveOut(
+        id=session.id,
+        set_id=session.set_id,
+        workspace_id=session.workspace_id,
+        operator_id=session.operator_id,
+        screen_code=session.screen_code,
+        screen_url=screen_url(session.screen_code),
+        state=LiveState.model_validate(session.state or {}),
+        seq=session.seq,
+        started_at=session.started_at,
+        last_change_at=session.last_change_at,
+        ended_at=session.ended_at,
+        screens=_screens(session),
+    )
+
+
+def _screens(session: LiveSession) -> int | None:
+    count = getattr(get_live_channel(), "listener_count", None)
+    return count(screen_topic(session.screen_code)) if count else None
+
+
+def publish_follow(db: Session, set_id: uuid.UUID, event: str, payload: dict[str, Any]) -> None:
+    link = db.get(SetLink, set_id)
+    if link is not None:
+        get_live_channel().publish(follow_topic(link.code), event, payload)
+
+
+def _publish(db: Session, session: LiveSession, event: str, payload: dict[str, Any]) -> None:
+    get_live_channel().publish(screen_topic(session.screen_code), event, payload)
+    publish_follow(db, session.set_id, event, payload)
+
+
+def start(db: Session, user: User, set_id: uuid.UUID) -> LiveOut:
+    from app.features.sets.service import active_session, load
+
+    s, access = load(db, user, set_id)
+    existing = active_session(db, s.id)
+    if existing is not None:
+        existing.operator_id = access.user.id
+        db.commit()
+        return out(existing)
+    session = LiveSession(
+        workspace_id=s.workspace_id,
+        set_id=s.id,
+        operator_id=access.user.id,
+        screen_code=long_code(),
+        state={},
+        seq=0,
+        started_at=utcnow(),
+        last_change_at=utcnow(),
+    )
+    db.add(session)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        again = active_session(db, s.id)
+        if again is None:
+            raise
+        return out(again)
+    publish_follow(db, s.id, "started", {})
+    return out(session)
+
+
+def current(db: Session, user: User, set_id: uuid.UUID) -> LiveOut | None:
+    from app.features.sets.service import active_session, load
+
+    s, _ = load(db, user, set_id)
+    session = active_session(db, s.id)
+    return out(session) if session else None
+
+
+def _load(db: Session, user: User, live_id: uuid.UUID) -> LiveSession:
+    from app.access import membership
+    from app.features.sets.service import active_session
+
+    session = db.get(LiveSession, live_id)
+    if session is None:
+        raise not_found("Live session not found")
+    membership(db, user, session.workspace_id)
+    if session.ended_at is None:
+        active_session(db, session.set_id)
+        db.refresh(session)
+    return session
+
+
+def get(db: Session, user: User, live_id: uuid.UUID) -> LiveOut:
+    return out(_load(db, user, live_id))
+
+
+def report(db: Session, user: User, live_id: uuid.UUID, seq: int, state: LiveState) -> LiveOut:
+    session = _load(db, user, live_id)
+    if session.ended_at is not None:
+        raise HTTPException(410, "This live session has ended")
+    if seq <= session.seq:
+        return out(session)
+    session.seq = seq
+    session.state = state.model_dump(exclude_none=True)
+    session.last_change_at = utcnow()
+    session.operator_id = user.id
+    db.commit()
+    _publish(db, session, "state", {"seq": seq, "state": session.state})
+    return out(session)
+
+
+def end(db: Session, user: User, live_id: uuid.UUID) -> LiveOut:
+    session = _load(db, user, live_id)
+    if session.ended_at is None:
+        session.ended_at = utcnow()
+        db.commit()
+        _publish(db, session, "ended", {})
+    return out(session)
+
+
+def end_for_set(db: Session, set_id: uuid.UUID) -> None:
+    for session in db.scalars(
+        select(LiveSession).where(LiveSession.set_id == set_id, LiveSession.ended_at.is_(None))
+    ):
+        session.ended_at = utcnow()
+        _publish(db, session, "ended", {})
+    db.flush()
+
+
+def _active_for_sets(db: Session, set_ids: Iterable[uuid.UUID]) -> list[LiveSession]:
+    ids = list(set(set_ids))
+    if not ids:
+        return []
+    return list(
+        db.scalars(
+            select(LiveSession).where(LiveSession.set_id.in_(ids), LiveSession.ended_at.is_(None))
+        )
+    )
+
+
+def content_changed_for_set(db: Session, set_id: uuid.UUID) -> None:
+    for session in _active_for_sets(db, [set_id]):
+        _publish(db, session, "content", {})
+    if not _active_for_sets(db, [set_id]):
+        publish_follow(db, set_id, "content", {})
+
+
+def content_changed_for_items(db: Session, item_ids: list[uuid.UUID]) -> None:
+    set_ids = set(db.scalars(select(SetEntry.set_id).where(SetEntry.item_id.in_(item_ids))))
+    for set_id in set_ids:
+        content_changed_for_set(db, set_id)
+
+
+def content_changed_for_workspace(db: Session, workspace_id: uuid.UUID) -> None:
+    set_ids = db.scalars(
+        select(Set.id).where(Set.workspace_id == workspace_id, Set.deleted_at.is_(None))
+    )
+    for set_id in set_ids:
+        content_changed_for_set(db, set_id)

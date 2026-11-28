@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-phone-ui="">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"
+    />
+    <meta name="theme-color" content="#F5EFEF" />
+    <title>OpenWorship | home gatherings</title>
+    <meta
+      name="description"
+      content="OpenWorship is a free, open source presentation tool built for worship gatherings in homes. Prepare your verses and lyrics beforehand, then run them live."
+    />
+    <meta property="og:title" content="OpenWorship | home gatherings" />
+    <meta
+      property="og:description"
+      content="OpenWorship is a free, open source presentation tool built for worship gatherings in homes. Prepare your verses and lyrics beforehand, then run them live."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OpenWorship" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="/og-image.png" />
+    <meta name="twitter:image" content="/og-image.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="any" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var m = localStorage.getItem("phyto-theme");
+          if (!m) m = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          if (m === "dark") document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+      (function () {
+        try {
+          var d = document.documentElement;
+          var m = /\bphyto-app\/(ios|android)\b/i.exec(navigator.userAgent);
+          var p = m ? m[1].toLowerCase() : null;
+          if (p) d.setAttribute("data-native-app", p);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

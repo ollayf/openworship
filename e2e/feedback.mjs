@@ -1,0 +1,14 @@
+import { base, api, person, launch, signedInPage, check } from "./lib.mjs";
+const ada = await person(`ada-${Date.now()}@example.test`, "Ada");
+const browser = await launch();
+const { page } = await signedInPage(browser, ada);
+await page.goto(base + "/feedback", { waitUntil: "networkidle" });
+await page.getByRole("button", { name: /^encouragement$/i }).click();
+await page.locator("textarea").fill("Love it");
+await page.getByRole("button", { name: /send feedback/i }).click();
+await page.waitForTimeout(1500);
+check((await page.locator("body").innerText()).toLowerCase().includes("thanks for sending"), "signed-in feedback is accepted");
+const anon = await (await browser.newContext()).newPage();
+await anon.goto(base + "/feedback", { waitUntil: "networkidle" });
+check((await anon.getByRole("link", { name: /^sign in$/i }).count()) === 1, "signed out, feedback asks you to sign in");
+await browser.close();
