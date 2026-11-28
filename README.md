@@ -4,7 +4,8 @@ Software for preparing worship content and presenting it on screens. A React app
 a FastAPI backend that owns every rule (`backend/`), and one Postgres database.
 
 The vocabulary is in [CONTEXT.md](CONTEXT.md); the expensive-to-reverse decisions are in
-[docs/adr/](docs/adr/).
+[docs/adr/](docs/adr/); the rebuild plan, the phyto audit findings and where each item stands are
+in [docs/plan.md](docs/plan.md).
 
 ## Run it on this machine
 
