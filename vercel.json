@@ -1,18 +1,33 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": false },
+  "framework": null,
+  "git": {
+    "deploymentEnabled": false
+  },
   "installCommand": "cd frontend && npm ci",
   "buildCommand": "cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
       "includeFiles": "backend/app/**",
-      "maxDuration": 30
+      "maxDuration": 30,
+      "excludeFiles": "{.vercel/**,.github/**,agents-workspace/**,docs/**,e2e/**,frontend/**,backend/.data/**,backend/.venv/**,backend/.pytest_cache/**,backend/.ruff_cache/**,backend/tests/**,backend/scripts/**,backend/migrations/**,**/.env*,*.json,*.md,*.lock,*.toml}"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" },
-    { "source": "/((?!assets/|fonts/|.*\\.[a-z0-9]+$).*)", "destination": "/index.html" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!assets/|fonts/|.*\\.[a-z0-9]+$).*)",
+      "destination": "/index.html"
+    }
   ],
-  "crons": [{ "path": "/api/maintenance/purge", "schedule": "0 4 * * *" }]
+  "crons": [
+    {
+      "path": "/api/maintenance/purge",
+      "schedule": "0 4 * * *"
+    }
+  ]
 }
