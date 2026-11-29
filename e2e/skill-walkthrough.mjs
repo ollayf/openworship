@@ -1,7 +1,6 @@
 import { startSkill, pageText } from "./browser-skill.mjs";
-import { api, person, check } from "./lib.mjs";
+import { api, base, person, check, supabaseMode, ensureAccount, loginLink } from "./lib.mjs";
 
-const base = "http://localhost:5173";
 const s = startSkill();
 await s.init();
 process.on("exit", () => s.stop());
@@ -10,11 +9,14 @@ console.log("status", JSON.stringify(await s.call("browser_status")).slice(0, 16
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const email = `walk-${Date.now()}@example.test`;
-const { handle } = await s.call("browser_open", { url: `${base}/login`, purpose: "OpenWorship walkthrough" });
-await wait(1500);
-await s.call("browser_type", { handle, selector: "input[type=email]", text: email });
-await s.call("browser_click", { handle, selector: "role=button[name=/sign in/i]" });
-await wait(2500);
+await ensureAccount(email, "");
+const { handle } = await s.call("browser_open", { url: supabaseMode ? await loginLink(email) : `${base}/login`, purpose: "OpenWorship walkthrough" });
+await wait(supabaseMode ? 4000 : 1500);
+if (!supabaseMode) {
+  await s.call("browser_type", { handle, selector: "input[type=email]", text: email });
+  await s.call("browser_click", { handle, selector: "role=button[name=/sign in/i]" });
+  await wait(2500);
+}
 let snap = await s.call("browser_snapshot", { handle });
 check(pageText(snap).includes("new item") && pageText(snap).includes("new set"), "signed in through the login page; landing offers New item / New set");
 const shot1 = await s.call("browser_screenshot", { handle });

@@ -53,7 +53,15 @@ export function createSupabaseSignIn(url: string, publishableKey: string): SignI
       if (error) throw error;
     },
     async completeRedirect() {
-      const code = new URLSearchParams(window.location.search).get("code");
+      const params = new URLSearchParams(window.location.search);
+      const tokenHash = params.get("token_hash");
+      const type = params.get("type");
+      if (tokenHash && (type === "magiclink" || type === "email")) {
+        const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type });
+        if (error) throw error;
+        return toSession(data.session);
+      }
+      const code = params.get("code");
       if (code) {
         const { data, error } = await client.auth.exchangeCodeForSession(code);
         if (error) throw error;

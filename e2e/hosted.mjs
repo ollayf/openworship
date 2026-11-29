@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { launch, check } from "./lib.mjs";
 
-const base = (process.argv[2] ?? process.env.OW_E2E_BASE ?? "http://localhost:5173").replace(/\/$/, "");
+const base = (process.argv[2] ?? process.env.OW_E2E_BASE ?? "https://openworship.vercel.app").replace(/\/$/, "");
 const env = Object.fromEntries(
-  readFileSync(new URL("../backend/.env.local", import.meta.url), "utf8")
+  readFileSync(new URL("../backend/.env.production", import.meta.url), "utf8")
     .split("\n")
     .map((l) => l.match(/^([A-Z_]+)=(.*)$/))
     .filter(Boolean)
     .map((m) => [m[1], m[2].trim()]),
 );
 for (const k of ["OW_SUPABASE_URL", "OW_SUPABASE_PUBLISHABLE_KEY", "OW_TEST_EMAIL", "OW_TEST_PASSWORD"]) {
-  if (!env[k]) throw new Error(`${k} is missing from backend/.env.local`);
+  if (!env[k]) throw new Error(`${k} is missing from backend/.env.production`);
 }
 const supabase = new URL(env.OW_SUPABASE_URL).origin;
 const ref = new URL(supabase).hostname.split(".")[0];

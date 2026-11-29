@@ -26,7 +26,7 @@ await page.screenshot({ path: out + "s3-live-share.png" });
 sets = await api("GET", `/workspaces/${ada.ws}/sets`, ada.token);
 check(!!sets[0].live, "going live started a live session");
 check(!!sets[0].link, "share dialog switched the set link on");
-const screenUrl = sets[0].live.screen_url.replace("http://localhost:5173", base);
+const screenUrl = base + new URL(sets[0].live.screen_url).pathname;
 const pageText = (await page.locator("body").innerText()).toLowerCase();
 check(pageText.includes("/screen/") && pageText.toLowerCase().includes("screen link"), "share dialog shows the screen link");
 check(pageText.includes("/follow/"), "share dialog shows the follower link");

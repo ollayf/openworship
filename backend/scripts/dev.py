@@ -11,17 +11,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def main() -> None:
-    if "--supabase" in sys.argv:
-        sys.path.insert(0, str(ROOT / "backend"))
-        from app.settings import get_settings
-
-        migrate.upgrade(get_settings().database_url)
-    else:
-        dev_db.start()
-        os.environ["OW_MODE"] = "local"
-        os.environ["OW_DATABASE_URL"] = dev_db.url()
-        os.environ["OW_PUBLIC_ORIGIN"] = "http://localhost:5173"
-        migrate.upgrade(os.environ["OW_DATABASE_URL"])
+    dev_db.start()
+    os.environ["OW_MODE"] = "local"
+    os.environ["OW_DATABASE_URL"] = dev_db.url()
+    os.environ["OW_PUBLIC_ORIGIN"] = "http://localhost:5173"
+    migrate.upgrade(os.environ["OW_DATABASE_URL"])
     procs = [
         subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--reload", "--port", "8000"],
