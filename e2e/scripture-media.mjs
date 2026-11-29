@@ -42,7 +42,7 @@ items = await api("GET", `/workspaces/${ada.ws}/items`, ada.token);
 const media = items.find((i) => i.kind === "media");
 const url = media?.content?.slides?.[0]?.imageUrl ?? "";
 check(url.startsWith("/api/media/files/"), "image uploaded to storage, slide keeps only the URL: " + url.slice(0, 60));
-const served = await fetch("http://localhost:5173" + url);
+const served = await fetch(new URL(url, base));
 check(served.ok && (served.headers.get("content-type") ?? "").startsWith("image/"), "uploaded image is served");
 const usage = await api("GET", `/workspaces/${ada.ws}/media/usage`, ada.token);
 check(usage.used > 0, "workspace storage use counted: " + usage.used);

@@ -20,24 +20,24 @@ cd backend && uv sync && uv run python scripts/dev.py
 That starts Postgres, applies the migrations, runs the backend on :8000 and the app on
 http://localhost:5173. Sign in with one of the test people on the login page.
 
-`uv run python scripts/dev.py --backend-only` skips the frontend. The script always uses the local
-database and test sign-in, even when `backend/.env.local` holds Supabase settings; add `--supabase`
-to run against the hosted project instead.
+`uv run python scripts/dev.py --backend-only` skips the frontend.
 
-## Local or live
+## Testing: local or online
 
-| Command (in `backend/`) | Data and sign-in | Check it with (from the repo root) |
+The two never share anything. Local testing uses the local Postgres and the test sign-in; the
+live Supabase project and Vercel only ever serve the deployed app.
+
+| | Local | Online |
 | --- | --- | --- |
-| `uv run python scripts/dev.py` | Local database, test people on the login page. Never touches the live project. | `node e2e/run-all.mjs` |
-| `uv run python scripts/dev.py --supabase` | The app runs on this machine but uses the live Supabase project from `backend/.env.local`: real sign-in, real data. | `node e2e/hosted.mjs` |
-| none: open the Vercel URL | The deployed app. | `node e2e/hosted.mjs https://openworship.vercel.app` |
+| When | While building, before a pull request | After the pull request is merged and the deploy job has finished |
+| App | `cd backend && uv run python scripts/dev.py`, then http://localhost:5173 | https://openworship.vercel.app |
+| Data and sign-in | Local Postgres in `backend/.data/`; the test people on the login page | The live Supabase project; throwaway `@example.test` accounts the tests create and delete |
+| Settings | `backend/.env.local` (optional, never live keys) | `backend/.env.production`, git-ignored, read only by the online tests |
+| Automated checks | `node e2e/run-all.mjs` | `OW_E2E_BASE=https://openworship.vercel.app node e2e/run-all.mjs` |
+| Walkthrough with the browser skill | `/app-walkthrough local` | `/app-walkthrough online` |
 
-Both modes open http://localhost:5173. Google sign-in on localhost needs
-`http://localhost:5173/auth/callback` in Supabase's Redirect URLs.
-
-`e2e/hosted.mjs` signs in as a test account whose email and password are `OW_TEST_EMAIL` and
-`OW_TEST_PASSWORD` in `backend/.env.local`. It creates a song, a picture and a set, runs a live
-session with a Screen and a Follower, then deletes what it made.
+`backend/scripts/dev.py` always runs locally, whatever `backend/.env.local` holds. Online runs
+sign the test accounts in with one-time login links and delete them, with their data, at the end.
 
 ## Checks
 

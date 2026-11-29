@@ -1,13 +1,18 @@
 import { startSkill, pageText } from "./browser-skill.mjs";
-import { api, person, check } from "./lib.mjs";
+import { api, base, person, check, supabaseMode, ensureAccount, loginLink } from "./lib.mjs";
 
-const base = "http://localhost:5173";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const s = startSkill();
 await s.init();
 process.on("exit", () => s.stop());
 const text = async (handle) => pageText(await s.call("browser_snapshot", { handle }));
 const signIn = async (email) => {
+  if (supabaseMode) {
+    await ensureAccount(email, "");
+    const { handle } = await s.call("browser_open", { url: await loginLink(email), purpose: "sign in" });
+    await wait(4000);
+    return handle;
+  }
   const { handle } = await s.call("browser_open", { url: `${base}/login`, purpose: "sign in" });
   await wait(1200);
   await s.call("browser_type", { handle, selector: "input[type=email]", text: email });

@@ -29,6 +29,10 @@ vi.mock("@supabase/supabase-js", () => ({
           calls.signInWithOAuth = [args];
           return { error: null };
         },
+        verifyOtp: async (args: unknown) => {
+          calls.verifyOtp = [args];
+          return { data: { session: sbSession }, error: null };
+        },
         exchangeCodeForSession: async (code: string) => {
           calls.exchange = [code];
           return { data: { session: sbSession }, error: null };
@@ -104,6 +108,21 @@ describe("Supabase sign-in adapter", () => {
     const a = createSupabaseSignIn("https://x.supabase.co", "anon");
     expect((await a.completeRedirect!())?.user.id).toBe("u1");
     expect(calls.exchange).toEqual(["abc"]);
+  });
+
+  it("finishes a one-time login link by verifying its token", async () => {
+    window.history.pushState({}, "", "/auth/callback?token_hash=th1&type=magiclink");
+    const a = createSupabaseSignIn("https://x.supabase.co", "anon");
+    expect((await a.completeRedirect!())?.user.id).toBe("u1");
+    expect(calls.verifyOtp).toEqual([{ token_hash: "th1", type: "magiclink" }]);
+    expect(calls.exchange).toBeUndefined();
+  });
+
+  it("ignores a token of a kind it does not handle", async () => {
+    window.history.pushState({}, "", "/auth/callback?token_hash=th1&type=recovery");
+    const a = createSupabaseSignIn("https://x.supabase.co", "anon");
+    await a.completeRedirect!();
+    expect(calls.verifyOtp).toBeUndefined();
   });
 
   it("reports sign-in and sign-out events and signs out on this device only", async () => {
