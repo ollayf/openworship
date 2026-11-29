@@ -12,7 +12,7 @@ def get_signin() -> SignIn:
     if s.adapter("signin") == "supabase":
         from app.adapters.signin.supabase import SupabaseSignIn
 
-        return SupabaseSignIn(s.supabase_url, s.supabase_jwt_secret)
+        return SupabaseSignIn(s.supabase_url, s.supabase_jwt_secret, s.supabase_publishable_key)
     from app.adapters.signin.local import LocalSignIn
 
     return LocalSignIn(s.local_jwt_secret)
@@ -25,7 +25,7 @@ def get_live_channel() -> LiveChannel:
         from app.adapters.live_channel.supabase import SupabaseLiveChannel
 
         return SupabaseLiveChannel(
-            s.supabase_url, s.supabase_anon_key, s.supabase_service_key, s.supabase_jwt_secret
+            s.supabase_url, s.supabase_publishable_key, s.supabase_secret_key
         )
     from app.adapters.live_channel.local import LocalLiveChannel
 
@@ -38,7 +38,7 @@ def get_storage() -> Storage:
     if s.adapter("storage") == "supabase":
         from app.adapters.storage.supabase import SupabaseStorage
 
-        return SupabaseStorage(s.supabase_url, s.supabase_service_key, s.supabase_bucket)
+        return SupabaseStorage(s.supabase_url, s.supabase_secret_key, s.supabase_bucket)
     from app.adapters.storage.local import LocalStorage
 
     return LocalStorage(s.media_dir)

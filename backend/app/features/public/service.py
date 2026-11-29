@@ -7,6 +7,7 @@ from app.features.items.service import by_ids
 from app.features.live.models import LiveSession
 from app.features.live.schemas import LiveState
 from app.features.live.service import follow_topic, screen_topic
+from app.features.media import links
 from app.features.public.schemas import (
     FollowView,
     PublicEntry,
@@ -52,10 +53,12 @@ def _public_set(db: Session, s: Set) -> PublicSet:
             if e.item_id in present
         ],
         items=[
-            PublicItem(id=i.id, kind=i.kind, title=i.title, content=i.content)
+            PublicItem(
+                id=i.id, kind=i.kind, title=i.title, content=links.signed(i.content, s.workspace_id)
+            )
             for i in present.values()
         ],
-        settings=settings,
+        settings=links.signed(settings, s.workspace_id),
     )
 
 

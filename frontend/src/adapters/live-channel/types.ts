@@ -1,6 +1,6 @@
 export type ChannelAccess =
   | { kind: "local"; path: string; topic: string }
-  | { kind: "supabase"; url: string; anonKey: string; topic: string; token: string };
+  | { kind: "supabase"; url: string; publishableKey: string; topic: string; grant: string };
 
 export type ChannelMessage = { event: string; payload: Record<string, unknown> };
 

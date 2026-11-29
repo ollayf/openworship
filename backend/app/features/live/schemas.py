@@ -44,3 +44,7 @@ class LiveOut(BaseModel):
 class StateReport(BaseModel):
     seq: int = Field(ge=0)
     state: LiveState
+
+
+class ListenIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)

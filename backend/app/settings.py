@@ -1,8 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -23,9 +24,16 @@ class Settings(BaseSettings):
     local_jwt_secret: str = "local-only-secret-change-me-0123456789abcdef"
     media_dir: Path = BACKEND_DIR / ".data" / "media"
     supabase_url: str = ""
-    supabase_anon_key: str = ""
-    supabase_service_key: str = ""
+    supabase_publishable_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("OW_SUPABASE_PUBLISHABLE_KEY", "OW_SUPABASE_ANON_KEY"),
+    )
+    supabase_secret_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("OW_SUPABASE_SECRET_KEY", "OW_SUPABASE_SERVICE_KEY"),
+    )
     supabase_jwt_secret: str = ""
+    listen_grant_hours: int = 12
     supabase_bucket: str = "media"
     public_origin: str = "http://localhost:5173"
     workspace_media_quota_bytes: int = 200 * 1024 * 1024
@@ -37,6 +45,18 @@ class Settings(BaseSettings):
         default="", validation_alias=AliasChoices("OW_CRON_SECRET", "CRON_SECRET")
     )
     sentry_dsn: str = ""
+    media_link_secret: str = ""
+    media_link_hours: int = 12
+
+    @property
+    def resolved_media_link_secret(self) -> str:
+        return self.media_link_secret or self.supabase_secret_key or self.local_jwt_secret
+
+    @field_validator("supabase_url", "public_origin")
+    @classmethod
+    def _base_url(cls, value: str) -> str:
+        parts = urlsplit(value.strip())
+        return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else value
 
     def adapter(self, name: Literal["signin", "live_channel", "storage"]) -> str:
         return getattr(self, name) or self.mode

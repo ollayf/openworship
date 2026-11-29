@@ -1,10 +1,11 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 
 from app.access import CurrentUser, Db
 from app.features.live import service
-from app.features.live.schemas import LiveOut, StateReport
+from app.features.live.schemas import ListenIn, LiveOut, StateReport
 
 router = APIRouter(tags=["live"])
 
@@ -32,3 +33,8 @@ def report(live_id: uuid.UUID, body: StateReport, db: Db, user: CurrentUser) -> 
 @router.post("/live/{live_id}/end", response_model=LiveOut)
 def end(live_id: uuid.UUID, db: Db, user: CurrentUser) -> LiveOut:
     return service.end(db, user, live_id)
+
+
+@router.post("/live/listen", status_code=204)
+def listen(body: ListenIn, db: Db, authorization: Annotated[str | None, Header()] = None) -> None:
+    service.grant_listener(db, authorization, body.topic)

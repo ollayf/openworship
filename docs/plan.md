@@ -537,10 +537,13 @@ Written after the build, 28 November 2026.
 
 | Item | Status |
 | --- | --- |
-| Screens must not send | Built as a private Realtime channel with a listen-only pass from the backend (migration `0002`). Tested against a stand-in for Supabase's `realtime` and `auth` schemas on local Postgres: a pass joins only its own channel and cannot send. **Still to check against a real Supabase project.** |
+| Screens must not send | Built as a private Realtime channel. Screens sign in anonymously, the backend grants each one a single channel (`POST /api/live/listen`), and a policy on `realtime.messages` lets viewers read only granted channels (migration `0003`, ADR 0007). Tested against a stand-in for Supabase's `realtime` and `auth` schemas on local Postgres: a viewer reads only its granted channel, never after the grant expires, and cannot send. **Still to check against a real Supabase project.** |
 | One Vercel project | Set up in `vercel.json` with the backend at `api/index.py`, not the Services beta. The entry point loads from `requirements.txt` alone in a clean environment. **Not yet deployed.** |
 | Pooler connections | Built: no connection pool on the backend side and prepared statements off (`backend/app/db.py`). Not yet run against Supabase's pooler. |
 | Supabase pausing | Still open. |
+| Private files | Uploaded files are in a private bucket and reach browsers through signed links that last 12 to 18 hours (ADR 0007). |
+| Legacy keys | Not needed: the backend uses the publishable and secret keys, and checks sign-ins against Supabase's published signing keys. |
+| Deploys | GitHub Actions runs every check on each pull request; a merge to `main` applies migrations and deploys to Vercel (`.github/workflows/ci.yml`). |
 | Video and 1 GB | A per-workspace storage cap (`OW_WORKSPACE_MEDIA_QUOTA_BYTES`, 200 MB default) and a 50 MB per-file limit; YouTube and links need no storage. |
 | Bible and song licences | Still open. |
 | Store sections or cut slides | Settled on cut slides, as phyto does, so phyto's editors and hand-placed breaks carry over unchanged. |

@@ -17,8 +17,8 @@ function toSession(s: SbSession | null): Session | null {
   };
 }
 
-export function createSupabaseSignIn(url: string, anonKey: string): SignInAdapter {
-  const client = createClient(url, anonKey, {
+export function createSupabaseSignIn(url: string, publishableKey: string): SignInAdapter {
+  const client = createClient(url, publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, flowType: "pkce" },
   });
   return {

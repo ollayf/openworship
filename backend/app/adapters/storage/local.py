@@ -1,6 +1,5 @@
+import shutil
 from pathlib import Path
-
-PREFIX = "/api/media/files/"
 
 
 class LocalStorage:
@@ -33,9 +32,13 @@ class LocalStorage:
         target.unlink(missing_ok=True)
         target.with_name(target.name + ".type").unlink(missing_ok=True)
 
-    def public_url(self, key: str) -> str:
-        return PREFIX + key
+    def copy(self, source: str, target: str) -> None:
+        src, dst = self.path(source), self.path(target)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        meta = src.with_name(src.name + ".type")
+        if meta.is_file():
+            shutil.copyfile(meta, dst.with_name(dst.name + ".type"))
 
-    def key_from_url(self, url: str) -> str | None:
-        idx = url.find(PREFIX)
-        return url[idx + len(PREFIX) :] if idx >= 0 else None
+    def direct_url(self, key: str, seconds: int) -> str | None:
+        return None

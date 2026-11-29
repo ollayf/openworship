@@ -61,8 +61,7 @@ def create_app() -> FastAPI:
 
         api.include_router(dev_router)
 
-    if settings.adapter("storage") == "local":
-        api.include_router(files_router)
+    api.include_router(files_router)
 
     if settings.adapter("live_channel") == "local":
         from app.adapters.live_channel.local import LocalLiveChannel

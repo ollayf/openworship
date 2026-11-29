@@ -407,6 +407,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/listen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Listen */
+        post: operations["listen_api_live_listen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/screens/{code}": {
         parameters: {
             query?: never;
@@ -703,8 +720,8 @@ export interface components {
             liveChannel: "local" | "supabase";
             /** Supabaseurl */
             supabaseUrl: string;
-            /** Supabaseanonkey */
-            supabaseAnonKey: string;
+            /** Supabasepublishablekey */
+            supabasePublishableKey: string;
             /** Providers */
             providers: string[];
             /** Youversion */
@@ -951,6 +968,11 @@ export interface components {
             };
             /** Version */
             version: number;
+        };
+        /** ListenIn */
+        ListenIn: {
+            /** Topic */
+            topic: string;
         };
         /** LiveOut */
         LiveOut: {
@@ -2553,6 +2575,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LiveOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listen_api_live_listen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

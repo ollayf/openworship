@@ -21,6 +21,7 @@ import type { ScreenView } from "@/api/types";
 import { listen, type ChannelAccess } from "@/adapters/live-channel";
 import { publicLive, publicLook, publicSets, type PublicLook } from "@/lib/public-view";
 import type { LiveState, Set as PhytoSet, Slide } from "@/lib/types";
+import { MEDIA_LINK_REFRESH_MS } from "@/lib/media-links";
 
 export const Route = createFileRoute("/screen/$code")({
   head: () => ({
@@ -115,8 +116,12 @@ function ScreenView({ code }: { code: string }) {
       if (!document.hidden && !stopped) void load();
     };
     document.addEventListener("visibilitychange", onVisible);
+    const relink = setInterval(() => {
+      if (!stopped) void load();
+    }, MEDIA_LINK_REFRESH_MS);
     return () => {
       stopped = true;
+      clearInterval(relink);
       if (retry) clearTimeout(retry);
       document.removeEventListener("visibilitychange", onVisible);
       listener?.close();

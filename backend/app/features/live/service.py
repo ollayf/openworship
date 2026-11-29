@@ -1,20 +1,24 @@
 import uuid
 from collections.abc import Iterable
+from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.adapters import get_live_channel
+from app.adapters import get_live_channel, get_signin
+from app.adapters.signin.base import SignInError
 from app.codes import long_code
 from app.errors import not_found
-from app.features.live.models import LiveSession
+from app.features.live.models import ListenerGrant, LiveSession
 from app.features.live.schemas import LiveOut, LiveState
 from app.features.sets.models import Set, SetEntry, SetLink
 from app.features.workspaces.models import User
 from app.models_common import utcnow
+from app.settings import get_settings
 
 
 def screen_topic(code: str) -> str:
@@ -181,3 +185,44 @@ def content_changed_for_workspace(db: Session, workspace_id: uuid.UUID) -> None:
     )
     for set_id in set_ids:
         content_changed_for_set(db, set_id)
+
+
+def _topic_is_open(db: Session, topic: str) -> bool:
+    from app.features.sets.service import active_session
+
+    kind, _, code = topic.partition("-")
+    if kind == "screen":
+        session = db.scalar(select(LiveSession).where(LiveSession.screen_code == code))
+        return (
+            session is not None
+            and session.ended_at is None
+            and active_session(db, session.set_id) is not None
+        )
+    if kind == "follow":
+        link = db.scalar(select(SetLink).where(SetLink.code == code))
+        if link is None:
+            return False
+        s = db.get(Set, link.set_id)
+        return s is not None and s.deleted_at is None
+    return False
+
+
+def grant_listener(db: Session, authorization: str | None, topic: str) -> None:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "Sign in first")
+    try:
+        viewer = get_signin().viewer(authorization[7:].strip())
+    except SignInError as exc:
+        raise HTTPException(401, "This viewer pass has expired") from exc
+    if not _topic_is_open(db, topic):
+        raise not_found("This link has ended")
+    expires = utcnow() + timedelta(hours=get_settings().listen_grant_hours)
+    db.execute(
+        insert(ListenerGrant)
+        .values(viewer_id=viewer, topic=topic, expires_at=expires)
+        .on_conflict_do_update(
+            index_elements=[ListenerGrant.viewer_id, ListenerGrant.topic],
+            set_={"expires_at": expires},
+        )
+    )
+    db.commit()
