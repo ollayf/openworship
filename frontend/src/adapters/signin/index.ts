@@ -11,7 +11,7 @@ export function getSignIn(): Promise<SignInAdapter> {
     .then(async (cfg) => {
       if (cfg.signin === "supabase") {
         const { createSupabaseSignIn } = await import("./supabase");
-        return createSupabaseSignIn(cfg.supabaseUrl, cfg.supabaseAnonKey);
+        return createSupabaseSignIn(cfg.supabaseUrl, cfg.supabasePublishableKey);
       }
       return createLocalSignIn();
     })

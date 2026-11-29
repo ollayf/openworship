@@ -1,11 +1,11 @@
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.adapters import get_storage
 from app.features.items.models import Item
-from app.features.live.models import LiveSession
+from app.features.live.models import ListenerGrant, LiveSession
 from app.features.media.models import MediaFile
 from app.features.sets.models import Set
 from app.models_common import utcnow
@@ -29,5 +29,32 @@ def purge(db: Session) -> dict[str, int]:
     ):
         live.ended_at = live.last_change_at + timedelta(hours=s.live_idle_hours)
         ended += 1
+    grants = db.execute(delete(ListenerGrant).where(ListenerGrant.expires_at < utcnow())).rowcount
     db.commit()
-    return {"sets": sets, "items": items, "media": media, "sessions": ended}
+    viewers = _forget_old_viewers(db, s.trash_days)
+    return {
+        "sets": sets,
+        "items": items,
+        "media": media,
+        "sessions": ended,
+        "grants": grants,
+        "viewers": viewers,
+    }
+
+
+def _forget_old_viewers(db: Session, days: int) -> int:
+    if db.scalar(text("select to_regclass('auth.users')")) is None:
+        return 0
+    try:
+        gone = db.execute(
+            text(
+                "delete from auth.users where is_anonymous is true "
+                "and created_at < now() - make_interval(days => :days)"
+            ),
+            {"days": days},
+        ).rowcount
+        db.commit()
+        return gone
+    except Exception:
+        db.rollback()
+        return 0

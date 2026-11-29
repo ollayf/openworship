@@ -1,35 +1,41 @@
+import time
 import uuid
+from typing import Any
 
+import httpx
 import jwt
 
 from app.adapters.signin.base import Identity, SignInError
 
+PROVIDERS = ("google", "discord", "github")
+
 
 class SupabaseSignIn:
-    def __init__(self, url: str, jwt_secret: str) -> None:
+    def __init__(self, url: str, jwt_secret: str, publishable_key: str = "") -> None:
+        self._url = url.rstrip("/")
+        self._publishable_key = publishable_key
+        self._providers: tuple[float, list[str]] | None = None
         self._secret = jwt_secret
         self._jwks = (
             jwt.PyJWKClient(f"{url.rstrip('/')}/auth/v1/.well-known/jwks.json") if url else None
         )
 
+    def _claims(self, token: str) -> dict[str, Any]:
+        header = jwt.get_unverified_header(token)
+        if header.get("alg") == "HS256":
+            if not self._secret:
+                raise SignInError("HS256 token without a configured secret")
+            return jwt.decode(token, self._secret, algorithms=["HS256"], audience="authenticated")
+        if self._jwks is None:
+            raise SignInError("No Supabase URL configured")
+        key = self._jwks.get_signing_key_from_jwt(token)
+        return jwt.decode(token, key.key, algorithms=["ES256", "RS256"], audience="authenticated")
+
     def verify(self, token: str) -> Identity:
         try:
-            header = jwt.get_unverified_header(token)
-            if header.get("alg") == "HS256":
-                if not self._secret:
-                    raise SignInError("HS256 token without a configured secret")
-                claims = jwt.decode(
-                    token, self._secret, algorithms=["HS256"], audience="authenticated"
-                )
-            else:
-                if self._jwks is None:
-                    raise SignInError("No Supabase URL configured")
-                key = self._jwks.get_signing_key_from_jwt(token)
-                claims = jwt.decode(
-                    token, key.key, algorithms=["ES256", "RS256"], audience="authenticated"
-                )
-            if claims.get("ow_listener"):
-                raise SignInError("Listener passes cannot sign in")
+            claims = self._claims(token)
+            if claims.get("is_anonymous"):
+                raise SignInError("Anonymous viewers cannot sign in")
             email = claims.get("email") or ""
             if not email:
                 raise SignInError("Token has no email")
@@ -38,3 +44,27 @@ class SupabaseSignIn:
             return Identity(uuid.UUID(claims["sub"]), email.lower(), name)
         except (jwt.PyJWTError, KeyError, ValueError) as exc:
             raise SignInError(str(exc)) from exc
+
+    def viewer(self, token: str) -> uuid.UUID:
+        try:
+            return uuid.UUID(self._claims(token)["sub"])
+        except (jwt.PyJWTError, KeyError, ValueError) as exc:
+            raise SignInError(str(exc)) from exc
+
+    def providers(self) -> list[str]:
+        if self._providers and time.monotonic() - self._providers[0] < 300:
+            return self._providers[1]
+        try:
+            res = httpx.get(
+                f"{self._url}/auth/v1/settings",
+                headers={"apikey": self._publishable_key},
+                timeout=5,
+            )
+            external = res.json().get("external", {}) if res.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            external = None
+        if external is None:
+            return list(PROVIDERS)
+        found = [p for p in PROVIDERS if external.get(p)]
+        self._providers = (time.monotonic(), found)
+        return found

@@ -1,10 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi import APIRouter, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response
 
 from app.access import CurrentUser, Db, membership
-from app.adapters import get_storage
 from app.features.media import service
 from app.features.media.schemas import MediaDelete, MediaOut, UsageOut
 
@@ -38,18 +37,14 @@ files_router = APIRouter(tags=["media"], include_in_schema=False)
 
 
 @files_router.get("/media/files/{key:path}")
-def serve(key: str) -> Response:
-    storage = get_storage()
-    read = getattr(storage, "read", None)
-    if read is None:
-        raise HTTPException(404)
-    try:
-        found = read(key)
-    except ValueError as exc:
-        raise HTTPException(404) from exc
-    if found is None:
-        raise HTTPException(404)
-    data, kind = found
+def serve(key: str, e: int = 0, s: str = "") -> Response:
+    kind, found, remaining = service.serve(key, e, s)
+    cache = {"Cache-Control": f"public, max-age={remaining}"}
+    if kind == "redirect":
+        return RedirectResponse(found, status_code=302, headers=cache)
+    data, media_type = found
     return Response(
-        data, media_type=kind, headers={"Cache-Control": "public, max-age=31536000, immutable"}
+        data,
+        media_type=media_type,
+        headers={**cache, "Cache-Control": cache["Cache-Control"] + ", immutable"},
     )

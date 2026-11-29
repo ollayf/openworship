@@ -1,5 +1,7 @@
 import httpx
 
+from app.adapters.supabase_keys import server_headers
+
 
 class SupabaseStorage:
     def __init__(self, url: str, service_key: str, bucket: str) -> None:
@@ -8,7 +10,7 @@ class SupabaseStorage:
         self._bucket = bucket
 
     def _headers(self) -> dict[str, str]:
-        return {"apikey": self._key, "Authorization": f"Bearer {self._key}"}
+        return server_headers(self._key)
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         res = httpx.post(
@@ -19,6 +21,15 @@ class SupabaseStorage:
         )
         res.raise_for_status()
 
+    def copy(self, source: str, target: str) -> None:
+        res = httpx.post(
+            f"{self._url}/storage/v1/object/copy",
+            json={"bucketId": self._bucket, "sourceKey": source, "destinationKey": target},
+            headers=self._headers(),
+            timeout=30,
+        )
+        res.raise_for_status()
+
     def delete(self, key: str) -> None:
         httpx.delete(
             f"{self._url}/storage/v1/object/{self._bucket}/{key}",
@@ -26,9 +37,22 @@ class SupabaseStorage:
             timeout=15,
         )
 
-    def public_url(self, key: str) -> str:
-        return f"{self._url}/storage/v1/object/public/{self._bucket}/{key}"
+    def read(self, key: str) -> tuple[bytes, str] | None:
+        return None
 
-    def key_from_url(self, url: str) -> str | None:
-        prefix = f"{self._url}/storage/v1/object/public/{self._bucket}/"
-        return url[len(prefix) :] if url.startswith(prefix) else None
+    def direct_url(self, key: str, seconds: int) -> str | None:
+        try:
+            res = httpx.post(
+                f"{self._url}/storage/v1/object/sign/{self._bucket}/{key}",
+                json={"expiresIn": max(60, seconds)},
+                headers=self._headers(),
+                timeout=10,
+            )
+        except httpx.HTTPError:
+            return None
+        if res.status_code != 200:
+            return None
+        signed = res.json().get("signedURL") or res.json().get("signedUrl")
+        if not signed:
+            return None
+        return signed if signed.startswith("http") else f"{self._url}/storage/v1{signed}"

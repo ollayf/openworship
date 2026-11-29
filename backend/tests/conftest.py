@@ -27,8 +27,8 @@ from app.main import create_app
 migrate.upgrade(dev_db.url("openworship_test"))
 
 TABLES = (
-    "feedback, invitations, media_files, set_links, live_sessions, set_entries, sets, items, "
-    "memberships, workspaces, users"
+    "listener_grants, feedback, invitations, media_files, set_links, live_sessions, set_entries, "
+    "sets, items, memberships, workspaces, users"
 )
 
 

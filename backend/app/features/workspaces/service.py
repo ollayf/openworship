@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.access import Access, membership
 from app.errors import bad_request, forbidden, not_found
+from app.features.media import links
 from app.features.workspaces.models import Membership, User, Workspace
 from app.features.workspaces.schemas import MemberOut, MeOut, UserOut, WorkspaceOut
 from app.models_common import utcnow
@@ -37,7 +38,7 @@ def workspace_out(db: Session, ws: Workspace, role: str) -> WorkspaceOut:
         name=ws.name,
         role=role,
         plan=ws.plan,
-        settings=ws.settings or {},
+        settings=links.signed(ws.settings or {}, ws.id),
         created_at=ws.created_at,
         owner_id=_owner_id(db, ws.id),
     )
@@ -88,7 +89,7 @@ def clean_settings(patch: dict[str, Any]) -> dict[str, Any]:
             raise bad_request(f"Unknown setting {key!r}")
         if not isinstance(value, SETTINGS_KEYS[key]):
             raise bad_request(f"Setting {key!r} has the wrong type")
-        out[key] = value
+        out[key] = links.plain(value)
     return out
 
 

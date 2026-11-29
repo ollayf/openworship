@@ -177,4 +177,24 @@ describe("changes made elsewhere", () => {
     await useLibrary.getState().loadFromDb();
     expect(useLibrary.getState().sets[id]).toBe(before);
   });
+
+  it("picks up fresh media links without counting them as a change", async () => {
+    const { useLibrary, useRemoteRevisions, flushPushes } = await boot();
+    const id = useLibrary.getState().createSet({
+      name: "Welcome",
+      kind: "media",
+      slides: [{ id: "p1", kind: "image", imageUrl: "/api/media/files/a.png?e=1&s=old" }],
+    });
+    await flushPushes();
+    const stored = api.items.get(id)!;
+    stored.content = {
+      ...(stored.content as Record<string, unknown>),
+      slides: [{ id: "p1", kind: "image", imageUrl: "/api/media/files/a.png?e=2&s=new" }],
+    };
+    await useLibrary.getState().loadFromDb();
+    expect(useLibrary.getState().sets[id].slides[0].imageUrl).toBe(
+      "/api/media/files/a.png?e=2&s=new",
+    );
+    expect(useRemoteRevisions.getState().rev[id]).toBeUndefined();
+  });
 });

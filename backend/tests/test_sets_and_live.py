@@ -185,3 +185,28 @@ def test_screen_count(ada, app):
         with c2.websocket_connect(f"/api/live-channel?topic=screen-{live['screen_code']}"):
             got = c2.get(f"/api/live/{live['id']}", headers=ada.headers).json()
             assert got["screens"] == 1
+
+
+def test_viewers_get_a_listen_grant_only_for_open_links(ada, client):
+    from sqlalchemy import text
+
+    from app.adapters import get_signin
+    from app.db import get_engine
+
+    s, _ = make_set(ada)
+    code = ada.post(f"/api/sets/{s['id']}/live").json()["screen_code"]
+    viewer = get_signin().issue("viewer@example.test", "")
+    bearer = {"Authorization": f"Bearer {viewer}"}
+    topic = f"screen-{code}"
+    assert client.post("/api/live/listen", json={"topic": topic}).status_code == 401
+    bad = {"Authorization": "Bearer nope"}
+    assert client.post("/api/live/listen", json={"topic": topic}, headers=bad).status_code == 401
+    assert client.post("/api/live/listen", json={"topic": topic}, headers=bearer).status_code == 204
+    assert client.post("/api/live/listen", json={"topic": topic}, headers=bearer).status_code == 204
+    closed = client.post("/api/live/listen", json={"topic": "screen-nope"}, headers=bearer)
+    assert closed.status_code == 404
+    odd = client.post("/api/live/listen", json={"topic": "items-x"}, headers=bearer)
+    assert odd.status_code == 404
+    with get_engine().connect() as conn:
+        rows = conn.execute(text("select topic from listener_grants")).scalars().all()
+    assert rows == [topic]

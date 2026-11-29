@@ -10,13 +10,17 @@ from app.errors import bad_request, conflict, not_found
 from app.features.items import content as content_defs
 from app.features.items.models import Item
 from app.features.items.schemas import ItemOut
+from app.features.media import links
+from app.features.media import service as media
 from app.features.workspaces.models import User
 from app.models_common import utcnow
 from app.settings import get_settings
 
 
 def out(item: Item) -> ItemOut:
-    return ItemOut.model_validate(item, from_attributes=True)
+    shown = ItemOut.model_validate(item, from_attributes=True)
+    shown.content = links.signed(shown.content, item.workspace_id)
+    return shown
 
 
 def _checked(kind: str, content: dict) -> dict:
@@ -67,7 +71,7 @@ def create(
         workspace_id=access.workspace.id,
         kind=kind,
         title=title,
-        content=_checked(kind, content),
+        content=media.adopt(db, access, _checked(kind, content)),
         format=content_defs.CURRENT_FORMAT,
         version=1,
         created_by=access.user.id,
@@ -98,7 +102,7 @@ def save(
             out(item).model_dump(mode="json"),
         )
     item.title = title
-    item.content = _checked(item.kind, content)
+    item.content = media.adopt(db, access, _checked(item.kind, content))
     item.format = content_defs.CURRENT_FORMAT
     item.version += 1
     item.updated_by = access.user.id

@@ -1,13 +1,15 @@
 import hashlib
 import uuid
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.access import Access
+from app.access import Access, membership
 from app.adapters import get_storage
 from app.errors import bad_request, not_found
+from app.features.media import links
 from app.features.media.models import MediaFile
 from app.features.media.schemas import MediaOut, UsageOut
 from app.models_common import utcnow
@@ -37,10 +39,21 @@ def usage(db: Session, access: Access) -> UsageOut:
 def _out(m: MediaFile) -> MediaOut:
     return MediaOut(
         id=m.id,
-        url=get_storage().public_url(m.storage_key),
+        url=links.sign(m.storage_key),
         content_type=m.content_type,
         bytes=m.bytes,
     )
+
+
+def _check_room(db: Session, access: Access, size: int) -> None:
+    if usage(db, access).used + size > get_settings().workspace_media_quota_bytes:
+        raise HTTPException(
+            413,
+            {
+                "message": "This workspace's storage is full. Delete unused media to make room.",
+                "code": "quota",
+            },
+        )
 
 
 def upload(db: Session, access: Access, data: bytes, content_type: str) -> MediaOut:
@@ -68,14 +81,7 @@ def upload(db: Session, access: Access, data: bytes, content_type: str) -> Media
     )
     if existing is not None:
         return _out(existing)
-    if usage(db, access).used + len(data) > settings.workspace_media_quota_bytes:
-        raise HTTPException(
-            413,
-            {
-                "message": "This workspace's storage is full. Delete unused media to make room.",
-                "code": "quota",
-            },
-        )
+    _check_room(db, access, len(data))
     file_id = uuid.uuid4()
     key = f"{access.workspace.id}/{file_id}.{ALLOWED[content_type]}"
     get_storage().put(key, data, content_type)
@@ -94,8 +100,8 @@ def upload(db: Session, access: Access, data: bytes, content_type: str) -> Media
 
 
 def delete_by_url(db: Session, access: Access, url: str) -> None:
-    key = get_storage().key_from_url(url)
-    if key is None:
+    key = links.key_of(url)
+    if key is None or links.workspace_of(key) != access.workspace.id:
         return
     m = db.scalar(
         select(MediaFile).where(
@@ -106,3 +112,68 @@ def delete_by_url(db: Session, access: Access, url: str) -> None:
         raise not_found("File not found")
     m.deleted_at = utcnow()
     db.commit()
+
+
+def _copy_in(db: Session, access: Access, source: MediaFile) -> MediaFile:
+    existing = db.scalar(
+        select(MediaFile).where(
+            MediaFile.workspace_id == access.workspace.id,
+            MediaFile.sha256 == source.sha256,
+            MediaFile.deleted_at.is_(None),
+        )
+    )
+    if existing is not None:
+        return existing
+    _check_room(db, access, source.bytes)
+    file_id = uuid.uuid4()
+    key = f"{access.workspace.id}/{file_id}.{source.storage_key.rsplit('.', 1)[-1]}"
+    get_storage().copy(source.storage_key, key)
+    m = MediaFile(
+        id=file_id,
+        workspace_id=access.workspace.id,
+        storage_key=key,
+        content_type=source.content_type,
+        bytes=source.bytes,
+        sha256=source.sha256,
+        created_by=access.user.id,
+    )
+    db.add(m)
+    db.flush()
+    return m
+
+
+def _may_read(db: Session, access: Access, workspace_id: uuid.UUID) -> bool:
+    try:
+        membership(db, access.user, workspace_id)
+    except HTTPException:
+        return False
+    return True
+
+
+def adopt(db: Session, access: Access, content: Any) -> Any:
+    content = links.plain(content)
+    names: dict[str, str] = {}
+    for key in links.keys_in(content):
+        if links.workspace_of(key) == access.workspace.id:
+            continue
+        source = db.scalar(
+            select(MediaFile).where(MediaFile.storage_key == key, MediaFile.deleted_at.is_(None))
+        )
+        if source is None or not _may_read(db, access, source.workspace_id):
+            continue
+        names[key] = _copy_in(db, access, source).storage_key
+    return links.renamed(content, names) if names else content
+
+
+def serve(key: str, expires: int, signature: str) -> tuple[str, Any, int]:
+    if not links.KEY.match(key) or not links.verify(key, expires, signature):
+        raise not_found("This link has expired")
+    remaining = max(60, expires - int(utcnow().timestamp()))
+    storage = get_storage()
+    direct = storage.direct_url(key, remaining)
+    if direct is not None:
+        return "redirect", direct, remaining
+    found = storage.read(key)
+    if found is None:
+        raise not_found("File not found")
+    return "bytes", found, remaining

@@ -46,6 +46,7 @@ function LoginPage() {
   const bgReady = useImageReady(LOGIN_BG);
   const [email, setEmail] = useState("");
   const [mode, setMode] = useState<"local" | "supabase" | null>(null);
+  const [providers, setProviders] = useState<Provider[]>(["google", "discord", "github"]);
   const [people, setPeople] = useState<{ email: string; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(callbackError ?? null);
@@ -65,6 +66,9 @@ function LoginPage() {
       .then((cfg) => {
         if (!live) return;
         setMode(cfg.signin);
+        setProviders(
+          (["google", "discord", "github"] as const).filter((p) => cfg.providers.includes(p)),
+        );
         if (cfg.signin === "local") {
           fetch("/api/dev/people")
             .then((r) => (r.ok ? r.json() : []))
@@ -180,7 +184,7 @@ function LoginPage() {
                   </form>
                 </>
               ) : (
-                (["google", "discord", "github"] as const).map((p, i) => (
+                providers.map((p, i) => (
                   <button
                     key={p}
                     type="button"

@@ -34,6 +34,11 @@ vi.mock("@supabase/supabase-js", () => ({
           return { data: { session: sbSession }, error: null };
         },
         refreshSession: async () => ({ data: { session: sbSession }, error: null }),
+        signInAnonymously: async () => {
+          calls.signInAnonymously = [true];
+          // check-commit: fake-secret
+          return { data: { session: { access_token: "viewer-tok" } }, error: null };
+        },
         signOut: async (args: unknown) => {
           calls.signOut = [args];
           return {};
@@ -116,25 +121,60 @@ describe("Supabase sign-in adapter", () => {
 });
 
 describe("Supabase live channel", () => {
-  it("listens on a private channel with the listener pass and passes messages on", () => {
+  it("signs in as an anonymous viewer, asks for a grant, then listens on a private channel", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
     const got: unknown[] = [];
     const statuses: boolean[] = [];
     const l = listenSupabase(
       {
         kind: "supabase",
         url: "https://x.supabase.co",
-        anonKey: "anon",
+        publishableKey: "sb_publishable_x",
         topic: "screen-abc",
-        token: "pass",
+        grant: "/api/live/listen",
       },
       { onMessage: (m) => got.push(m), onStatus: (s) => statuses.push(s) },
     );
-    expect(calls.setAuth).toEqual(["pass"]);
+    await vi.waitFor(() => expect(calls.channel).toBeDefined());
+    expect(calls.createClient?.[1]).toBe("sb_publishable_x");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/live/listen",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ topic: "screen-abc" }),
+        headers: expect.objectContaining({ Authorization: "Bearer tok" }),
+      }),
+    );
+    expect(calls.setAuth).toEqual(["tok"]);
     expect(calls.channel).toEqual(["screen-abc", { config: { private: true } }]);
     broadcast!({ event: "state", payload: { seq: 4 } });
     expect(got).toEqual([{ event: "state", payload: { seq: 4 } }]);
     expect(statuses).toEqual([true]);
     l.close();
     expect(calls.removeChannel).toEqual([true]);
+    vi.unstubAllGlobals();
+  });
+
+  it("reports offline and does not listen when the grant is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 404 })),
+    );
+    const statuses: boolean[] = [];
+    const l = listenSupabase(
+      {
+        kind: "supabase",
+        url: "https://x.supabase.co",
+        publishableKey: "sb_publishable_x",
+        topic: "screen-gone",
+        grant: "/api/live/listen",
+      },
+      { onMessage: () => {}, onStatus: (s) => statuses.push(s) },
+    );
+    await vi.waitFor(() => expect(statuses).toEqual([false]));
+    expect(calls.channel).toBeUndefined();
+    l.close();
+    vi.unstubAllGlobals();
   });
 });

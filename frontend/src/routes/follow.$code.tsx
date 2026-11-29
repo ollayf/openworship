@@ -15,6 +15,7 @@ import type { FollowView } from "@/api/types";
 import { listen, type ChannelAccess } from "@/adapters/live-channel";
 import { publicItemToSet, publicSections } from "@/lib/public-view";
 import type { Set as PhytoSet } from "@/lib/types";
+import { MEDIA_LINK_REFRESH_MS } from "@/lib/media-links";
 
 type Status = "loading" | "not-found" | "ready";
 
@@ -114,8 +115,12 @@ function Follower() {
       if (!document.hidden && !stopped) void load();
     };
     document.addEventListener("visibilitychange", onVisible);
+    const relink = setInterval(() => {
+      if (!stopped) void load();
+    }, MEDIA_LINK_REFRESH_MS);
     return () => {
       stopped = true;
+      clearInterval(relink);
       if (retry) clearTimeout(retry);
       document.removeEventListener("visibilitychange", onVisible);
       listener?.close();

@@ -18,6 +18,7 @@ import {
   sameBackground,
   writeLocalBackground,
 } from "./background";
+import { MEDIA_LINK_REFRESH_MS } from "./media-links";
 import {
   DEFAULT_SCRIPTURE_TEMPLATE,
   DEFAULT_SONG_TEMPLATE,
@@ -241,6 +242,7 @@ let settingsEpoch = 0;
 const homes = new Map<string, string>();
 const lastSince = new Map<string, string>();
 const loadedWorkspaces = new Set<string>();
+const lastFull = new Map<string, number>();
 
 function signedIn() {
   return !!useAuthStore.getState().session;
@@ -409,6 +411,11 @@ function adoptSet(out: SetOut) {
   });
 }
 
+function withFreshLinks(local: PhytoSet, item: ItemOut, ref: WorkspaceRef): PhytoSet {
+  const slides = itemToSet(item, ref).slides;
+  return JSON.stringify(slides) === JSON.stringify(local.slides) ? local : { ...local, slides };
+}
+
 function applyRemote(ref: WorkspaceRef, items: ItemOut[], sets: SetOut[], full: boolean): void {
   const st = useLibrary.getState();
   const nextSets: Record<string, PhytoSet> = full ? {} : { ...st.sets };
@@ -429,7 +436,7 @@ function applyRemote(ref: WorkspaceRef, items: ItemOut[], sets: SetOut[], full: 
     }
     const known = itemVersions.get(item.id);
     if (known === item.version && st.sets[item.id]) {
-      nextSets[item.id] = st.sets[item.id];
+      nextSets[item.id] = full ? withFreshLinks(st.sets[item.id], item, ref) : st.sets[item.id];
       continue;
     }
     if (known !== undefined && st.sets[item.id]) changedElsewhere.push(item.id);
@@ -475,11 +482,13 @@ async function fetchWorkspace(full: boolean): Promise<void> {
   const ref = activeRef();
   if (!ref) return;
   const wsKey = ref.id;
+  if (Date.now() - (lastFull.get(wsKey) ?? 0) > MEDIA_LINK_REFRESH_MS) full = true;
   const since = full ? undefined : lastSince.get(wsKey);
   const [items, sets] = await Promise.all([listItems(ref.id, since), listSets(ref.id)]);
   if (activeId() !== wsKey) return;
   lastSince.set(wsKey, newestStamp(items, since) ?? new Date(0).toISOString());
   applyRemote(ref, items, sets, full || !since);
+  if (!since) lastFull.set(wsKey, Date.now());
   loadedWorkspaces.add(wsKey);
 }
 
@@ -552,6 +561,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     resetLibraryApi();
     homes.clear();
     lastSince.clear();
+    lastFull.clear();
     loadedWorkspaces.clear();
     clearMe();
     set({

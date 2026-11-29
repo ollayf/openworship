@@ -50,7 +50,7 @@ export function installFakeApi(): FakeApi {
         signin: "local",
         liveChannel: "local",
         supabaseUrl: "",
-        supabaseAnonKey: "",
+        supabasePublishableKey: "",
         providers: [],
         youversion: false,
       });

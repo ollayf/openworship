@@ -40,3 +40,9 @@ class LocalSignIn:
             return Identity(uuid.UUID(claims["sub"]), claims["email"], claims.get("name", ""))
         except (jwt.PyJWTError, KeyError, ValueError) as exc:
             raise SignInError(str(exc)) from exc
+
+    def viewer(self, token: str) -> uuid.UUID:
+        return self.verify(token).id
+
+    def providers(self) -> list[str]:
+        return []
