@@ -80,24 +80,30 @@ function ScreenView({ code }: { code: string }) {
         if (!listener || access.topic !== topic) {
           listener?.close();
           topic = access.topic;
-          listener = listen(access, {
-            onMessage: (m) => {
-              if (m.event === "state") {
-                adoptState(
-                  Number(m.payload.seq ?? 0),
-                  (m.payload.state ?? {}) as Record<string, unknown>,
-                );
-              } else if (m.event === "content") {
-                void load();
-              } else if (m.event === "ended") {
-                setPhase("ended");
-                setLive(null);
-              }
+          listener = listen(
+            access,
+            {
+              onMessage: (m) => {
+                if (m.event === "state") {
+                  adoptState(
+                    Number(m.payload.seq ?? 0),
+                    (m.payload.state ?? {}) as Record<string, unknown>,
+                  );
+                } else if (m.event === "content") {
+                  void load();
+                } else if (m.event === "ended") {
+                  setPhase("ended");
+                  setLive(null);
+                  listener?.close();
+                  listener = null;
+                }
+              },
+              onStatus: (connected) => {
+                if (connected && !stopped) void load();
+              },
             },
-            onStatus: (connected) => {
-              if (connected && !stopped) void load();
-            },
-          });
+            { checkIn: true },
+          );
         }
       } catch (e) {
         if (stopped) return;

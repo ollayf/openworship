@@ -139,7 +139,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { NumberStepper } from "@/components/NumberStepper";
-import { useIsSignedIn } from "@/lib/authStore";
+import { useAuthStore, useIsSignedIn } from "@/lib/authStore";
+import { addedByLabel } from "@/lib/added-by";
 import { useNativeApp } from "@/hooks/use-native-app";
 import { ACCOUNT_NOTE_CLASS, REQUIRES_ACCOUNT } from "@/lib/account-notes";
 import { MEDIA_ACCEPT, MEDIA_ACCEPT_NO_VIDEO } from "@/lib/media";
@@ -227,6 +228,8 @@ function SetHeader({
     kind: SetKind;
     shared?: boolean;
     shared_by?: string;
+    addedById?: string | null;
+    addedBy?: string | null;
     groupIds?: string[];
     versions?: string[];
     slides: Slide[];
@@ -243,6 +246,8 @@ function SetHeader({
   const isSignedIn = useIsSignedIn();
   const groups = useLibrary((s) => s.groups);
   const activeWorkspace = useLibrary((s) => s.activeWorkspace);
+  const myUserId = useAuthStore((s) => s.session?.user.id ?? null);
+  const addedBy = activeWorkspace !== "personal" ? addedByLabel(phytoSet, myUserId) : null;
   // Refetched when the share dialog closes, so the header follows a change.
   const audience = useSetAudience(phytoSet, showShareDialog);
   const unshareSetFromGroup = useLibrary((s) => s.unshareSetFromGroup);
@@ -440,9 +445,9 @@ function SetHeader({
           {deleteDialog}
           {shareDialog}
         </div>
-        {phytoSet.shared && (
+        {addedBy && (
           <p className="mono mt-2 truncate text-[10px] uppercase tracking-wider text-muted-foreground">
-            Shared by {phytoSet.shared_by ?? "someone"}
+            Added by {addedBy}
           </p>
         )}
       </header>
@@ -474,9 +479,9 @@ function SetHeader({
 
         {/* Who else sees it: the owner of a set shared with me, or, for my
             own set viewed in Personal, the groups and people it's shared with. */}
-        {phytoSet.shared ? (
+        {addedBy ? (
           <span className="mono shrink-0 text-[10px] uppercase tracking-wider text-muted-foreground">
-            Shared by {phytoSet.shared_by ?? "someone"}
+            Added by {addedBy}
           </span>
         ) : (
           activeWorkspace === "personal" &&

@@ -51,6 +51,10 @@ await B.page.waitForTimeout(2500);
 check((await B.page.getByText("Grace Song").count()) > 0, "Ben joined and sees the group's catalogue");
 const benMe = await api("GET", "/me", ben.token);
 check(benMe.workspaces.some((w) => w.id === group.id && w.role === "member"), "Ben is a Member");
+const benRow = (await B.page.locator("li", { hasText: "Grace Song" }).first().innerText()).toLowerCase();
+check(/\bada\b/.test(benRow) && !benRow.includes(ben.email), "Ben sees Ada's name on the Group Item she added: " + benRow.replace(/\s+/g, " ").slice(0, 80));
+const adaRow = (await page.locator("li", { hasText: "Grace Song" }).first().innerText()).toLowerCase();
+check(/\byou\b/.test(adaRow), "Ada sees you on her own Group Item");
 
 const gItem = groupItems[0];
 await B.page.goto(`${base}/set/${gItem.id}`, { waitUntil: "networkidle" });

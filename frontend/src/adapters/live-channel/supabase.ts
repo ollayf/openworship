@@ -1,13 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
-import type { ChannelAccess, ListenHandlers, Listener } from "./types";
+import type { ChannelAccess, ListenHandlers, ListenOptions, Listener } from "./types";
 
 export const VIEWER_STORAGE_KEY = "ow-viewer-auth";
 const REGRANT_MS = 4 * 60 * 60 * 1000;
 const RETRY_MS = 15_000;
+const CHECK_IN_MS = 15_000;
 
 export function listenSupabase(
   access: Extract<ChannelAccess, { kind: "supabase" }>,
   h: ListenHandlers,
+  options: ListenOptions = {},
 ): Listener {
   const client = createClient(access.url, access.publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: VIEWER_STORAGE_KEY },
@@ -16,6 +18,8 @@ export function listenSupabase(
   let channel: ReturnType<typeof client.channel> | null = null;
   let regrant: ReturnType<typeof setInterval> | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let checkIns: ReturnType<typeof setInterval> | null = null;
+  let checkInOver = false;
 
   const viewerToken = async (): Promise<string> => {
     const current = (await client.auth.getSession()).data.session;
@@ -36,6 +40,40 @@ export function listenSupabase(
     return token;
   };
 
+  const stopCheckIns = () => {
+    if (checkIns) clearInterval(checkIns);
+    checkIns = null;
+  };
+
+  const checkIn = async () => {
+    if (!access.checkIn || closed || checkInOver) return;
+    try {
+      const token = await viewerToken();
+      const res = await fetch(access.checkIn, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ topic: access.topic }),
+      });
+      if (res.status === 404 || res.status === 410) {
+        checkInOver = true;
+        stopCheckIns();
+      } else if (res.status === 403) {
+        await askForGrant();
+      }
+    } catch {}
+  };
+
+  const followSubscription = (subscribed: boolean) => {
+    if (!options.checkIn || !access.checkIn) return;
+    if (!subscribed) {
+      stopCheckIns();
+      return;
+    }
+    if (checkIns || closed || checkInOver) return;
+    void checkIn();
+    checkIns = setInterval(() => void checkIn(), CHECK_IN_MS);
+  };
+
   const start = async () => {
     try {
       const token = await askForGrant();
@@ -46,7 +84,10 @@ export function listenSupabase(
         .on("broadcast", { event: "*" }, (m) =>
           h.onMessage({ event: m.event, payload: (m.payload ?? {}) as Record<string, unknown> }),
         )
-        .subscribe((status) => h.onStatus?.(status === "SUBSCRIBED"));
+        .subscribe((status) => {
+          followSubscription(status === "SUBSCRIBED");
+          h.onStatus?.(status === "SUBSCRIBED");
+        });
       regrant = setInterval(() => void askForGrant().catch(() => {}), REGRANT_MS);
     } catch {
       h.onStatus?.(false);
@@ -58,6 +99,7 @@ export function listenSupabase(
   return {
     close() {
       closed = true;
+      stopCheckIns();
       if (regrant) clearInterval(regrant);
       if (retry) clearTimeout(retry);
       if (channel) void client.removeChannel(channel);

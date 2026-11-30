@@ -759,6 +759,8 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const ref = activeRef();
     const record: PhytoSet = {
       ...newSet,
+      addedById: undefined,
+      addedBy: undefined,
       id,
       createdAt: now,
       updatedAt: now,
