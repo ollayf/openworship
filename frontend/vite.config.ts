@@ -16,7 +16,10 @@ export default defineConfig({
   build: { rollupOptions: { maxParallelFileOps: 64 } },
   server: {
     proxy: {
-      "/api": { target: "http://127.0.0.1:8000", ws: true },
+      "/api": {
+        target: `http://127.0.0.1:${process.env.OW_DEV_API_PORT ?? "8000"}`,
+        ws: true,
+      },
     },
   },
 });
