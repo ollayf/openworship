@@ -13,6 +13,7 @@ from app.features.agents import keys, tools
 from app.features.usage import service as usage
 from app.settings import get_settings
 
+MAX_BODY = 1024 * 1024
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26")
 SUPPORTED = (MODERN, *LEGACY)
@@ -68,8 +69,13 @@ def origin_allowed(origin: str | None) -> bool:
     settings = get_settings()
     if origin.rstrip("/") == settings.public_origin:
         return True
-    host = urlsplit(origin).hostname or ""
-    return settings.mode == "local" and host in ("localhost", "127.0.0.1", "::1")
+    if settings.mode != "local":
+        return False
+    try:
+        host = urlsplit(origin).hostname or ""
+    except ValueError:
+        return False
+    return host in ("localhost", "127.0.0.1", "::1")
 
 
 def _decoded(value: str | None) -> str | None:
@@ -128,14 +134,14 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
         reply = tool.run(ctx, tools.parse_args(tool, params.get("arguments")))
     except tools.ToolError as exc:
         db.rollback()
-        _record(call, started, size, "error", exc.kind, exc.log_message, exc.field)
+        _record(call, started, size, "error", exc.kind, exc.log_message, exc.log_field)
         return _tool_error(
             exc.message, {"kind": exc.kind, "message": exc.message, "field": exc.field}
         )
     except HTTPException as exc:
         db.rollback()
         error = tools._http(exc)
-        _record(call, started, size, "error", error.kind, error.log_message, error.field)
+        _record(call, started, size, "error", error.kind, error.log_message, error.log_field)
         return _tool_error(error.message, {"kind": error.kind, "message": error.message})
     except Exception:
         db.rollback()
@@ -177,7 +183,7 @@ def handle(
         return Answer(403, {"error": "This origin may not call the agent endpoint"})
     try:
         message = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _error(400, None, PARSE_ERROR, "The body isn't valid JSON")
     if isinstance(message, list):
         return _error(400, None, INVALID_REQUEST, "Send one JSON-RPC message per request")

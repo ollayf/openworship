@@ -1,6 +1,7 @@
 import json
 import math
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -349,18 +350,30 @@ def book_name_from_reference(reference: str) -> str:
     return trim(re.sub(rf"{REF_GAP}*[\d:：.,\-–—]+{REF_GAP}*\Z", "", reference))
 
 
-Fetch = Callable[[str, str, dict[str, str]], tuple[int, bytes]]
+Fetch = Callable[[str, str, dict[str, str], float], tuple[int, bytes]]
+BUDGET_SECONDS = 20.0
+REQUEST_SECONDS = 15.0
 
 
 @dataclass
 class Fetcher:
     get: Fetch
+    budget: float = BUDGET_SECONDS
     chapters: dict[str, object] = field(default_factory=dict)
+    started: float = field(default_factory=time.monotonic)
+
+    def remaining(self) -> float:
+        return self.budget - (time.monotonic() - self.started)
 
     def json(self, source: str, path: str, params: dict[str, str] | None = None) -> object:
         cache_key = f"{source}:{path}:{sorted((params or {}).items())}"
         if cache_key not in self.chapters:
-            status, body = self.get(source, path, params or {})
+            left = self.remaining()
+            if left <= 1:
+                raise PassageError(
+                    "Fetching the verses took too long. Ask for fewer or shorter passages."
+                )
+            status, body = self.get(source, path, params or {}, min(left, REQUEST_SECONDS))
             if status == 404:
                 raise PassageError("That passage isn't in this version.")
             if status == 429:

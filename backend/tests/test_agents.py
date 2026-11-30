@@ -1,6 +1,8 @@
 import base64
+import json
 import time
 import uuid
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from conftest import song
@@ -9,6 +11,7 @@ from test_scripture_parity import fixture_get
 
 from app.features.agents import layout
 from app.features.public import preview
+from app.features.scripture import passages
 from app.features.scripture import service as scripture_service
 from app.features.usage import service as usage
 from app.settings import get_settings
@@ -684,3 +687,179 @@ def test_scripture_fetches_are_bounded(ada, client, lines):
         "create_item", kind="scripture", scripture={"references": ["x" * 101], "versions": ["KJV"]}
     )
     assert long["field"] == "scripture.references.0"
+
+
+def test_a_long_message_passage_is_refused_quickly(ada, client, lines):
+    agent = agent_for(ada, client)
+    started = time.monotonic()
+    error = agent.refused(
+        "create_item",
+        kind="message",
+        title="M",
+        scripture={"versions": ["ESV"]},
+        content={"slides": [{"passage": "a" + " " * 16000 + "!"}]},
+    )
+    assert error["field"] == "content.slides.0.passage" and "100 characters" in error["message"]
+    assert time.monotonic() - started < 0.5
+
+
+def test_fetching_has_one_deadline_per_call():
+    asked = []
+
+    def slow(source, path, params, timeout):
+        asked.append(timeout)
+        time.sleep(0.3)
+        return 200, b"[]"
+
+    fetch = passages.Fetcher(slow, budget=1.6)
+    fetch.json("bolls", "get-text/KJV/1/1/")
+    fetch.json("bolls", "get-text/KJV/1/2/")
+    try:
+        fetch.json("bolls", "get-text/KJV/1/3/")
+    except passages.PassageError as exc:
+        assert "took too long" in str(exc)
+    else:
+        raise AssertionError("the third fetch should be refused")
+    assert len(asked) == 2 and all(t <= passages.REQUEST_SECONDS for t in asked)
+    assert asked[1] < asked[0]
+    assert passages.BUDGET_SECONDS < 30
+
+
+def test_a_video_address_counts_as_a_new_video_even_for_youtube(ada, client, lines):
+    agent = agent_for(ada, client)
+    slide = {
+        "id": "v",
+        "kind": "video",
+        "videoSource": "youtube",
+        "videoUrl": "https://any.example/x.mp4",
+    }
+    error = agent.refused("create_item", kind="message", title="V", content={"slides": [slide]})
+    assert error["kind"] == "forbidden" and error["field"] == "content.slides.0.videoUrl"
+
+
+def test_media_from_another_workspace_cannot_be_pulled_in_by_text(ada, ben, client, lines):
+    g = group_with(ada, ben)
+    file = upload(ada, g)
+    path = urlsplit(file["url"]).path
+    agent = agent_for(ada, client)
+    lyric = {"id": "a", "kind": "lyric", "section": "V", "lines": [f"see {path}"]}
+    error = agent.refused("create_item", kind="song", title="S", content={"slides": [lyric]})
+    assert error["kind"] == "forbidden" and error["field"] == "content.slides.0.lines.0"
+    usage = ada.get(f"/api/workspaces/{ada.personal}/media/usage").json()
+    assert usage["used"] == 0
+
+
+def test_media_already_in_the_item_survives_an_update(ada, client, lines):
+    file = upload(ada, ada.personal)
+    media_line = {"id": "a", "kind": "lyric", "section": "V", "lines": [file["url"]]}
+    made = ada.post(
+        f"/api/workspaces/{ada.personal}/items",
+        json={"kind": "song", "title": "S", "content": {"slides": [media_line]}},
+    ).json()
+    agent = agent_for(ada, client)
+    shown = agent.ok("view", id=made["id"])["item"]
+    assert agent.ok("update_item", id=made["id"], version=1, content=shown["content"])
+
+
+def test_the_usage_log_never_holds_names_the_agent_chose(ada, client, lines):
+    agent = agent_for(ada, client)
+    agent.refused("create_item", kind="song", title="x", secretname=1)
+    lyric = {"id": "a", "kind": "lyric", "lines": ["x"], "linesByLang": {"privatekey": 5}}
+    agent.refused("create_item", kind="song", title="x", content={"slides": [lyric]})
+    extra = {"id": "a", "kind": "lyric", "lines": ["x"], "myfield": 1}
+    agent.refused("create_item", kind="song", title="x", content={"slides": [extra]})
+    logged = json.dumps([{k: v for k, v in x.items() if k != "call"} for x in lines])
+    for name in ("secretname", "privatekey", "myfield"):
+        assert name not in logged
+    assert [x["error_field"] for x in lines] == [
+        None,
+        "content.slides.0.linesByLang",
+        "content.slides.0",
+    ]
+    assert lines[1]["error_message"].startswith("Invalid song content: ")
+
+
+def test_an_agent_cannot_change_what_a_live_screen_shows(ada, client, lines):
+    item = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
+    s = ada.post(
+        f"/api/workspaces/{ada.personal}/sets",
+        json={"title": "Live", "entries": [{"item_id": item["id"]}]},
+    ).json()
+    agent = agent_for(ada, client)
+    assert agent.ok("update_item", id=item["id"], version=1, title="Before")
+    assert ada.post(f"/api/sets/{s['id']}/live").status_code in (200, 201)
+    error = agent.refused("update_item", id=item["id"], version=2, title="During")
+    assert error["kind"] == "conflict" and "being presented" in error["message"]
+    assert agent.refused("delete_item", id=item["id"])["kind"] == "conflict"
+    assert agent.refused("update_set", id=s["id"], version=1, title="x")["kind"] == "conflict"
+    assert ada.get(f"/api/items/{item['id']}").json()["title"] == "Before"
+
+
+def test_preview_pictures_expire_with_the_preview(ada, client, lines):
+    file = upload(ada, ada.personal)
+    media = ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()
+    s = ada.post(
+        f"/api/workspaces/{ada.personal}/sets",
+        json={"title": "Pics", "entries": [{"item_id": media["id"]}]},
+    ).json()
+    agent = agent_for(ada, client)
+    for target in (media["id"], s["id"]):
+        token = agent.ok("view", id=target)["preview_url"].rsplit("/", 1)[1]
+        body = client.get(f"/api/public/preview/{token}").json()
+        image = body["set"]["items"][0]["content"]["slides"][0]["imageUrl"]
+        assert int(parse_qs(urlsplit(image).query)["e"][0]) == body["expires_at"]
+
+
+def test_preview_of_a_deleted_workspace_is_refused(ada, ben, client, lines):
+    g = group_with(ada, ben)
+    item = ada.post(f"/api/workspaces/{g}/items", json=song()).json()
+    s = ada.post(f"/api/workspaces/{g}/sets", json={"title": "G"}).json()
+    agent = agent_for(ada, client, g)
+    tokens = [
+        agent.ok("view", id=t)["preview_url"].rsplit("/", 1)[1] for t in (item["id"], s["id"])
+    ]
+    assert all(client.get(f"/api/public/preview/{t}").status_code == 200 for t in tokens)
+    assert ada.delete(f"/api/workspaces/{g}").status_code == 204
+    assert all(client.get(f"/api/public/preview/{t}").status_code == 404 for t in tokens)
+
+
+def test_youtube_ids_are_checked(ada):
+    def video(youtube_id):
+        slide = {"id": "v", "kind": "video", "videoSource": "youtube", "youtubeId": youtube_id}
+        return {"kind": "message", "title": "V", "content": {"slides": [slide]}}
+
+    ws = ada.personal
+    assert ada.post(f"/api/workspaces/{ws}/items", json=video("dQw4w9WgXcQ")).status_code == 201
+    bad = ada.post(f"/api/workspaces/{ws}/items", json=video('x");background:url(http://e/'))
+    assert bad.status_code == 400 and "youtubeId" in bad.json()["detail"]
+
+
+def test_bad_input_before_the_key_check_is_answered_not_crashed(ada, client, lines):
+    agent = agent_for(ada, client)
+    nested = b"[" * 100000 + b"]" * 100000
+    r = client.post("/api/mcp", content=nested, headers={"Content-Type": "application/json"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == -32700
+    r = agent.rpc("tools/list", headers={"Origin": "http://["})
+    assert r.status_code == 403
+    huge = b'{"jsonrpc": "2.0", "pad": "' + b"x" * (1024 * 1024) + b'"}'
+    r = client.post("/api/mcp", content=huge, headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+    r = Agent(client, "x" * 5000).rpc("tools/list")
+    assert r.status_code == 401
+    r = Agent(client, agent.secret[:-1] + "!").rpc("tools/list")
+    assert r.status_code == 401
+
+
+def test_the_database_hides_parameters_in_errors():
+    from app.db import get_engine
+
+    assert get_engine().hide_parameters is True
+
+
+def test_a_wrong_shape_is_named_before_the_picture_check(ada, client, lines):
+    agent = agent_for(ada, client)
+    image = {"id": "i", "kind": "image", "imageUrl": 123}
+    error = agent.refused("create_item", kind="message", title="M", content={"slides": [image]})
+    assert error["kind"] == "invalid" and error["field"] == "content.slides.0.imageUrl"
+    error = agent.refused("create_item", kind="song", title="S", content={"slides": "nope"})
+    assert error["kind"] == "invalid" and error["field"] == "content.slides"

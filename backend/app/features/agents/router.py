@@ -27,9 +27,15 @@ def switch_off(key_id: uuid.UUID, db: Db, user: CurrentUser) -> None:
 
 @router.post("/mcp", include_in_schema=False)
 async def mcp(request: Request, db: Db) -> Response:
-    raw = await request.body()
     headers = {k.lower(): v for k, v in request.headers.items()}
-    answer = await run_in_threadpool(protocol.handle, db, raw, headers)
+    if not protocol.origin_allowed(headers.get("origin")):
+        return Response(status_code=403)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > protocol.MAX_BODY:
+            return Response(status_code=413)
+    answer = await run_in_threadpool(protocol.handle, db, bytes(raw), headers)
     return Response(
         answer.encoded(),
         status_code=answer.status,

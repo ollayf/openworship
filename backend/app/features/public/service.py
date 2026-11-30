@@ -43,7 +43,7 @@ def _public_settings(db: Session, workspace_id: uuid.UUID) -> dict[str, Any]:
     return {k: v for k, v in ((ws.settings if ws else {}) or {}).items() if k in PUBLIC_SETTINGS}
 
 
-def _public_set(db: Session, s: Set) -> PublicSet:
+def _public_set(db: Session, s: Set, expires: int | None = None) -> PublicSet:
     entries = entries_of(db, s.id)
     present = by_ids(db, s.workspace_id, [e.item_id for e in entries])
     settings = _public_settings(db, s.workspace_id)
@@ -62,11 +62,14 @@ def _public_set(db: Session, s: Set) -> PublicSet:
         ],
         items=[
             PublicItem(
-                id=i.id, kind=i.kind, title=i.title, content=links.signed(i.content, s.workspace_id)
+                id=i.id,
+                kind=i.kind,
+                title=i.title,
+                content=links.signed(i.content, s.workspace_id, expires),
             )
             for i in present.values()
         ],
-        settings=links.signed(settings, s.workspace_id),
+        settings=links.signed(settings, s.workspace_id, expires),
     )
 
 
@@ -103,22 +106,30 @@ def follow(db: Session, code: str) -> FollowView:
     )
 
 
+def _live_workspace(db: Session, workspace_id: uuid.UUID, what: str) -> None:
+    ws = db.get(Workspace, workspace_id)
+    if ws is None or ws.deleted_at is not None:
+        raise not_found(f"This {what} has been deleted")
+
+
 def preview(db: Session, token: str) -> PreviewView:
     kind, target, expires = preview_links.verify(token)
     if kind == "set":
         s = db.get(Set, target)
         if s is None or s.deleted_at is not None:
             raise not_found("This set has been deleted")
-        return PreviewView(kind=kind, expires_at=expires, set=_public_set(db, s))
+        _live_workspace(db, s.workspace_id, "set")
+        return PreviewView(kind=kind, expires_at=expires, set=_public_set(db, s, expires))
     item = db.get(Item, target)
     if item is None or item.deleted_at is not None:
         raise not_found("This item has been deleted")
-    content = links.signed(item.content, item.workspace_id)
+    _live_workspace(db, item.workspace_id, "item")
+    content = links.signed(item.content, item.workspace_id, expires)
     alone = PublicSet(
         id=item.id,
         title=item.title,
         entries=[PublicEntry(id=item.id, item_id=item.id, arrangement=None, hidden_sections=None)],
         items=[PublicItem(id=item.id, kind=item.kind, title=item.title, content=content)],
-        settings=links.signed(_public_settings(db, item.workspace_id), item.workspace_id),
+        settings=links.signed(_public_settings(db, item.workspace_id), item.workspace_id, expires),
     )
     return PreviewView(kind=kind, expires_at=expires, set=alone)

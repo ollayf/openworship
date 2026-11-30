@@ -19,6 +19,7 @@ def make_engine(url: str) -> Engine:
     return create_engine(
         url,
         poolclass=NullPool,
+        hide_parameters=True,
         connect_args={"prepare_threshold": None},
     )
 

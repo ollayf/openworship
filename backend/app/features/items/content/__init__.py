@@ -22,9 +22,10 @@ DEFINITIONS: dict[str, tuple[type[ContentBase], frozenset[str]]] = {
 
 
 class ContentError(ValueError):
-    def __init__(self, message: str, field: str | None = None):
+    def __init__(self, message: str, field: str | None = None, reason: str | None = None):
         super().__init__(message)
         self.field = field
+        self.reason = reason or message
 
 
 def upgrade(kind: str, content: dict[str, Any]) -> dict[str, Any]:
@@ -42,7 +43,9 @@ def check(kind: str, content: dict[str, Any]) -> dict[str, Any]:
     except ValidationError as exc:
         first = exc.errors()[0]
         where = ".".join(str(p) for p in first["loc"])
-        raise ContentError(f"Invalid {kind} content at {where}: {first['msg']}", where) from exc
+        raise ContentError(
+            f"Invalid {kind} content at {where}: {first['msg']}", where, first["msg"]
+        ) from exc
     bad = sorted({s.kind for s in doc.slides} - allowed)
     if bad:
         raise ContentError(f"Slides of kind {', '.join(bad)} don't belong in a {kind}", "slides")

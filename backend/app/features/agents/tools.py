@@ -28,7 +28,8 @@ WRITABLE = ("song", "scripture", "message")
 LIST_LIMIT = 200
 CHAPTERS_PER_PASSAGE = 5
 CHAPTERS_PER_CALL = 20
-Reference = Annotated[str, Field(min_length=1, max_length=100)]
+MAX_REFERENCE = 100
+Reference = Annotated[str, Field(min_length=1, max_length=MAX_REFERENCE)]
 
 
 class ToolError(Exception):
@@ -44,6 +45,10 @@ class ToolError(Exception):
         self.kind = kind
         self.field = field
         self.log_message = log_message or message
+
+    @property
+    def log_field(self) -> str | None:
+        return safe_field(self.field)
 
 
 @dataclass
@@ -242,6 +247,8 @@ def _keys(args: ScriptureArgs) -> list[str]:
 
 
 def _check_reference(ref: str, where: str) -> int:
+    if len(ref) > MAX_REFERENCE:
+        raise ToolError(f"A reference is at most {MAX_REFERENCE} characters", field=where)
     parsed = passages.parse_reference(ref)
     if parsed is None:
         raise ToolError(
@@ -338,23 +345,39 @@ def _pictures(content: dict[str, Any]) -> dict[str, str]:
     for i, slide in enumerate(content.get("slides") or []):
         if not isinstance(slide, dict):
             continue
-        if slide.get("imageUrl"):
-            found[f"content.slides.{i}.imageUrl"] = links.plain(slide["imageUrl"])
-        if slide.get("videoUrl") and slide.get("videoSource") != "youtube":
-            found[f"content.slides.{i}.videoUrl"] = links.plain(slide["videoUrl"])
+        for name in ("imageUrl", "videoUrl"):
+            if slide.get(name):
+                found[f"content.slides.{i}.{name}"] = links.plain(slide[name])
     return found
 
 
+def _path_to(value: Any, key: str, path: str) -> str | None:
+    if isinstance(value, str):
+        return path if key in links.keys_in(value) else None
+    if isinstance(value, dict):
+        pairs: Any = value.items()
+    elif isinstance(value, list):
+        pairs = enumerate(value)
+    else:
+        return None
+    for name, inner in pairs:
+        found = _path_to(inner, key, f"{path}.{name}")
+        if found:
+            return found
+    return None
+
+
 def _no_new_pictures(content: dict[str, Any], before: dict[str, Any] | None) -> None:
+    refusal = (
+        "An Agent can't add pictures or videos. Keep the ones already in this item, "
+        "or ask your person to add them in the app."
+    )
     kept = set(_pictures(before or {}).values())
     for where, value in _pictures(content).items():
         if value not in kept:
-            raise ToolError(
-                "An Agent can't add pictures or videos. Keep the ones already in this item, "
-                "or ask your person to add them in the app.",
-                "forbidden",
-                where,
-            )
+            raise ToolError(refusal, "forbidden", where)
+    for key in sorted(links.keys_in(content) - links.keys_in(before or {})):
+        raise ToolError(refusal, "forbidden", _path_to(content, key, "content") or "content")
 
 
 def _checked(kind: str, content: dict[str, Any]) -> None:
@@ -362,7 +385,11 @@ def _checked(kind: str, content: dict[str, Any]) -> None:
         content_defs.check(kind, content)
     except content_defs.ContentError as exc:
         where = f"content.{exc.field}" if exc.field else "content"
-        raise ToolError(f"{exc} (see guide topic {kind!r})", field=where) from exc
+        raise ToolError(
+            f"{exc} (see guide topic {kind!r})",
+            field=where,
+            log_message=f"Invalid {kind} content: {exc.reason}",
+        ) from exc
 
 
 def _without(content: dict[str, Any] | None, *names: str) -> dict[str, Any]:
@@ -551,8 +578,8 @@ def run_create_item(ctx: Context, args: CreateItemArgs) -> Reply:
     title = (args.title or "").strip() or (made_title or "")
     if not title:
         raise ToolError("Give the item a title", field="title")
-    _no_new_pictures(content, None)
     _checked(args.kind, content)
+    _no_new_pictures(content, None)
     try:
         shown = items.create(ctx.db, ctx.access, args.kind, title, content)
     except HTTPException as exc:
@@ -560,9 +587,24 @@ def run_create_item(ctx: Context, args: CreateItemArgs) -> Reply:
     return _item_reply(ctx, shown, "Created")
 
 
+def _not_live_item(ctx: Context, item: Item) -> list[Set]:
+    used = sets.sets_using(ctx.db, item.id)
+    live = [s for s in used if sets.active_session(ctx.db, s.id) is not None]
+    if live:
+        raise ToolError(
+            f'This item is in "{live[0].title}", which is being presented right now. '
+            "It can be changed once that Live session ends.",
+            "conflict",
+            "id",
+            log_message="The item is in a live set",
+        )
+    return used
+
+
 def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
     item = _item_in_workspace(ctx, args.id)
     _writable(item.kind)
+    _not_live_item(ctx, item)
     if args.content is None and args.scripture is None and args.title is None:
         raise ToolError("Give a new title, content or scripture", field="content")
     before = links.plain(item.content)
@@ -570,8 +612,8 @@ def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
     title = item.title if args.title is None else args.title.strip()
     if not title:
         raise ToolError("Give the item a title", field="title")
-    _no_new_pictures(content, before)
     _checked(item.kind, content)
+    _no_new_pictures(content, before)
     try:
         shown = items.save(ctx.db, ctx.access.user, item.id, title, content, args.version)
     except HTTPException as exc:
@@ -590,7 +632,7 @@ def run_delete_item(ctx: Context, args: IdArgs) -> Reply:
     item = _item_in_workspace(ctx, args.id)
     _writable(item.kind)
     title = item.title
-    used = sets.sets_using(ctx.db, item.id)
+    used = _not_live_item(ctx, item)
     items.delete(ctx.db, ctx.access.user, item.id)
     text = f'Moved "{title}" to Recently deleted. Your person can restore it there for 30 days.'
     if used:
@@ -646,8 +688,19 @@ def run_create_set(ctx: Context, args: CreateSetArgs) -> Reply:
     return _set_reply(shown, "Created")
 
 
+def _not_live_set(ctx: Context, s: Set, doing: str) -> None:
+    if sets.active_session(ctx.db, s.id) is not None:
+        raise ToolError(
+            f"This set is being presented right now. It can be {doing} once its Live session ends.",
+            "conflict",
+            "id",
+            log_message="The set is live",
+        )
+
+
 def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
     s = _set_in_workspace(ctx, args.id)
+    _not_live_set(ctx, s, "changed")
     current = sets.out(ctx.db, s)
     if args.items is None:
         entries = [
@@ -678,12 +731,7 @@ def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
 
 def run_delete_set(ctx: Context, args: IdArgs) -> Reply:
     s = _set_in_workspace(ctx, args.id)
-    if sets.active_session(ctx.db, s.id) is not None:
-        raise ToolError(
-            "This set is being presented right now. It can be deleted once its Live session ends.",
-            "conflict",
-            "id",
-        )
+    _not_live_set(ctx, s, "deleted")
     title = s.title
     sets.delete(ctx.db, ctx.access.user, s.id)
     return Reply(
@@ -909,4 +957,49 @@ def parse_args(tool: Tool, arguments: Any) -> Args:
         first = exc.errors()[0]
         where = ".".join(str(p) for p in first["loc"]) or None
         message = f"{where}: {first['msg']}" if where else first["msg"]
-        raise ToolError(f"{message} (see guide)", "invalid", where) from exc
+        raise ToolError(f"{message} (see guide)", "invalid", where, first["msg"]) from exc
+
+
+def _declared(model: Any, found: set[str], seen: set[Any]) -> None:
+    seen.add(model)
+    for name, info in model.model_fields.items():
+        found.add(name)
+        for inner in _models_in(info.annotation):
+            if inner not in seen:
+                _declared(inner, found, seen)
+
+
+def _models_in(annotation: Any) -> list[Any]:
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return [annotation]
+    return [m for arg in getattr(annotation, "__args__", ()) for m in _models_in(arg)]
+
+
+def _declared_names() -> frozenset[str]:
+    found: set[str] = set()
+    seen: set[Any] = set()
+    for model in (
+        CreateItemArgs,
+        UpdateItemArgs,
+        CreateSetArgs,
+        UpdateSetArgs,
+        GuideArgs,
+        ViewArgs,
+        *(m for m, _ in content_defs.DEFINITIONS.values()),
+    ):
+        _declared(model, found, seen)
+    return frozenset(found)
+
+
+DECLARED = _declared_names()
+
+
+def safe_field(field: str | None) -> str | None:
+    if not field:
+        return None
+    kept: list[str] = []
+    for part in field.split("."):
+        if not (part.isdigit() or part in DECLARED):
+            break
+        kept.append(part)
+    return ".".join(kept) or None

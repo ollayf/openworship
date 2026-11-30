@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 import uuid
 from datetime import timedelta
@@ -17,6 +18,7 @@ from app.models_common import utcnow
 PREFIX = "owk_"
 LIVE_LIMIT = 5
 TOUCH_EVERY = timedelta(minutes=1)
+SHAPE = re.compile(r"owk_[A-Za-z0-9_-]{43}")
 
 
 def hash_of(secret: str) -> str:
@@ -102,6 +104,8 @@ def authenticate(db: Session, authorization: str | None) -> tuple[AgentKey, Acce
     if not authorization or not authorization.lower().startswith("bearer "):
         raise KeyRefused("Send your Agent key as 'Authorization: Bearer <key>'")
     secret = authorization[7:].strip()
+    if not SHAPE.fullmatch(secret):
+        raise KeyRefused("This Agent key isn't valid or has been switched off")
     key = db.scalar(select(AgentKey).where(AgentKey.key_hash == hash_of(secret)))
     if key is None or key.switched_off_at is not None:
         raise KeyRefused("This Agent key isn't valid or has been switched off")

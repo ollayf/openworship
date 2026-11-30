@@ -14,7 +14,9 @@ CASES = json.loads((FIXTURES / "cases.json").read_text())
 EXPECTED = json.loads((FIXTURES / "expected.json").read_text())
 
 
-def fixture_get(source: str, path: str, params: dict[str, str]) -> tuple[int, bytes]:
+def fixture_get(
+    source: str, path: str, params: dict[str, str], timeout: float = 20
+) -> tuple[int, bytes]:
     if source == "youversion" and params != {"format": "html"}:
         return 404, b"{}"
     found = INPUTS[source].get(path)

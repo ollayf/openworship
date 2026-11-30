@@ -15,7 +15,7 @@ def _relay(res: httpx.Response) -> tuple[int, bytes, str]:
     return res.status_code, res.content, res.headers.get("content-type", "application/json")
 
 
-def youversion(path: str, params: dict[str, str]) -> tuple[int, bytes, str]:
+def youversion(path: str, params: dict[str, str], timeout: float = 20) -> tuple[int, bytes, str]:
     if not YV_PATH.match(path):
         raise HTTPException(400, "Not a Bible lookup")
     key = get_settings().youversion_app_key
@@ -23,28 +23,32 @@ def youversion(path: str, params: dict[str, str]) -> tuple[int, bytes, str]:
         raise HTTPException(503, "YouVersion isn't set up on this server (no app key).")
     try:
         res = httpx.get(
-            f"{YOUVERSION}/{path}", params=params, headers={"X-YVP-App-Key": key}, timeout=20
+            f"{YOUVERSION}/{path}", params=params, headers={"X-YVP-App-Key": key}, timeout=timeout
         )
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Lookup failed. Try again in a moment.") from exc
     return _relay(res)
 
 
-def bolls(path: str) -> tuple[int, bytes, str]:
+def bolls(path: str, timeout: float = 20) -> tuple[int, bytes, str]:
     if not BOLLS_PATH.match(path):
         raise HTTPException(400, "Not a Bible lookup")
     if not path.endswith("/"):
         path += "/"
     try:
-        res = httpx.get(f"{BOLLS}/{path}", timeout=20, follow_redirects=True)
+        res = httpx.get(f"{BOLLS}/{path}", timeout=timeout, follow_redirects=True)
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Lookup failed. Try again in a moment.") from exc
     return _relay(res)
 
 
-def live_get(source: str, path: str, params: dict[str, str]) -> tuple[int, bytes]:
+def live_get(
+    source: str, path: str, params: dict[str, str], timeout: float = 20
+) -> tuple[int, bytes]:
     try:
-        found = youversion(path, params) if source == "youversion" else bolls(path)
+        found = (
+            youversion(path, params, timeout) if source == "youversion" else bolls(path, timeout)
+        )
     except HTTPException as exc:
         return exc.status_code, b""
     return found[0], found[1]
