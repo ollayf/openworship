@@ -104,7 +104,9 @@ git-ignored keys file.
    redirect URL, and the Vercel project, with its Git deploys off.
 2. Fill in `backend/.env.dev` from `backend/.env.example` with `OW_MODE=supabase`, the new
    project's keys and `OW_PUBLIC_ORIGIN=https://<dev-domain>`. Add `VERCEL_TOKEN`, and
-   `VERCEL_PROJECT_NAME` when the Vercel project is not called `openworship-dev`.
+   `VERCEL_PROJECT_NAME` when the Vercel project is not called `openworship-dev`. The team id
+   comes from `VERCEL_ORG_ID` in the shell or from the repository's `.vercel/project.json`
+   (`vercel link`); the project id is looked up from Vercel with the token.
 3. Run, signed in to the `gh` command-line tool:
 
    ```sh

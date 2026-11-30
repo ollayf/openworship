@@ -13,7 +13,8 @@ args = sys.argv[1:]
 stdin = sys.stdin.read()
 tool = Path(sys.argv[0]).name
 with open(os.environ["FAKE_LOG"], "a") as f:
-    f.write(json.dumps({{"tool": tool, "args": args, "stdin": stdin}}) + "\\n")
+    ids = {{k: os.environ.get(k) for k in ("VERCEL_ORG_ID", "VERCEL_PROJECT_ID")}}
+    f.write(json.dumps({{"tool": tool, "args": args, "stdin": stdin, "ids": ids}}) + "\\n")
 fail = os.environ.get("FAKE_FAIL")
 if fail and fail in args:
     print("could not save " + stdin, file=sys.stderr)
@@ -25,8 +26,6 @@ elif tool == "gh" and args[0] == "api" and "--method" not in args:
         print("HTTP 404", file=sys.stderr)
         sys.exit(1)
     print("{{}}")
-elif tool == "vercel" and args[:2] == ["project", "inspect"]:
-    print(json.dumps({{"id": "prj_dev123", "accountId": "team_abc"}}))
 """
 
 DEV = {
@@ -61,15 +60,28 @@ def world(tmp_path, monkeypatch):
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_LOG", str(log))
-    monkeypatch.delenv("VERCEL_TOKEN", raising=False)
+    for key in ("VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"):
+        monkeypatch.delenv(key, raising=False)
     backend = tmp_path / "backend"
     backend.mkdir()
+    (tmp_path / ".vercel").mkdir()
+    (tmp_path / ".vercel" / "project.json").write_text(
+        json.dumps({"orgId": "team_abc", "projectId": "prj_prod999"})
+    )
+    lookups = []
+
+    def get_json(url: str, token: str) -> dict:
+        lookups.append((url, token))
+        return {"id": "prj_dev123"}
+
+    monkeypatch.setattr(push_env, "get_json", get_json)
 
     def calls() -> list[dict]:
         if not log.exists():
             return []
         return [json.loads(line) for line in log.read_text().splitlines()]
 
+    calls.lookups = lookups
     return backend, calls
 
 
@@ -108,7 +120,7 @@ def test_sets_vercel_and_github_for_dev(world, capsys):
     assert on_vercel["OW_SUPABASE_SECRET_KEY"][0] == DEV["OW_SUPABASE_SECRET_KEY"]
     assert "--sensitive" in on_vercel["OW_SUPABASE_SECRET_KEY"][1]
     assert "--no-sensitive" in on_vercel["OW_SUPABASE_URL"][1]
-    assert all("openworship-dev" in args for _, args in on_vercel.values())
+    assert all("--project" not in args for _, args in on_vercel.values())
     assert all(
         args[args.index("--environment") + 1] == "production" for _, args in on_vercel.values()
     )
@@ -203,6 +215,47 @@ def test_leaves_an_existing_github_environment(world):
     assert not [c for c in calls() if c["tool"] == "gh" and "--method" in c["args"]]
 
 
+def test_finds_the_project_id_through_the_rest_api(world):
+    backend, calls = world
+    write_env(backend / ".env.dev", DEV)
+
+    push_env.push("dev", backend)
+
+    assert calls.lookups == [
+        (
+            "https://api.vercel.com/v9/projects/openworship-dev?teamId=team_abc",
+            DEV["VERCEL_TOKEN"],
+        )
+    ]
+
+
+def test_vercel_runs_with_the_ids_in_its_environment(world):
+    backend, calls = world
+    write_env(backend / ".env.dev", DEV)
+
+    push_env.push("dev", backend)
+
+    vercel = [c for c in calls() if c["tool"] == "vercel"]
+    assert vercel
+    for c in vercel:
+        assert c["ids"] == {"VERCEL_ORG_ID": "team_abc", "VERCEL_PROJECT_ID": "prj_dev123"}
+        assert "--scope" not in c["args"]
+        assert "--project" not in c["args"]
+
+
+def test_ids_from_the_shell_win_over_the_linked_project(world, monkeypatch):
+    backend, calls = world
+    write_env(backend / ".env.dev", DEV)
+    monkeypatch.setenv("VERCEL_ORG_ID", "team_shell")
+    monkeypatch.setenv("VERCEL_PROJECT_ID", "prj_shell")
+
+    push_env.push("dev", backend)
+
+    assert calls.lookups == []
+    assert gh_sets(calls, "secret")["VERCEL_ORG_ID"] == "team_shell"
+    assert gh_sets(calls, "secret")["VERCEL_PROJECT_ID"] == "prj_shell"
+
+
 def test_uses_ids_from_the_file(world):
     backend, calls = world
     write_env(
@@ -211,9 +264,34 @@ def test_uses_ids_from_the_file(world):
 
     push_env.push("dev", backend)
 
-    assert not [c for c in calls() if c["args"][:2] == ["project", "inspect"]]
+    assert calls.lookups == []
     assert gh_sets(calls, "secret")["VERCEL_PROJECT_ID"] == "prj_file"
-    assert all("team_file" in args for _, args in vercel_sets(calls).values())
+    assert all(c["ids"]["VERCEL_ORG_ID"] == "team_file" for c in calls() if c["tool"] == "vercel")
+
+
+def test_refuses_when_no_team_is_known(world):
+    backend, calls = world
+    write_env(backend / ".env.dev", DEV)
+    (backend.parent / ".vercel" / "project.json").unlink()
+
+    with pytest.raises(push_env.Stop, match="VERCEL_ORG_ID"):
+        push_env.push("dev", backend)
+    assert calls() == []
+    assert calls.lookups == []
+
+
+def test_a_refused_lookup_names_the_status_and_hides_the_token(monkeypatch):
+    def refuse(request, timeout):
+        assert request.get_header("Authorization") == "Bearer vercel-token-value-dev"
+        raise push_env.urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(push_env.urllib.request, "urlopen", refuse)
+
+    with pytest.raises(push_env.Stop) as stop:
+        push_env.get_json("https://api.vercel.com/v9/projects/x?teamId=t", DEV["VERCEL_TOKEN"])
+
+    assert "403" in str(stop.value)
+    assert DEV["VERCEL_TOKEN"] not in str(stop.value)
 
 
 def test_token_may_come_from_the_shell(world, monkeypatch):

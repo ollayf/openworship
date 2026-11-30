@@ -3,6 +3,9 @@ import os
 import secrets
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -76,12 +79,15 @@ def ensure_cron_secret(name: str, values: dict[str, str], path: Path) -> bool:
 
 
 class Runner:
-    def __init__(self, hidden: list[str], cwd: Path):
+    def __init__(self, hidden: list[str], cwd: Path, env: dict[str, str]):
         self.hidden = sorted((v for v in hidden if len(v) >= 4), key=len, reverse=True)
         self.cwd = cwd
+        self.env = {**os.environ, **env}
 
     def __call__(self, args: list[str], stdin: str | None = None, ok_to_fail: bool = False) -> str:
-        res = subprocess.run(args, input=stdin or "", capture_output=True, text=True, cwd=self.cwd)
+        res = subprocess.run(
+            args, input=stdin or "", capture_output=True, text=True, cwd=self.cwd, env=self.env
+        )
         if res.returncode != 0 and not ok_to_fail:
             shown = [a for a in args if a not in self.hidden]
             raise Stop(f"{' '.join(shown[:4])} failed:\n{self.hide(res.stderr or res.stdout)}")
@@ -93,19 +99,33 @@ class Runner:
         return text.strip()
 
 
-def vercel_ids(run: Runner, project: str, auth: list[str], values: dict[str, str]) -> None:
-    if values.get("VERCEL_ORG_ID") and values.get("VERCEL_PROJECT_ID"):
+def get_json(url: str, token: str) -> dict:
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as res:
+            return json.load(res)
+    except urllib.error.HTTPError as e:
+        raise Stop(f"Vercel answered {e.code} when looking up the project") from None
+    except urllib.error.URLError as e:
+        raise Stop(f"could not reach Vercel: {e.reason}") from None
+
+
+def vercel_ids(values: dict[str, str], project: str, repo_root: Path) -> None:
+    for key in ("VERCEL_ORG_ID", "VERCEL_PROJECT_ID"):
+        if not values.get(key) and os.environ.get(key):
+            values[key] = os.environ[key]
+    linked = repo_root / ".vercel" / "project.json"
+    if not values.get("VERCEL_ORG_ID") and linked.exists():
+        values["VERCEL_ORG_ID"] = json.loads(linked.read_text()).get("orgId", "")
+    if not values.get("VERCEL_ORG_ID"):
+        raise Stop("set VERCEL_ORG_ID in the shell, or run `vercel link` at the repository root")
+    if values.get("VERCEL_PROJECT_ID"):
         return
-    raw = run(["vercel", "project", "inspect", project, "--json", *auth])
-    info = json.loads(raw)
-    values.setdefault("VERCEL_PROJECT_ID", info.get("id", ""))
-    org = info.get("accountId") or info.get("orgId") or info.get("ownerId") or ""
-    values.setdefault("VERCEL_ORG_ID", org)
-    if not values["VERCEL_PROJECT_ID"] or not values["VERCEL_ORG_ID"]:
-        raise Stop(
-            f"could not read the ids of Vercel project {project}; "
-            "add VERCEL_ORG_ID and VERCEL_PROJECT_ID"
-        )
+    query = urllib.parse.urlencode({"teamId": values["VERCEL_ORG_ID"]})
+    url = f"https://api.vercel.com/v9/projects/{urllib.parse.quote(project)}?{query}"
+    values["VERCEL_PROJECT_ID"] = get_json(url, values["VERCEL_TOKEN"]).get("id", "")
+    if not values["VERCEL_PROJECT_ID"]:
+        raise Stop(f"Vercel returned no id for project {project}")
 
 
 def push(name: str, backend: Path = BACKEND) -> list[str]:
@@ -122,18 +142,17 @@ def push(name: str, backend: Path = BACKEND) -> list[str]:
     if not values.get("VERCEL_TOKEN"):
         raise Stop(f"add VERCEL_TOKEN to .env.{name}; GitHub needs it to deploy")
 
-    run = Runner(list(values.values()), backend.parent)
     project = values.get("VERCEL_PROJECT_NAME") or ENVIRONMENTS[name]
+    vercel_ids(values, project, backend.parent)
+    ids = {k: values[k] for k in ("VERCEL_ORG_ID", "VERCEL_PROJECT_ID")}
+    run = Runner(list(values.values()), backend.parent, ids)
     auth = ["--token", values["VERCEL_TOKEN"]]
-    if values.get("VERCEL_ORG_ID"):
-        auth += ["--scope", values["VERCEL_ORG_ID"]]
-    vercel_ids(run, project, auth, values)
 
     on_vercel = [k for k, v in values.items() if v and not k.startswith(LOCAL_ONLY)]
     for key in on_vercel:
         kind = "--sensitive" if any(s in key for s in SENSITIVE) else "--no-sensitive"
         run(
-            ["vercel", "env", "add", key, "--environment", "production", "--project", project]
+            ["vercel", "env", "add", key, "--environment", "production"]
             + [kind, "--force", "--yes", *auth],
             stdin=values[key],
         )
