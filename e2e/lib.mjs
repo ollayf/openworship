@@ -1,32 +1,25 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { chromium } from "../frontend/node_modules/playwright/index.mjs";
+import { checkConfig, loadEnv, mustWrite, resolveTarget } from "./target.mjs";
 
-export const base = (process.env.OW_E2E_BASE ?? "http://localhost:5173").replace(/\/$/, "");
+export const target = resolveTarget();
+export const base = target.base;
 export const out = new URL("./.shots/", import.meta.url).pathname;
-export const ledger = new URL("./.shots/supabase-accounts.jsonl", import.meta.url).pathname;
+export const ledger = new URL(`./.shots/accounts-${target.name}.jsonl`, import.meta.url).pathname;
 
 const config = await (await fetch(`${base}/api/config`)).json();
-export const supabaseMode = config.signin === "supabase";
+checkConfig(target, config);
+export const supabaseMode = target.signin === "supabase";
 
-function readEnv() {
-  const file = new URL("../backend/.env.production", import.meta.url);
-  if (!existsSync(file)) return {};
-  return Object.fromEntries(
-    readFileSync(file, "utf8")
-      .split("\n")
-      .map((l) => l.match(/^([A-Z_]+)=(.*)$/))
-      .filter(Boolean)
-      .map((m) => [m[1], m[2].trim()]),
-  );
-}
-
-const env = supabaseMode ? readEnv() : {};
+export const root = new URL("../", import.meta.url);
+export const env = target.writes ? loadEnv(target, root) : {};
 export const supabaseUrl = supabaseMode ? new URL(config.supabaseUrl).origin : "";
 const publishableKey = config.supabasePublishableKey ?? "";
 const adminHeaders = () => {
+  mustWrite(target, "using the Supabase secret key");
   const key = env.OW_SUPABASE_SECRET_KEY;
-  if (!key) throw new Error("OW_SUPABASE_SECRET_KEY is missing from backend/.env.production");
+  if (!key) throw new Error(`OW_SUPABASE_SECRET_KEY is missing from ${target.envFile}`);
   return {
     apikey: key,
     ...(key.startsWith("sb_") ? {} : { Authorization: `Bearer ${key}` }),
@@ -35,6 +28,7 @@ const adminHeaders = () => {
 };
 
 export const api = async (method, path, token, body) => {
+  if (method !== "GET") mustWrite(target, `${method} ${path}`);
   const r = await fetch(`${base}/api${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -46,6 +40,7 @@ export const api = async (method, path, token, body) => {
 };
 
 async function supabaseAccount(email, name) {
+  mustWrite(target, "creating an account");
   const created = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
     method: "POST",
     headers: adminHeaders(),
@@ -69,10 +64,12 @@ async function supabaseAccount(email, name) {
 }
 
 export async function ensureAccount(email, name = "") {
+  mustWrite(target, "creating an account");
   if (supabaseMode) await supabaseAccount(email, name);
 }
 
 export async function person(email, name) {
+  mustWrite(target, "signing a test person in");
   let token;
   let session = null;
   if (supabaseMode) {
@@ -86,7 +83,8 @@ export async function person(email, name) {
 }
 
 export async function loginLink(email, next = "/") {
-  if (!supabaseMode) throw new Error("loginLink is for the Supabase target");
+  mustWrite(target, "making a login link");
+  if (!supabaseMode) throw new Error("loginLink is for the dev target");
   const r = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
     method: "POST",
     headers: adminHeaders(),
@@ -122,7 +120,7 @@ async function sessionFor(email) {
 }
 
 export async function removeTestAccounts() {
-  if (!supabaseMode || !existsSync(ledger)) return { removed: 0, failed: [] };
+  if (!supabaseMode || !target.writes || !existsSync(ledger)) return { removed: 0, failed: [] };
   const seen = new Set();
   const failed = [];
   let removed = 0;
