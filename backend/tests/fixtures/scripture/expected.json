@@ -1,0 +1,567 @@
+{
+ "one version, one verse": {
+  "title": "John 3:16 ESV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:16 ESV",
+     "lines": [
+      "“For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
+     ],
+     "section": "John 3:16 ESV",
+     "importIndex": 0,
+     "verses": "3:16"
+    }
+   ]
+  }
+ },
+ "one version, range, two per slide": {
+  "title": "John 3:16-21 ESV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-21 ESV",
+     "lines": [
+      "“For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life. For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him."
+     ],
+     "section": "John 3:16-21 ESV",
+     "importIndex": 0,
+     "verses": "3:16-17"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-21 ESV",
+     "lines": [
+      "Whoever believes in him is not condemned, but whoever does not believe is condemned already, because he has not believed in the name of the only Son of God. And this is the judgment: the light has come into the world, and people loved the darkness rather than the light because their works were evil."
+     ],
+     "section": "John 3:16-21 ESV",
+     "importIndex": 0,
+     "verses": "3:18-19"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-21 ESV",
+     "lines": [
+      "For everyone who does wicked things hates the light and does not come to the light, lest his works should be exposed. But whoever does what is true comes to the light, so that it may be clearly seen that his works have been carried out in God.”"
+     ],
+     "section": "John 3:16-21 ESV",
+     "importIndex": 0,
+     "verses": "3:20-21"
+    }
+   ]
+  }
+ },
+ "one version, whole psalm with notes": {
+  "title": "Psalms 23 KJV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23 KJV",
+     "lines": [
+      "A Psalm of David. The LORD is my shepherd; I shall not want."
+     ],
+     "section": "Psalms 23 KJV",
+     "importIndex": 0,
+     "verses": "23:1"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23 KJV",
+     "lines": [
+      "He maketh me to lie down in green pastures: he leadeth me beside the still waters."
+     ],
+     "section": "Psalms 23 KJV",
+     "importIndex": 0,
+     "verses": "23:2"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23 KJV",
+     "lines": [
+      "He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake."
+     ],
+     "section": "Psalms 23 KJV",
+     "importIndex": 0,
+     "verses": "23:3"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23 KJV",
+     "lines": [
+      "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me."
+     ],
+     "section": "Psalms 23 KJV",
+     "importIndex": 0,
+     "verses": "23:4"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23 KJV",
+     "lines": [
+      "Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over."
+     ],
+     "section": "Psalms 23 KJV",
+     "importIndex": 0,
+     "verses": "23:5"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23 KJV",
+     "lines": [
+      "Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever ."
+     ],
+     "section": "Psalms 23 KJV",
+     "importIndex": 0,
+     "verses": "23:6"
+    }
+   ]
+  }
+ },
+ "one version, across chapters": {
+  "title": "John 3:35-4:2 ESV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:35-4:2 ESV",
+     "lines": [
+      "The Father loves the Son and has given all things into his hand."
+     ],
+     "section": "John 3:35-4:2 ESV",
+     "importIndex": 0,
+     "verses": "3:35"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:35-4:2 ESV",
+     "lines": [
+      "Whoever believes in the Son has eternal life; whoever does not obey the Son shall not see life, but the wrath of God remains on him."
+     ],
+     "section": "John 3:35-4:2 ESV",
+     "importIndex": 0,
+     "verses": "3:36"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:35-4:2 ESV",
+     "lines": [
+      "Now when Jesus learned that the Pharisees had heard that Jesus was making and baptizing more disciples than John"
+     ],
+     "section": "John 3:35-4:2 ESV",
+     "importIndex": 0,
+     "verses": "4:1"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:35-4:2 ESV",
+     "lines": [
+      "(although Jesus himself did not baptize, but only his disciples),"
+     ],
+     "section": "John 3:35-4:2 ESV",
+     "importIndex": 0,
+     "verses": "4:2"
+    }
+   ]
+  }
+ },
+ "one version, two passages": {
+  "title": "John 3:16-17 KJV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-17 KJV",
+     "lines": [
+      "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life."
+     ],
+     "section": "John 3:16-17 KJV",
+     "importIndex": 0,
+     "verses": "3:16"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-17 KJV",
+     "lines": [
+      "For God sent not his Son into the world to condemn the world; but that the world through him might be saved."
+     ],
+     "section": "John 3:16-17 KJV",
+     "importIndex": 0,
+     "verses": "3:17"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23:1-2 KJV",
+     "lines": [
+      "A Psalm of David. The LORD is my shepherd; I shall not want."
+     ],
+     "section": "Psalms 23:1-2 KJV",
+     "importIndex": 1,
+     "verses": "23:1"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23:1-2 KJV",
+     "lines": [
+      "He maketh me to lie down in green pastures: he leadeth me beside the still waters."
+     ],
+     "section": "Psalms 23:1-2 KJV",
+     "importIndex": 1,
+     "verses": "23:2"
+    }
+   ]
+  }
+ },
+ "one version, keep line breaks": {
+  "title": "Psalms 23:1-3 NIV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23:1-3 NIV",
+     "lines": [
+      "The Lord is my shepherd, I lack nothing."
+     ],
+     "section": "Psalms 23:1-3 NIV",
+     "importIndex": 0,
+     "verses": "23:1"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23:1-3 NIV",
+     "lines": [
+      "He makes me lie down in green pastures,",
+      "he leads me beside quiet waters,"
+     ],
+     "section": "Psalms 23:1-3 NIV",
+     "importIndex": 0,
+     "verses": "23:2"
+    },
+    {
+     "kind": "scripture",
+     "reference": "Psalms 23:1-3 NIV",
+     "lines": [
+      "he refreshes my soul."
+     ],
+     "section": "Psalms 23:1-3 NIV",
+     "importIndex": 0,
+     "verses": "23:3"
+    }
+   ]
+  }
+ },
+ "YouVersion, merged verse": {
+  "title": "John 3:16-20 NIV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-20 NIV",
+     "lines": [
+      "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life."
+     ],
+     "section": "John 3:16-20 NIV",
+     "importIndex": 0,
+     "verses": "3:16"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-20 NIV",
+     "lines": [
+      "For God did not send his Son into the world to condemn the world, but to save the world through him."
+     ],
+     "section": "John 3:16-20 NIV",
+     "importIndex": 0,
+     "verses": "3:17"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-20 NIV",
+     "lines": [
+      "Whoever believes in him is not condemned & light has come into the world."
+     ],
+     "section": "John 3:16-20 NIV",
+     "importIndex": 0,
+     "verses": "3:18"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-20 NIV",
+     "lines": [
+      "Everyone who does evil hates the light."
+     ],
+     "section": "John 3:16-20 NIV",
+     "importIndex": 0,
+     "verses": "3:20"
+    }
+   ]
+  }
+ },
+ "two versions": {
+  "title": "John 3:16-17 ESV / CUNP",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-17 ESV",
+     "section": "John 3:16-17 ESV",
+     "importIndex": 0,
+     "lines": [
+      "“For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
+     ],
+     "linesByVersion": {
+      "ESV": "“For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.",
+      "CUNP": "「神愛世人，甚至將他的獨生子賜給他們，叫一切信他的，不致滅亡，反得永生。"
+     },
+     "referencesByVersion": {
+      "ESV": "John 3:16-17 ESV",
+      "CUNP": "約翰福音 3:16-17 CUNP"
+     },
+     "verses": "3:16"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-17 ESV",
+     "section": "John 3:16-17 ESV",
+     "importIndex": 0,
+     "lines": [
+      "For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him."
+     ],
+     "linesByVersion": {
+      "ESV": "For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him.",
+      "CUNP": "因為神差他的兒子降世，不是要定世人的罪，乃是要叫世人因他得救。"
+     },
+     "referencesByVersion": {
+      "ESV": "John 3:16-17 ESV",
+      "CUNP": "約翰福音 3:16-17 CUNP"
+     },
+     "verses": "3:17"
+    }
+   ],
+   "versions": [
+    "ESV",
+    "CUNP"
+   ],
+   "scriptureImports": [
+    "John 3:16-17"
+   ]
+  }
+ },
+ "two versions, spaced Chinese, three per slide": {
+  "title": "约翰福音 3:1-5 CUV / KJV",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "约翰福音 3:1-5 CUV",
+     "section": "约翰福音 3:1-5 CUV",
+     "importIndex": 0,
+     "lines": [
+      "有一個法利賽人，名叫尼哥底母，是猶太人的官。 這人夜裡來見耶穌，說「拉比，我們知道你是由神那來作師傅的；因為你所行的神蹟，若沒有神同在，無人能行。」"
+     ],
+     "linesByVersion": {
+      "CUV": "有一個法利賽人，名叫尼哥底母，是猶太人的官。 這人夜裡來見耶穌，說「拉比，我們知道你是由神那來作師傅的；因為你所行的神蹟，若沒有神同在，無人能行。」",
+      "KJV": "There was a man of the Pharisees, named Nicodemus, a ruler of the Jews: The same came to Jesus by night, and said unto him, Rabbi, we know that thou art a teacher come from God: for no man can do these miracles that thou doest, except God be with him."
+     },
+     "referencesByVersion": {
+      "CUV": "约翰福音 3:1-5 CUV",
+      "KJV": "John 3:1-5 KJV"
+     },
+     "verses": "3:1-2"
+    },
+    {
+     "kind": "scripture",
+     "reference": "约翰福音 3:1-5 CUV",
+     "section": "约翰福音 3:1-5 CUV",
+     "importIndex": 0,
+     "lines": [
+      "耶穌回答說：「我實實在在地告訴你，人若不重生，就不能見神的國。」 尼哥底母說：「人已經老了，如何能重生呢？豈能再進母腹生出來嗎？」"
+     ],
+     "linesByVersion": {
+      "CUV": "耶穌回答說：「我實實在在地告訴你，人若不重生，就不能見神的國。」 尼哥底母說：「人已經老了，如何能重生呢？豈能再進母腹生出來嗎？」",
+      "KJV": "Jesus answered and said unto him, Verily, verily, I say unto thee, Except a man be born again, he cannot see the kingdom of God. Nicodemus saith unto him, How can a man be born when he is old? can he enter the second time into his mother's womb, and be born?"
+     },
+     "referencesByVersion": {
+      "CUV": "约翰福音 3:1-5 CUV",
+      "KJV": "John 3:1-5 KJV"
+     },
+     "verses": "3:3-4"
+    },
+    {
+     "kind": "scripture",
+     "reference": "约翰福音 3:1-5 CUV",
+     "section": "约翰福音 3:1-5 CUV",
+     "importIndex": 0,
+     "lines": [
+      "耶穌說：「我實實在在的告訴你，人若不是從水和聖靈生的，就不能進神的國。"
+     ],
+     "linesByVersion": {
+      "CUV": "耶穌說：「我實實在在的告訴你，人若不是從水和聖靈生的，就不能進神的國。",
+      "KJV": "Jesus answered, Verily, verily, I say unto thee, Except a man be born of water and of the Spirit, he cannot enter into the kingdom of God."
+     },
+     "referencesByVersion": {
+      "CUV": "约翰福音 3:1-5 CUV",
+      "KJV": "John 3:1-5 KJV"
+     },
+     "verses": "3:5"
+    }
+   ],
+   "versions": [
+    "CUV",
+    "KJV"
+   ],
+   "scriptureImports": [
+    "John 3:1-5"
+   ]
+  }
+ },
+ "two versions, YouVersion pair, two passages": {
+  "title": "John 3:16-17 NIV / CSBS",
+  "content": {
+   "slides": [
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-17 NIV",
+     "section": "John 3:16-17 NIV",
+     "importIndex": 0,
+     "lines": [
+      "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life."
+     ],
+     "linesByVersion": {
+      "yv:111": "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.",
+      "yv:43": "神爱世人，甚至将他的独生子赐给他们。"
+     },
+     "referencesByVersion": {
+      "yv:111": "John 3:16-17 NIV",
+      "yv:43": "约翰福音 3:16-17 CSBS"
+     },
+     "verses": "3:16"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:16-17 NIV",
+     "section": "John 3:16-17 NIV",
+     "importIndex": 0,
+     "lines": [
+      "For God did not send his Son into the world to condemn the world, but to save the world through him."
+     ],
+     "linesByVersion": {
+      "yv:111": "For God did not send his Son into the world to condemn the world, but to save the world through him.",
+      "yv:43": "因为神差他的儿子降世。"
+     },
+     "referencesByVersion": {
+      "yv:111": "John 3:16-17 NIV",
+      "yv:43": "约翰福音 3:16-17 CSBS"
+     },
+     "verses": "3:17"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:1-2 NIV",
+     "section": "John 3:1-2 NIV",
+     "importIndex": 1,
+     "lines": [
+      "Now there was a Pharisee, a man named Nicodemus who was a member of the Jewish ruling council."
+     ],
+     "linesByVersion": {
+      "yv:111": "Now there was a Pharisee, a man named Nicodemus who was a member of the Jewish ruling council.",
+      "yv:43": "有一个法利赛人，名叫尼哥底母。"
+     },
+     "referencesByVersion": {
+      "yv:111": "John 3:1-2 NIV",
+      "yv:43": "约翰福音 3:1-2 CSBS"
+     },
+     "verses": "3:1"
+    },
+    {
+     "kind": "scripture",
+     "reference": "John 3:1-2 NIV",
+     "section": "John 3:1-2 NIV",
+     "importIndex": 1,
+     "lines": [
+      "He came to Jesus at night and said, “Rabbi, we know that you are a teacher who has come from God. For no one could perform the signs you are doing if God were not with him.”"
+     ],
+     "linesByVersion": {
+      "yv:111": "He came to Jesus at night and said, “Rabbi, we know that you are a teacher who has come from God. For no one could perform the signs you are doing if God were not with him.”",
+      "yv:43": "这人夜里来见耶稣 & 说 ……"
+     },
+     "referencesByVersion": {
+      "yv:111": "John 3:1-2 NIV",
+      "yv:43": "约翰福音 3:1-2 CSBS"
+     },
+     "verses": "3:2"
+    }
+   ],
+   "versions": [
+    "yv:111",
+    "yv:43"
+   ],
+   "scriptureImports": [
+    "John 3:16-17",
+    "John 3:1-2"
+   ]
+  }
+ },
+ "message, one version": {
+  "slides": [
+   {
+    "kind": "point",
+    "pointType": "statement",
+    "lines": [
+     "Welcome"
+    ]
+   },
+   {
+    "kind": "scripture",
+    "reference": "John 3:16-17 ESV",
+    "lines": [
+     "“For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
+    ],
+    "section": "John 3:16-17 ESV",
+    "importIndex": 1,
+    "verses": "3:16"
+   },
+   {
+    "kind": "scripture",
+    "reference": "John 3:16-17 ESV",
+    "lines": [
+     "For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him."
+    ],
+    "section": "John 3:16-17 ESV",
+    "importIndex": 1,
+    "verses": "3:17"
+   }
+  ]
+ },
+ "message, two versions": {
+  "slides": [
+   {
+    "kind": "point",
+    "pointType": "statement",
+    "lines": [
+     "Welcome"
+    ]
+   },
+   {
+    "kind": "scripture",
+    "reference": "John 3:16 NIV",
+    "section": "John 3:16 NIV",
+    "importIndex": 1,
+    "lines": [
+     "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life."
+    ],
+    "linesByVersion": {
+     "yv:111": "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.",
+     "CUNP": "「神愛世人，甚至將他的獨生子賜給他們，叫一切信他的，不致滅亡，反得永生。"
+    },
+    "referencesByVersion": {
+     "yv:111": "John 3:16 NIV",
+     "CUNP": "約翰福音 3:16 CUNP"
+    },
+    "verses": "3:16"
+   }
+  ]
+ }
+}

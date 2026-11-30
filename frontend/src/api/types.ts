@@ -24,3 +24,6 @@ export type FollowView = S["FollowView"];
 export type PublicSet = S["PublicSet"];
 export type PublicItem = S["PublicItem"];
 export type ImportOut = S["ImportOut"];
+export type AgentKeyOut = S["AgentKeyOut"];
+export type AgentKeyMade = S["AgentKeyMade"];
+export type PreviewView = S["PreviewView"];

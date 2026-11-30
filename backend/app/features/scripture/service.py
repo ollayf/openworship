@@ -40,3 +40,15 @@ def bolls(path: str) -> tuple[int, bytes, str]:
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Lookup failed. Try again in a moment.") from exc
     return _relay(res)
+
+
+def live_get(source: str, path: str, params: dict[str, str]) -> tuple[int, bytes]:
+    try:
+        found = youversion(path, params) if source == "youversion" else bolls(path)
+    except HTTPException as exc:
+        return exc.status_code, b""
+    return found[0], found[1]
+
+
+def youversion_ready() -> bool:
+    return bool(get_settings().youversion_app_key)

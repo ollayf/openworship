@@ -1,0 +1,128 @@
+import hashlib
+import secrets
+import uuid
+from datetime import timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.access import Access, membership
+from app.errors import bad_request, forbidden, not_found
+from app.features.agents.models import AgentKey
+from app.features.agents.schemas import AgentKeyMade, AgentKeyOut
+from app.features.workspaces.models import Membership, User, Workspace
+from app.models_common import utcnow
+
+PREFIX = "owk_"
+LIVE_LIMIT = 5
+TOUCH_EVERY = timedelta(minutes=1)
+
+
+def hash_of(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def may_make(access: Access) -> bool:
+    return access.workspace.kind == "personal" or access.at_least("admin")
+
+
+def _out(key: AgentKey, ws: Workspace) -> AgentKeyOut:
+    return AgentKeyOut(
+        id=key.id,
+        workspace_id=ws.id,
+        workspace_name=ws.name,
+        workspace_kind=ws.kind,
+        name=key.name,
+        hint=key.hint,
+        created_at=key.created_at,
+        last_used_at=key.last_used_at,
+    )
+
+
+def mine(db: Session, user: User) -> list[AgentKeyOut]:
+    rows = db.execute(
+        select(AgentKey, Workspace)
+        .join(Workspace, Workspace.id == AgentKey.workspace_id)
+        .where(
+            AgentKey.user_id == user.id,
+            AgentKey.switched_off_at.is_(None),
+            Workspace.deleted_at.is_(None),
+        )
+        .order_by(AgentKey.created_at.desc())
+    ).all()
+    return [_out(k, ws) for k, ws in rows]
+
+
+def make(db: Session, user: User, workspace_id: uuid.UUID, name: str) -> AgentKeyMade:
+    access = membership(db, user, workspace_id)
+    if not may_make(access):
+        raise forbidden("Only the Owner and Admins of a group can make an Agent key for it")
+    live = db.scalar(
+        select(func.count())
+        .select_from(AgentKey)
+        .where(
+            AgentKey.user_id == user.id,
+            AgentKey.workspace_id == workspace_id,
+            AgentKey.switched_off_at.is_(None),
+        )
+    )
+    if (live or 0) >= LIVE_LIMIT:
+        raise bad_request(
+            f"You already have {LIVE_LIMIT} Agent keys for this workspace. Switch one off first."
+        )
+    secret = PREFIX + secrets.token_urlsafe(32)
+    key = AgentKey(
+        user_id=user.id,
+        workspace_id=workspace_id,
+        name=name.strip(),
+        hint=f"{secret[: len(PREFIX) + 4]}…{secret[-4:]}",
+        key_hash=hash_of(secret),
+    )
+    db.add(key)
+    db.commit()
+    db.refresh(key)
+    return AgentKeyMade(**_out(key, access.workspace).model_dump(), secret=secret)
+
+
+def switch_off(db: Session, user: User, key_id: uuid.UUID) -> None:
+    key = db.get(AgentKey, key_id)
+    if key is None or key.user_id != user.id or key.switched_off_at is not None:
+        raise not_found("Agent key not found")
+    key.switched_off_at = utcnow()
+    db.commit()
+
+
+class KeyRefused(HTTPException):
+    def __init__(self, message: str):
+        super().__init__(401, message)
+
+
+def authenticate(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise KeyRefused("Send your Agent key as 'Authorization: Bearer <key>'")
+    secret = authorization[7:].strip()
+    key = db.scalar(select(AgentKey).where(AgentKey.key_hash == hash_of(secret)))
+    if key is None or key.switched_off_at is not None:
+        raise KeyRefused("This Agent key isn't valid or has been switched off")
+    row = db.execute(
+        select(Membership, Workspace, User)
+        .join(Workspace, Workspace.id == Membership.workspace_id)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            Membership.workspace_id == key.workspace_id,
+            Membership.user_id == key.user_id,
+            Workspace.deleted_at.is_(None),
+        )
+    ).first()
+    if row is None:
+        raise KeyRefused("This Agent key's person is no longer in its workspace")
+    m, ws, user = row
+    access = Access(user=user, workspace=ws, role=m.role)
+    if not may_make(access):
+        raise KeyRefused("This Agent key's person is no longer an Owner or Admin of the group")
+    now = utcnow()
+    if key.last_used_at is None or key.last_used_at < now - TOUCH_EVERY:
+        key.last_used_at = now
+        db.commit()
+    return key, access

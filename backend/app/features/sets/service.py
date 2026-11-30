@@ -236,3 +236,15 @@ def link_off(db: Session, user: User, set_id: uuid.UUID) -> None:
         live.publish_follow(db, s.id, "ended", {})
         db.delete(link)
         db.commit()
+
+
+def sets_using(db: Session, item_id: uuid.UUID) -> list[Set]:
+    return list(
+        db.scalars(
+            select(Set)
+            .join(SetEntry, SetEntry.set_id == Set.id)
+            .where(SetEntry.item_id == item_id, Set.deleted_at.is_(None))
+            .distinct()
+            .order_by(Set.title)
+        )
+    )

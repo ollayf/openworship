@@ -10,6 +10,8 @@ There are eight tools: `guide`, `view`, `create_item`, `update_item`, `delete_it
 
 We chose a pasted key over an OAuth sign-in because it works the same Local and hosted, and with Claude Code, Codex, Cursor and Claude Desktop today; the claude.ai and ChatGPT apps need OAuth, which can be added beside the key later. We chose not to make pictures of Slides on the server: Slides are drawn in the browser, a second drawing engine would drift from what a Screen shows, and a headless browser on the server is heavy and unproven on our hosting. Instead `view` returns each Slide in words, estimated warnings, and a Preview link that an Agent with its own browser can open.
 
+We serve the protocol ourselves rather than through the official Python SDK. The SDK (2.3 when we checked, on 2026-11-30) only answers once its session manager's task group is running in the app's lifespan, even in its stateless mode, and nothing guarantees that lifespan runs on Vercel's serverless functions; it would also bring its own host checks and transport beside our routing. The part we need is small: one POST endpoint that answers JSON-RPC with plain JSON, keeps no session, never mints `Mcp-Session-Id`, refuses GET and DELETE with 405, and checks `Origin`. It speaks both eras of the specification on that one endpoint, the sessionless `2026-07-28` (`server/discover`, the `Mcp-Method` and `Mcp-Name` headers, `resultType`) and the earlier `initialize` handshake (`2025-11-25`, `2025-06-18`, `2025-03-26`), because today's clients still send either.
+
 ## Consequences
 
 - An Agent cannot upload pictures, so it can read a media Item but not create one.
