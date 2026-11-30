@@ -65,6 +65,25 @@ After changing a backend route or schema, regenerate the frontend's types:
 cd frontend && npm run api:generate
 ```
 
+## Usage log and limits
+
+Every call an **Agent** makes is checked against per-person limits and written to the usage log
+(`backend/app/features/usage/`). The defaults are 60 calls a minute, 600 an hour and 3,000 a
+day. Change them with `OW_USAGE_LIMITS__AGENT__MINUTE`, `..._HOUR` and `..._DAY`, or all at once
+with `OW_USAGE_LIMITS='{"agent": {"minute": 60, "hour": 600, "day": 3000}}'`. A refused call is
+logged but does not count. Lines are kept for `OW_USAGE_KEEP_DAYS` (90) days.
+
+Read the log as plain text:
+
+```sh
+cd backend && uv run python scripts/usage_report.py              # Local
+cd backend && uv run python scripts/usage_report.py dev --days 30
+cd backend && uv run python scripts/usage_report.py production
+```
+
+`dev` and `production` take `OW_DATABASE_URL` from `backend/.env.dev` or
+`backend/.env.production`. The report only reads.
+
 ## Hosted (Vercel + Supabase free plans)
 
 1. Create a Supabase project. Under Authentication, enable Google, Discord, GitHub and
