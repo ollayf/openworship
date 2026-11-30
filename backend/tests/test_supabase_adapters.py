@@ -70,6 +70,7 @@ def test_listener_access_names_the_grant_and_carries_no_secret():
         "publishableKey": "sb_publishable_x",
         "topic": "screen-abc",
         "grant": "/api/live/listen",
+        "checkIn": "/api/live/check-in",
     }
 
 

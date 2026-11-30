@@ -19,6 +19,7 @@ from app.settings import get_settings
 
 def out(item: Item) -> ItemOut:
     shown = ItemOut.model_validate(item, from_attributes=True)
+    shown.added_by = item.adder.shown_name if item.adder else None
     shown.content = links.signed(shown.content, item.workspace_id)
     return shown
 

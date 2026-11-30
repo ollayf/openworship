@@ -13,6 +13,8 @@ const NOT_CONTENT = new Set([
   "groupIds",
   "shared",
   "shared_by",
+  "addedById",
+  "addedBy",
 ]);
 
 export type WorkspaceRef = { id: string; kind: "personal" | "group" };
@@ -46,6 +48,8 @@ export function itemToSet(i: ItemOut, ws: WorkspaceRef): PhytoSet {
     kind: i.kind,
     group_id: ws.kind === "group" ? ws.id : null,
     groupIds: ws.kind === "group" ? [ws.id] : undefined,
+    addedById: i.created_by,
+    addedBy: i.added_by ?? null,
     createdAt: Date.parse(i.created_at),
     updatedAt: Date.parse(i.updated_at),
   };
@@ -67,6 +71,8 @@ export function setToGathering(s: SetOut, ws: WorkspaceRef): Gathering {
     group_id: ws.kind === "group" ? ws.id : null,
     is_live: !!s.live,
     live_started_at: s.live ? Date.parse(s.live.started_at) : null,
+    addedById: s.created_by,
+    addedBy: s.added_by,
     createdAt: Date.parse(s.created_at),
     updatedAt: Date.parse(s.updated_at),
   };

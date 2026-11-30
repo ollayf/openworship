@@ -424,6 +424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check In */
+        post: operations["check_in_api_live_check_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/screens/{code}": {
         parameters: {
             query?: never;
@@ -943,6 +960,8 @@ export interface components {
             version: number;
             /** Created By */
             created_by: string | null;
+            /** Added By */
+            added_by?: string | null;
             /** Updated By */
             updated_by: string | null;
             /**
@@ -1230,6 +1249,10 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             live: components["schemas"]["LiveSummary"] | null;
             link: components["schemas"]["SetLinkOut"] | null;
+            /** Created By */
+            created_by: string | null;
+            /** Added By */
+            added_by: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1272,6 +1295,10 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             live: components["schemas"]["LiveSummary"] | null;
             link: components["schemas"]["SetLinkOut"] | null;
+            /** Created By */
+            created_by: string | null;
+            /** Added By */
+            added_by: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2588,6 +2615,39 @@ export interface operations {
         };
     };
     listen_api_live_listen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_in_api_live_check_in_post: {
         parameters: {
             query?: never;
             header?: {

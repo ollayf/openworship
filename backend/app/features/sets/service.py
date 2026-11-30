@@ -83,6 +83,8 @@ def out(db: Session, s: Set) -> SetOut:
         if session
         else None,
         link=SetLinkOut(code=link.code, url=follow_url(link.code)) if link else None,
+        created_by=s.created_by,
+        added_by=s.adder.shown_name if s.adder else None,
         created_at=s.created_at,
         updated_at=s.updated_at,
         deleted_at=s.deleted_at,

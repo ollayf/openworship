@@ -6,9 +6,9 @@ const s = startSkill();
 await s.init();
 process.on("exit", () => s.stop());
 const text = async (handle) => pageText(await s.call("browser_snapshot", { handle }));
-const signIn = async (email) => {
+const signIn = async (email, name) => {
   if (supabaseMode) {
-    await ensureAccount(email, "");
+    await ensureAccount(email, name);
     const { handle } = await s.call("browser_open", { url: await loginLink(email), purpose: "sign in" });
     await wait(4000);
     return handle;
@@ -38,7 +38,7 @@ try {
     { id: "s2", kind: "lyric", section: "Chorus", lines: ["My chains are gone"] }] } });
   const set = await api("POST", `/workspaces/${ada.ws}/sets`, ada.token, { title: "Sunday", entries: [{ item_id: song.id }] });
 
-  let A = await signIn(adaEmail);
+  let A = await signIn(adaEmail, "Ada");
   check((await text(A)).includes("sunday"), "skill: home lists the set");
   await s.call("browser_click", { handle: A, selector: '[aria-label="Go live"] >> nth=0' });
   await wait(800);
@@ -78,7 +78,7 @@ try {
   const inv = await api("POST", `/workspaces/${g.id}/invitations`, ada.token, { role: "member" });
   await api("POST", `/workspaces/${g.id}/items`, ada.token, { kind: "song", title: "Group Hymn", content: { slides: [] } });
   await s.call("browser_open", { url: `${base}/`, purpose: "home" }).then(async ({ handle }) => { await wait(1500); await signOut(handle); });
-  const B = await signIn(benEmail);
+  const B = await signIn(benEmail, "Ben");
   await s.call("browser_open", { url: `${base}/join/${inv.code}`, purpose: "join" }).then(async ({ handle }) => {
     await wait(1500);
     check((await text(handle)).includes("join skill church"), "skill: invite link shows the group");
@@ -87,7 +87,7 @@ try {
     check((await text(handle)).includes("group hymn"), "skill: after joining, the group's catalogue shows");
   });
 
-  const ben = await person(benEmail, "");
+  const ben = await person(benEmail, "Ben");
   const mine = await api("POST", `/workspaces/${ben.ws}/items`, ben.token, { kind: "song", title: "Deleted Song", content: { slides: [] } });
   await api("DELETE", `/items/${mine.id}`, ben.token);
   await s.call("browser_open", { url: `${base}/`, purpose: "trash" }).then(async ({ handle }) => {

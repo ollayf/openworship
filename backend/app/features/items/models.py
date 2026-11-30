@@ -12,9 +12,10 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.features.workspaces.models import User
 from app.models_common import created_at, nullable_time, utcnow, uuid_pk
 
 
@@ -44,3 +45,4 @@ class Item(Base):
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     deleted_at: Mapped[datetime | None] = nullable_time()
+    adder: Mapped[User | None] = relationship(foreign_keys=[created_by], viewonly=True)

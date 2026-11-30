@@ -45,10 +45,10 @@ def app():
 
 
 class Person:
-    def __init__(self, client: TestClient, email: str):
+    def __init__(self, client: TestClient, email: str, name: str | None = None):
         self.client = client
         self.email = email
-        self.token = get_signin().issue(email, email.split("@")[0])
+        self.token = get_signin().issue(email, email.split("@")[0] if name is None else name)
         self.headers = {"Authorization": f"Bearer {self.token}"}
         me = self.get("/api/me").json()
         self.id = me["user"]["id"]

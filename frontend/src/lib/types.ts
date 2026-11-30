@@ -233,6 +233,8 @@ export interface Set {
    *  editor, and per-set in a group catalogue). Set for foreign rows, and for my
    *  own rows once they're granted to a group. */
   shared_by?: string;
+  addedById?: string | null;
+  addedBy?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -251,6 +253,8 @@ export interface Gathering {
   shared?: boolean;
   /** For a foreign group gathering, the contributor's email (display only). */
   shared_by?: string;
+  addedById?: string | null;
+  addedBy?: string | null;
   /** Live status. Server-authoritative: `true`/`false` reflect Supabase;
    *  `null` means logged-out/unknown (no local truth).
    *  Read this through `isLiveNow()` — a session that was never manually ended

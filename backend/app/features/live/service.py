@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.adapters import get_live_channel, get_signin
 from app.adapters.signin.base import SignInError
 from app.codes import long_code
-from app.errors import not_found
+from app.errors import forbidden, not_found
 from app.features.live.models import ListenerGrant, LiveSession
 from app.features.live.schemas import LiveOut, LiveState
 from app.features.sets.models import Set, SetEntry, SetLink
@@ -29,7 +29,7 @@ def follow_topic(code: str) -> str:
     return f"follow-{code}"
 
 
-def out(session: LiveSession) -> LiveOut:
+def out(db: Session, session: LiveSession) -> LiveOut:
     from app.features.sets.service import screen_url
 
     return LiveOut(
@@ -44,13 +44,26 @@ def out(session: LiveSession) -> LiveOut:
         started_at=session.started_at,
         last_change_at=session.last_change_at,
         ended_at=session.ended_at,
-        screens=_screens(session),
+        screens=_screens(db, session),
     )
 
 
-def _screens(session: LiveSession) -> int | None:
+def _screens(db: Session, session: LiveSession) -> int:
+    topic = screen_topic(session.screen_code)
     count = getattr(get_live_channel(), "listener_count", None)
-    return count(screen_topic(session.screen_code)) if count else None
+    if count:
+        return count(topic)
+    now = utcnow()
+    since = now - timedelta(seconds=get_settings().screen_connected_seconds)
+    return db.scalar(
+        select(func.count())
+        .select_from(ListenerGrant)
+        .where(
+            ListenerGrant.topic == topic,
+            ListenerGrant.checked_in_at >= since,
+            ListenerGrant.expires_at > now,
+        )
+    )
 
 
 def publish_follow(db: Session, set_id: uuid.UUID, event: str, payload: dict[str, Any]) -> None:
@@ -72,7 +85,7 @@ def start(db: Session, user: User, set_id: uuid.UUID) -> LiveOut:
     if existing is not None:
         existing.operator_id = access.user.id
         db.commit()
-        return out(existing)
+        return out(db, existing)
     session = LiveSession(
         workspace_id=s.workspace_id,
         set_id=s.id,
@@ -91,9 +104,9 @@ def start(db: Session, user: User, set_id: uuid.UUID) -> LiveOut:
         again = active_session(db, s.id)
         if again is None:
             raise
-        return out(again)
+        return out(db, again)
     publish_follow(db, s.id, "started", {})
-    return out(session)
+    return out(db, session)
 
 
 def current(db: Session, user: User, set_id: uuid.UUID) -> LiveOut | None:
@@ -101,7 +114,7 @@ def current(db: Session, user: User, set_id: uuid.UUID) -> LiveOut | None:
 
     s, _ = load(db, user, set_id)
     session = active_session(db, s.id)
-    return out(session) if session else None
+    return out(db, session) if session else None
 
 
 def _load(db: Session, user: User, live_id: uuid.UUID) -> LiveSession:
@@ -119,7 +132,7 @@ def _load(db: Session, user: User, live_id: uuid.UUID) -> LiveSession:
 
 
 def get(db: Session, user: User, live_id: uuid.UUID) -> LiveOut:
-    return out(_load(db, user, live_id))
+    return out(db, _load(db, user, live_id))
 
 
 def report(db: Session, user: User, live_id: uuid.UUID, seq: int, state: LiveState) -> LiveOut:
@@ -127,14 +140,14 @@ def report(db: Session, user: User, live_id: uuid.UUID, seq: int, state: LiveSta
     if session.ended_at is not None:
         raise HTTPException(410, "This live session has ended")
     if seq <= session.seq:
-        return out(session)
+        return out(db, session)
     session.seq = seq
     session.state = state.model_dump(exclude_none=True)
     session.last_change_at = utcnow()
     session.operator_id = user.id
     db.commit()
     _publish(db, session, "state", {"seq": seq, "state": session.state})
-    return out(session)
+    return out(db, session)
 
 
 def end(db: Session, user: User, live_id: uuid.UUID) -> LiveOut:
@@ -143,7 +156,7 @@ def end(db: Session, user: User, live_id: uuid.UUID) -> LiveOut:
         session.ended_at = utcnow()
         db.commit()
         _publish(db, session, "ended", {})
-    return out(session)
+    return out(db, session)
 
 
 def end_for_set(db: Session, set_id: uuid.UUID) -> None:
@@ -207,13 +220,17 @@ def _topic_is_open(db: Session, topic: str) -> bool:
     return False
 
 
-def grant_listener(db: Session, authorization: str | None, topic: str) -> None:
+def _viewer(authorization: str | None) -> uuid.UUID:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Sign in first")
     try:
-        viewer = get_signin().viewer(authorization[7:].strip())
+        return get_signin().viewer(authorization[7:].strip())
     except SignInError as exc:
         raise HTTPException(401, "This viewer pass has expired") from exc
+
+
+def grant_listener(db: Session, authorization: str | None, topic: str) -> None:
+    viewer = _viewer(authorization)
     if not _topic_is_open(db, topic):
         raise not_found("This link has ended")
     expires = utcnow() + timedelta(hours=get_settings().listen_grant_hours)
@@ -225,4 +242,23 @@ def grant_listener(db: Session, authorization: str | None, topic: str) -> None:
             set_={"expires_at": expires},
         )
     )
+    db.commit()
+
+
+def check_in(db: Session, authorization: str | None, topic: str) -> None:
+    viewer = _viewer(authorization)
+    if not topic.startswith("screen-") or not _topic_is_open(db, topic):
+        raise not_found("This screen link has ended")
+    now = utcnow()
+    done = db.execute(
+        update(ListenerGrant)
+        .where(
+            ListenerGrant.viewer_id == viewer,
+            ListenerGrant.topic == topic,
+            ListenerGrant.expires_at > now,
+        )
+        .values(checked_in_at=now)
+    )
+    if done.rowcount == 0:
+        raise forbidden("Ask to listen to this screen link first")
     db.commit()

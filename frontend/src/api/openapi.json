@@ -2163,6 +2163,58 @@
         }
       }
     },
+    "/api/live/check-in": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Check In",
+        "operationId": "check_in_api_live_check_in_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/public/screens/{code}": {
       "get": {
         "tags": [
@@ -3703,6 +3755,17 @@
             ],
             "title": "Created By"
           },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
           "updated_by": {
             "anyOf": [
               {
@@ -4431,6 +4494,29 @@
               }
             ]
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4470,6 +4556,8 @@
           "entries",
           "live",
           "link",
+          "created_by",
+          "added_by",
           "created_at",
           "updated_at",
           "items"
@@ -4541,6 +4629,29 @@
               }
             ]
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4573,6 +4684,8 @@
           "entries",
           "live",
           "link",
+          "created_by",
+          "added_by",
           "created_at",
           "updated_at"
         ],

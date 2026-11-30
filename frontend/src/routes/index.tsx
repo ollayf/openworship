@@ -73,6 +73,7 @@ import {
   nextOwnershipFilter,
   type OwnershipFilter,
 } from "@/lib/group-catalogue";
+import { addedByLabel } from "@/lib/added-by";
 import {
   KIND_STEP_NAME,
   kindColorOf,
@@ -916,6 +917,9 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
                       onEditModeChange={(v) => setEditingGatheringId(v ? pid : null)}
                       canDelete={canDeleteGathering(p, groups, myUserId)}
                       isOwn={!p.shared}
+                      addedBy={
+                        activeWorkspace !== "personal" ? addedByLabel(p, myUserId) : undefined
+                      }
                     />
                   );
                 })}
@@ -1244,9 +1248,7 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
                     // personal, whether it's shared out (to groups or people) or in.
                     const inGroupView = activeWorkspace !== "personal";
                     const leftInfo = inGroupView
-                      ? d.shared
-                        ? (d.shared_by ?? "someone")
-                        : (userEmail ?? "you")
+                      ? addedByLabel(d, myUserId)
                       : d.shared
                         ? (d.shared_by ?? "someone")
                         : d.groupIds?.length
@@ -1842,6 +1844,7 @@ function GatheringCard({
   onEditModeChange,
   canDelete = true,
   isOwn = true,
+  addedBy,
 }: {
   gatheringId: string;
   name: string;
@@ -1858,6 +1861,7 @@ function GatheringCard({
   canDelete?: boolean;
   /** False for a group gathering another member owns (no link customizing). */
   isOwn?: boolean;
+  addedBy?: string;
   onAdd: (setId: string) => void;
   onRemoveAt: (index: number) => void;
   onReorder: (ids: string[]) => void;
@@ -2028,6 +2032,11 @@ function GatheringCard({
           </button>
         )}
       </div>
+      {addedBy && (
+        <p className="mono -mt-3 mb-3 truncate text-[10px] uppercase tracking-wider text-muted-foreground">
+          Added by {addedBy}
+        </p>
+      )}
 
       {setIds.length === 0 ? (
         <p className="mono uppercase rounded-2xl border border-dashed border-muted-foreground p-3 text-center text-xs text-muted-foreground">

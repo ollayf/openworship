@@ -16,6 +16,7 @@ class ItemOut(BaseModel):
     format: int
     version: int
     created_by: uuid.UUID | None
+    added_by: str | None = None
     updated_by: uuid.UUID | None
     created_at: datetime
     updated_at: datetime

@@ -30,4 +30,5 @@ class SupabaseLiveChannel:
             "publishableKey": self._publishable_key,
             "topic": topic,
             "grant": "/api/live/listen",
+            "checkIn": "/api/live/check-in",
         }

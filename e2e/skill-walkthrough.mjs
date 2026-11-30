@@ -9,7 +9,7 @@ console.log("status", JSON.stringify(await s.call("browser_status")).slice(0, 16
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const email = `walk-${Date.now()}@example.test`;
-await ensureAccount(email, "");
+await ensureAccount(email, "Walk");
 const { handle } = await s.call("browser_open", { url: supabaseMode ? await loginLink(email) : `${base}/login`, purpose: "OpenWorship walkthrough" });
 await wait(supabaseMode ? 4000 : 1500);
 if (!supabaseMode) {
@@ -22,7 +22,7 @@ check(pageText(snap).includes("new item") && pageText(snap).includes("new set"),
 const shot1 = await s.call("browser_screenshot", { handle });
 console.log("SHOT", shot1.screenshot_path);
 
-const me = await person(email, "");
+const me = await person(email, "Walk");
 await s.call("browser_click", { handle, selector: "role=button[name=/new item/i]" });
 await wait(500);
 await s.call("browser_click", { handle, selector: "role=menuitem[name=/new song/i]" });
