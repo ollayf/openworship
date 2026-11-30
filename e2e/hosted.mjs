@@ -1,29 +1,14 @@
 import { readFileSync } from "node:fs";
-import { launch, check } from "./lib.mjs";
+import { launch, check, base, person, supabaseUrl, target } from "./lib.mjs";
+import { mustWrite } from "./target.mjs";
 
-const base = (process.argv[2] ?? process.env.OW_E2E_BASE ?? "https://openworship.vercel.app").replace(/\/$/, "");
-const env = Object.fromEntries(
-  readFileSync(new URL("../backend/.env.production", import.meta.url), "utf8")
-    .split("\n")
-    .map((l) => l.match(/^([A-Z_]+)=(.*)$/))
-    .filter(Boolean)
-    .map((m) => [m[1], m[2].trim()]),
-);
-for (const k of ["OW_SUPABASE_URL", "OW_SUPABASE_PUBLISHABLE_KEY", "OW_TEST_EMAIL", "OW_TEST_PASSWORD"]) {
-  if (!env[k]) throw new Error(`${k} is missing from backend/.env.production`);
-}
-const supabase = new URL(env.OW_SUPABASE_URL).origin;
-const ref = new URL(supabase).hostname.split(".")[0];
+mustWrite(target, "the hosted check creates an account, a set and a picture");
+const ref = new URL(supabaseUrl).hostname.split(".")[0];
 console.log(`Target: ${base}`);
 
-const signIn = await fetch(`${supabase}/auth/v1/token?grant_type=password`, {
-  method: "POST",
-  headers: { apikey: env.OW_SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
-  body: JSON.stringify({ email: env.OW_TEST_EMAIL, password: env.OW_TEST_PASSWORD }),
-});
-check(signIn.ok, `test account signs in to Supabase (${signIn.status})`);
-const session = await signIn.json();
-const token = session.access_token;
+const email = `hosted-${Date.now()}@example.test`;
+const { session, token } = await person(email, "Hosted Check");
+check(Boolean(token), "throwaway account signs in to Supabase");
 
 const api = async (method, path, body, form) => {
   const r = await fetch(`${base}/api${path}`, {
@@ -39,7 +24,7 @@ const api = async (method, path, body, form) => {
 const config = await (await fetch(`${base}/api/config`)).json();
 check(config.signin === "supabase" && config.liveChannel === "supabase", "target runs on Supabase");
 const me = await api("GET", "/me");
-check(me.user.email === env.OW_TEST_EMAIL, "backend accepts the Supabase sign-in");
+check(me.user.email === email, "backend accepts the Supabase sign-in");
 const ws = me.workspaces.find((w) => w.kind === "personal").id;
 
 const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
