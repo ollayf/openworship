@@ -1,0 +1,20 @@
+---
+status: accepted
+---
+
+# Agents reach a Workspace with an Agent key and eight tools
+
+A person can let an Agent build content for them. The backend serves the Model Context Protocol at `/api/mcp` over stateless HTTP. The Agent presents an Agent key: made in Settings, shown once, stored only as a hash, tied to one person and one Workspace, and valid until switched off. Anyone may make a key for their Personal workspace; in a Group only the Owner and Admins may. A key acts as its person with their current rights in that Workspace, so losing the role stops the key.
+
+There are eight tools: `guide`, `view`, `create_item`, `update_item`, `delete_item`, `create_set`, `update_set`, `delete_set`. They call the same services the app's own routes call, so an Agent's content passes the same checks. For scripture the Agent gives a reference and a version and the backend fetches the words. Every call is counted against a per-person limit and logged without its content.
+
+We chose a pasted key over an OAuth sign-in because it works the same Local and hosted, and with Claude Code, Codex, Cursor and Claude Desktop today; the claude.ai and ChatGPT apps need OAuth, which can be added beside the key later. We chose not to make pictures of Slides on the server: Slides are drawn in the browser, a second drawing engine would drift from what a Screen shows, and a headless browser on the server is heavy and unproven on our hosting. Instead `view` returns each Slide in words, estimated warnings, and a Preview link that an Agent with its own browser can open.
+
+## Consequences
+
+- An Agent cannot upload pictures, so it can read a media Item but not create one.
+- An Agent cannot go live, or change Members or settings.
+- Delete means "move to Recently deleted", so an Agent's mistake can be undone for 30 days.
+- An Agent without a browser never sees the real look of a Slide; the warnings are estimates.
+- A Preview link shows its content to anyone holding it for an hour.
+- The usage log holds who, which key, which Workspace, which tool, when, how long, how big, and the outcome; for an error, its kind, our message and the field at fault. It never holds what was sent.
