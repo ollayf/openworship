@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { launch, check, base, person, supabaseUrl, target } from "./lib.mjs";
+import { launch, check, base, person, supabaseUrl, target, untilBody } from "./lib.mjs";
 import { mustWrite } from "./target.mjs";
 
 mustWrite(target, "the hosted check creates an account, a set and a picture");
@@ -58,7 +58,7 @@ try {
   const opErrors = [];
   op.on("pageerror", (e) => opErrors.push(String(e).slice(0, 200)));
   await op.goto(`${base}/`, { waitUntil: "networkidle" });
-  await op.waitForTimeout(2000);
+  await untilBody(op, `Check set ${stamp}`);
   check((await op.locator("body").innerText()).includes(`Check set ${stamp}`), "operator's home page lists the new set");
 
   const live = await api("POST", `/sets/${set.id}/live`);
@@ -75,14 +75,20 @@ try {
     seq: 1,
     state: { entryId: entry(0), setId: song.id, slideId: "s1" },
   });
-  await screen.waitForTimeout(4000);
+  await untilBody(screen, "hosted check line one");
   check((await text()).includes("hosted check line one"), "screen shows the slide through Supabase Realtime");
 
   await api("PUT", `/live/${live.id}/state`, {
     seq: 2,
     state: { entryId: entry(1), setId: pic.id, slideId: "p1" },
   });
-  await screen.waitForTimeout(5000);
+  await screen
+    .waitForFunction(
+      () => [...document.querySelectorAll("*")].some((el) => getComputedStyle(el).backgroundImage.includes("/api/media/files/")),
+      null,
+      { timeout: 15000 },
+    )
+    .catch(() => {});
   const shown = await screen.evaluate(async () => {
     const urls = [...document.querySelectorAll("*")]
       .map((el) => getComputedStyle(el).backgroundImage)
@@ -102,14 +108,14 @@ try {
 
   const follower = await (await browser.newContext()).newPage();
   await follower.goto(`${base}/follow/${link.code}`, { waitUntil: "networkidle" });
-  await follower.waitForTimeout(3000);
+  await untilBody(follower, `Check song ${stamp}`);
   check(
     (await follower.locator("body").innerText()).includes(`Check song ${stamp}`),
     "follower page shows the set without an account",
   );
 
   await api("POST", `/live/${live.id}/end`);
-  await screen.waitForTimeout(4000);
+  await untilBody(screen, "ended");
   check((await text()).includes("ended"), "ending the session tells the screen");
   check(opErrors.length === 0, `operator page has no script errors ${JSON.stringify(opErrors)}`);
 } finally {

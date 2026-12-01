@@ -1,4 +1,4 @@
-import { launch, check, base, root, target } from "./lib.mjs";
+import { launch, check, base, root, target, untilBody } from "./lib.mjs";
 import { loadEnv } from "./target.mjs";
 
 const env = loadEnv(target, root);
@@ -38,10 +38,12 @@ try {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   for (const path of ["/", "/about", "/legal", "/updates", "/login"]) {
     const res = await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => document.body.innerText.trim().length > 0, null, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1000);
     const text = (await page.locator("body").innerText()).trim();
     check(res?.ok() && text.length > 0, `${path} renders (${res?.status()})`);
   }
+  await untilBody(page, "google");
   const login = await page.locator("body").innerText();
   check(!/Ada Operator|Ben Member|Cy Admin/.test(login), "the login page shows no test people");
   check(/google/i.test(login), "the login page offers Google");
