@@ -47,7 +47,7 @@ await B.page.goto(base + "/join/" + invites[0].code, { waitUntil: "networkidle" 
 await B.page.waitForTimeout(1200);
 await B.page.screenshot({ path: out + "s4-join.png" });
 await B.page.getByRole("button", { name: /join/i }).last().click();
-await B.page.waitForTimeout(2500);
+await B.page.getByText("Grace Song").first().waitFor({ timeout: 15000 }).catch(() => {});
 check((await B.page.getByText("Grace Song").count()) > 0, "Ben joined and sees the group's catalogue");
 const benMe = await api("GET", "/me", ben.token);
 check(benMe.workspaces.some((w) => w.id === group.id && w.role === "member"), "Ben is a Member");

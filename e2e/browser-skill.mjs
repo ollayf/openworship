@@ -66,3 +66,13 @@ export function startSkill() {
 }
 
 export const pageText = (r) => JSON.stringify(r?.snapshot ?? r).toLowerCase();
+
+export async function untilText(read, ready, ms = 15000) {
+  const end = Date.now() + ms;
+  let text = await read();
+  while (!ready(text) && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 500));
+    text = await read();
+  }
+  return text;
+}
