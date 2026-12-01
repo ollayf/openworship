@@ -24,7 +24,7 @@ const signOut = async (handle) => {
   await s.call("browser_click", { handle, selector: "role=button[name=/^sign out$/i]", timeout_ms: 15000 });
   await wait(600);
   const t = await text(handle);
-  if (t.includes("sign out")) await s.call("browser_click", { handle, selector: "role=button[name=/^sign out$/i] >> nth=-1" }).catch(() => {});
+  if (t.includes("sign out")) await s.call("browser_click", { handle, selector: "role=button[name=/^sign out$/i] >> nth=-1", timeout_ms: 5000 }).catch(() => {});
   await wait(1000);
 };
 
@@ -53,7 +53,7 @@ try {
 
   const { handle: S } = await s.call("browser_open", { url: live.live.screen_url, purpose: "screen" });
   await wait(1500);
-  await s.call("browser_click", { handle: S, selector: "role=button[name=/close/i]" }).catch(() => {});
+  await s.call("browser_click", { handle: S, selector: "role=button[name=/close/i]", timeout_ms: 5000 }).catch(() => {});
   const { handle: P } = await s.call("browser_open", { url: `${base}/present?gathering=${set.id}`, purpose: "operator" });
   await s.call("browser_click", { handle: P, selector: "text=Amazing grace how sweet the sound >> nth=0", timeout_ms: 15000 });
   const first = await untilText(() => text(S), (x) => x.includes("amazing grace how sweet"));
@@ -67,7 +67,7 @@ try {
   const ft = await untilText(() => text(F), (x) => x.includes("amazing grace") && x.includes("my chains are gone"));
   check(ft.includes("amazing grace") && ft.includes("my chains are gone"), "skill: follower page shows the whole set");
 
-  await s.call("browser_click", { handle: P, selector: "[aria-label='End session'], role=button[name=/end session/i] >> nth=0" }).catch(() => {});
+  await s.call("browser_click", { handle: P, selector: "[aria-label='End session'], role=button[name=/end session/i] >> nth=0", timeout_ms: 5000 }).catch(() => {});
   await api("POST", `/live/${live.live.id}/end`, ada.token).catch(() => {});
   const ended = await untilText(() => text(S), (x) => x.includes("ended"));
   check(ended.includes("ended"), "skill: ending the session tells the screen");
@@ -90,7 +90,7 @@ try {
   await api("DELETE", `/items/${mine.id}`, ben.token);
   await s.call("browser_open", { url: `${base}/`, purpose: "trash" }).then(async ({ handle }) => {
     await s.call("browser_click", { handle, selector: "role=button[name=/skill church/i] >> nth=0", timeout_ms: 15000 }).catch(() => {});
-    await s.call("browser_click", { handle, selector: "role=menuitem[name=/personal/i] >> nth=0" }).catch(() => {});
+    await s.call("browser_click", { handle, selector: "role=menuitem[name=/personal/i] >> nth=0", timeout_ms: 5000 }).catch(() => {});
     await wait(1500);
     await s.call("browser_click", { handle, selector: "role=button[name=/^settings$/i]" });
     await s.call("browser_click", { handle, selector: "role=button[name=/^view$/i] >> nth=0", timeout_ms: 15000 });
