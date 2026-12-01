@@ -39,7 +39,7 @@ export function startSkill() {
       proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
     });
   const call = async (name, args = {}) => {
-    const msg = await rpc("tools/call", { name, arguments: args });
+    const msg = await rpc("tools/call", { name, arguments: name === "browser_click" ? { timeout_ms: 15000, ...args } : args });
     const text = msg.result?.content?.[0]?.text ?? JSON.stringify(msg.error);
     if (msg.result?.isError || msg.error) throw new Error(`${name}: ${text}`);
     try {
