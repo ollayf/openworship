@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { base, api, person, launch, signedInPage, check } from "./lib.mjs";
+import { untilText } from "./browser-skill.mjs";
 
 const LOG = process.env.OW_DEV_LOG;
 const logStart = LOG && existsSync(LOG) ? readFileSync(LOG, "utf8").length : 0;
@@ -37,22 +38,19 @@ await step("call and response", async () => {
   await page.getByText("Standard", { exact: true }).first().click();
   await page.getByText("Call and Response", { exact: true }).last().click();
 });
-await page.waitForTimeout(1500);
-let c = await content(song.id);
+let c = await untilText(() => content(song.id), (x) => !!x.chords && x.songLayout === "response");
 check(!!c.chords, "chords setting saved: " + JSON.stringify(c.chords));
 check(c.songLayout === "response", "call and response saved: " + c.songLayout);
 await step("multi-language", async () => {
   await page.getByText("Call and Response", { exact: true }).first().click();
   await page.getByText("Multi-Language", { exact: true }).last().click();
-  await page.waitForTimeout(800);
   await page.getByText("English", { exact: true }).first().click();
   await page.waitForTimeout(800);
   const confirm = page.getByRole("button", { name: /^(continue|switch|ok|yes|done)$/i });
   if (await confirm.count()) await confirm.first().click();
 });
-await page.waitForTimeout(1500);
+c = await untilText(() => content(song.id), (x) => x.songLayout === "multilang");
 await page.screenshot({ path: new URL("./.shots/modes-multilang.png", import.meta.url).pathname });
-c = await content(song.id);
 check(c.songLayout === "multilang", "multi-language saved: " + c.songLayout + " langs=" + JSON.stringify(c.langs));
 await step("back to standard", async () => {
   await page.getByText("Multi-Language", { exact: true }).first().click();
@@ -61,24 +59,23 @@ await step("back to standard", async () => {
   const confirm = page.getByRole("button", { name: /^(continue|switch|ok|yes)$/i });
   if (await confirm.count()) await confirm.first().click();
 });
-await page.waitForTimeout(1500);
-c = await content(song.id);
+c = await untilText(() => content(song.id), (x) => !x.songLayout);
 check(!c.songLayout, "back to standard saved (hidden grid kept: " + !!c.hiddenLangs + ")");
 await step("song template serif + caps + top", async () => {
   await page.getByText(/^song template$/i).first().click();
-  await page.waitForTimeout(500);
   await page.getByText(/^serif$/i).first().click();
   await page.getByText(/^all caps$/i).first().click();
   await page.getByText(/^top$/i).first().click();
 });
-await page.waitForTimeout(1500);
-const me = await api("GET", "/me", p.token);
+const me = await untilText(() => api("GET", "/me", p.token), (m) => {
+  const t = m.workspaces[0].settings.songTemplate;
+  return t?.textCase === "upper" && t?.position === "top";
+});
 const st = me.workspaces[0].settings.songTemplate;
 check(st?.textCase === "upper" && st?.position === "top", "song template saved to the workspace: " + JSON.stringify(st));
 
 const msg = await api("POST", `/workspaces/${p.ws}/items`, p.token, { kind: "message", title: "Message", content: { slides: [] } });
 await page.goto(`${base}/set/${msg.id}`, { waitUntil: "networkidle" });
-await page.waitForTimeout(1000);
 const v0 = await version(msg.id);
 await step("add a point", async () => {
   await page.getByRole("button", { name: /add a point/i }).click();
@@ -92,13 +89,12 @@ await step("type in the point", async () => {
   await page.keyboard.type("Grace is a gift");
 });
 await step("manual verse", () => page.getByRole("button", { name: /manual verse/i }).click());
-await page.waitForTimeout(2000);
-c = await content(msg.id);
+const saved = await untilText(() => api("GET", `/items/${msg.id}`, p.token), (x) => x.version > v0 && x.content.slides.some((s) => s.kind === "point"));
+c = saved.content;
 check((await version(msg.id)) > v0 && c.slides.some((s) => s.kind === "point"), "message with a point saved: " + JSON.stringify(c.slides.map((s) => s.kind)));
 
 const media = await api("POST", `/workspaces/${p.ws}/items`, p.token, { kind: "media", title: "Media", content: { slides: [] } });
 await page.goto(`${base}/set/${media.id}`, { waitUntil: "networkidle" });
-await page.waitForTimeout(1000);
 await step("add a YouTube video", async () => {
   const link = page.getByPlaceholder(/youtube|link|url/i).first();
   await link.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
@@ -107,8 +103,7 @@ await step("add a YouTube video", async () => {
 await step("add an image", () =>
   page.locator("input[type=file]").first().setInputFiles(new URL("./photo.png", import.meta.url).pathname),
 );
-await page.waitForTimeout(3500);
-c = await content(media.id);
+c = await untilText(() => content(media.id), (x) => x.slides.some((s) => s.kind === "video" && s.youtubeId === "dQw4w9WgXcQ") && x.slides.some((s) => s.kind === "image"));
 check(c.slides.some((s) => s.kind === "video" && s.youtubeId === "dQw4w9WgXcQ"), "YouTube slide saved");
 check(c.slides.some((s) => s.kind === "image"), "image slide saved");
 

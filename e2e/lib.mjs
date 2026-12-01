@@ -174,3 +174,15 @@ export const check = (cond, msg) => {
   console.log((cond ? "PASS " : "FAIL ") + msg);
   if (!cond) process.exitCode = 1;
 };
+
+export const untilBody = (page, ...words) =>
+  page
+    .waitForFunction(
+      (want) => {
+        const text = document.body.innerText.replace(/\s+/g, " ").toLowerCase();
+        return want.every((w) => text.includes(w));
+      },
+      words.map((w) => w.toLowerCase()),
+      { timeout: 15000 },
+    )
+    .catch(() => {});
