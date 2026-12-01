@@ -94,7 +94,7 @@ test("a missing keys file is named", () => {
 });
 
 test("each target runs its own scripts", () => {
-  const files = ["browser-skill.mjs", "deployed.mjs", "hosted.mjs", "lib.mjs", "live-session.mjs", "run-all.mjs", "target.mjs", "photo.png"];
+  const files = ["accounts.mjs", "browser-skill.mjs", "deployed.mjs", "hosted.mjs", "lib.mjs", "live-session.mjs", "run-all.mjs", "target.mjs", "photo.png"];
   assert.deepEqual(scriptsFor(resolveTarget({}), files), ["live-session.mjs"]);
   assert.deepEqual(scriptsFor(resolveTarget({ OW_E2E_TARGET: "dev" }), files), ["deployed.mjs", "hosted.mjs", "live-session.mjs"]);
   assert.deepEqual(scriptsFor(resolveTarget({ OW_E2E_TARGET: "prod" }), files), ["deployed.mjs"]);
