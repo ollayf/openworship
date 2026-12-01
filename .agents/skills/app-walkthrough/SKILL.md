@@ -130,6 +130,8 @@ Tell the user the issue list and the report's path. Report only; fix something w
   node .agents/skills/app-walkthrough/scripts/cleanup.mjs
   ```
 
-  It signs each throwaway account in, deletes it through the app (which removes its data), then
-  removes it from Supabase. Report anything it could not remove.
+  It signs each throwaway account in, removes the other Members of each Group it owns, deletes
+  it through the app (which removes its data and those Groups), then removes it from Supabase.
+  An account the app would not delete keeps its sign-in and stays listed for the next run, and
+  the script exits 1. Report anything it could not remove.
 - **Prod:** nothing; the check created nothing.

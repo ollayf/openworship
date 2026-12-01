@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { randomBytes } from "node:crypto";
 import { chromium } from "../frontend/node_modules/playwright/index.mjs";
 import { checkConfig, loadEnv, mustWrite, resolveTarget } from "./target.mjs";
+import { removeAccounts, sessionFor as signInSession } from "./accounts.mjs";
 
 export const target = resolveTarget();
 export const base = target.base;
@@ -26,6 +27,8 @@ const adminHeaders = () => {
     "Content-Type": "application/json",
   };
 };
+const accounts = { fetch: (...a) => fetch(...a), base, supabaseUrl, publishableKey, adminHeaders };
+const sessionFor = (email) => signInSession(accounts, email);
 
 export const api = async (method, path, token, body) => {
   if (method !== "GET") mustWrite(target, `${method} ${path}`);
@@ -97,44 +100,11 @@ export async function loginLink(email, next = "/") {
   return `${base}/auth/callback?token_hash=${encodeURIComponent(hash)}&type=magiclink&next=${encodeURIComponent(next)}`;
 }
 
-async function hashFor(email) {
-  const r = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
-    method: "POST",
-    headers: adminHeaders(),
-    body: JSON.stringify({ type: "magiclink", email }),
-  });
-  if (!r.ok) return null;
-  const d = await r.json();
-  return d.hashed_token ?? d.properties?.hashed_token ?? null;
-}
-
-async function sessionFor(email) {
-  const hash = await hashFor(email);
-  if (!hash) return null;
-  const r = await fetch(`${supabaseUrl}/auth/v1/verify`, {
-    method: "POST",
-    headers: { apikey: publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "magiclink", token_hash: hash }),
-  });
-  return r.ok ? r.json() : null;
-}
-
 export async function removeTestAccounts() {
   if (!supabaseMode || !target.writes || !existsSync(ledger)) return { removed: 0, failed: [] };
-  const seen = new Set();
-  const failed = [];
-  let removed = 0;
-  for (const line of readFileSync(ledger, "utf8").split("\n").filter(Boolean)) {
-    const { id, email } = JSON.parse(line);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const token = (await sessionFor(email))?.access_token;
-    if (token) await api("DELETE", "/me", token).catch(() => {});
-    const r = await fetch(`${supabaseUrl}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: adminHeaders() });
-    if (r.ok || r.status === 404) removed += 1;
-    else failed.push(email);
-  }
-  writeFileSync(ledger, "");
+  const lines = readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  const { removed, failed, keep } = await removeAccounts(accounts, lines);
+  writeFileSync(ledger, keep.map((l) => JSON.stringify(l) + "\n").join(""));
   return { removed, failed };
 }
 

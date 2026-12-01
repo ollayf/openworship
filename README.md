@@ -46,7 +46,8 @@ A merge into `develop` applies the migrations to Dev's database and deploys Dev.
 `backend/scripts/dev.py` always runs locally, whatever `backend/.env.local` holds. For a local app
 on another port, set `OW_E2E_BASE=http://localhost:<port>`; it moves only the local target. Dev
 runs sign the test accounts in with one-time login links and delete them, with their data, at
-the end. The `prod` target reads only the Supabase address and publishable key, and refuses
+the end. An account the app would not delete keeps its sign-in and its line in
+`e2e/.shots/accounts-dev.jsonl`, so the next run tries again, and the run fails. The `prod` target reads only the Supabase address and publishable key, and refuses
 anything that would create an account or change data.
 
 ## Checks
