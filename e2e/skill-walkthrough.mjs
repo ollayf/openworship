@@ -1,4 +1,4 @@
-import { startSkill, pageText } from "./browser-skill.mjs";
+import { startSkill, pageText, untilText } from "./browser-skill.mjs";
 import { api, base, person, check, supabaseMode, ensureAccount, loginLink } from "./lib.mjs";
 
 const s = startSkill();
@@ -33,9 +33,9 @@ let items = await api("GET", `/workspaces/${me.ws}/items`, me.token);
 check(items.length === 1 && JSON.stringify(items[0].content).includes("Amazing grace"), "song typed through the skill is saved to the backend");
 
 await s.call("browser_open", { url: `${base}/`, purpose: "home" }).then(async (r) => {
-  await wait(2000);
-  const t = pageText(await s.call("browser_snapshot", { handle: r.handle }));
-  check(t.includes("sets") && t.includes("catalogue") && t.includes("new song"), "home shows Sets and Catalogue with the new song");
+  const home = (t) => t.includes("sets") && t.includes("catalogue") && t.includes("new song");
+  const t = await untilText(async () => pageText(await s.call("browser_snapshot", { handle: r.handle })), home);
+  check(home(t), "home shows Sets and Catalogue with the new song");
   await s.call("browser_click", { handle: r.handle, selector: "role=button[name=/^new$/i] >> nth=0" });
   await wait(2000);
   const sets = await api("GET", `/workspaces/${me.ws}/sets`, me.token);

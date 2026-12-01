@@ -1,4 +1,4 @@
-import { startSkill, pageText } from "./browser-skill.mjs";
+import { startSkill, pageText, untilText } from "./browser-skill.mjs";
 import { api, base, person, check, supabaseMode, ensureAccount, loginLink } from "./lib.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,11 +80,11 @@ try {
   await s.call("browser_open", { url: `${base}/`, purpose: "home" }).then(async ({ handle }) => { await wait(1500); await signOut(handle); });
   const B = await signIn(benEmail, "Ben");
   await s.call("browser_open", { url: `${base}/join/${inv.code}`, purpose: "join" }).then(async ({ handle }) => {
-    await wait(1500);
-    check((await text(handle)).includes("join skill church"), "skill: invite link shows the group");
+    const invite = await untilText(() => text(handle), (t) => t.includes("join skill church"));
+    check(invite.includes("join skill church"), "skill: invite link shows the group");
     await s.call("browser_click", { handle, selector: "role=button[name=/^join$/i]" });
-    await wait(2500);
-    check((await text(handle)).includes("group hymn"), "skill: after joining, the group's catalogue shows");
+    const joined = await untilText(() => text(handle), (t) => t.includes("group hymn"));
+    check(joined.includes("group hymn"), "skill: after joining, the group's catalogue shows");
   });
 
   const ben = await person(benEmail, "Ben");
