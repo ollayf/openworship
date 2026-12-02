@@ -30,6 +30,30 @@ await page.screenshot({ path: out + "s6-scripture.png" });
 const scr = items.find((i) => i.kind === "scripture");
 check(JSON.stringify(scr?.content ?? {}).toLowerCase().includes("loved the world"), "scripture fetched through the backend and saved: " + JSON.stringify(scr?.content?.slides?.[0]?.lines ?? scr?.title));
 
+await page.getByRole("button", { name: /add a point/i }).first().click();
+await page.getByRole("menuitem", { name: /statement/i }).first().click();
+await page.getByRole("menu").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+const pointBox = page.locator("[data-editor-scroll] textarea:visible, [data-editor-scroll] [contenteditable=true]:visible").last();
+await pointBox.waitFor({ timeout: 15000 }).catch(() => {});
+await pointBox.click();
+await page.keyboard.type("Grace is a gift");
+const asMessage = await untilText(
+  () => api("GET", `/items/${scr?.id}`, ada.token),
+  (x) => x.kind === "message" && JSON.stringify(x.content).includes("Grace is a gift"),
+);
+check(
+  asMessage.kind === "message" && JSON.stringify(asMessage.content).includes("Grace is a gift"),
+  "a point added on the screen saves the scripture item as a message: " + asMessage.kind,
+);
+await page.reload({ waitUntil: "networkidle" });
+await untilBody(page, "grace is a gift");
+await page.screenshot({ path: out + "s6-message-after-reload.png" });
+const badge = page.locator("header").getByText("message", { exact: true });
+check(
+  (await badge.count()) > 0 && (await page.locator("body").innerText()).includes("Grace is a gift"),
+  "after a reload it is still a message with its point",
+);
+
 await page.goto(base + "/", { waitUntil: "networkidle" });
 await page.getByRole("button", { name: /^new$/i }).last().click();
 await page.locator("[role=menuitem]", { hasText: /media/i }).first().click();
