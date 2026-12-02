@@ -8,6 +8,7 @@ from app.features.items.models import Item
 from app.features.live.models import ListenerGrant, LiveSession
 from app.features.media.models import MediaFile
 from app.features.sets.models import Set
+from app.features.usage.models import UsageLine
 from app.models_common import utcnow
 from app.settings import get_settings
 
@@ -30,6 +31,8 @@ def purge(db: Session) -> dict[str, int]:
         live.ended_at = live.last_change_at + timedelta(hours=s.live_idle_hours)
         ended += 1
     grants = db.execute(delete(ListenerGrant).where(ListenerGrant.expires_at < utcnow())).rowcount
+    usage_cutoff = utcnow() - timedelta(days=s.usage_keep_days)
+    usage = db.execute(delete(UsageLine).where(UsageLine.at < usage_cutoff)).rowcount
     db.commit()
     viewers = _forget_old_viewers(db, s.trash_days)
     return {
@@ -38,6 +41,7 @@ def purge(db: Session) -> dict[str, int]:
         "media": media,
         "sessions": ended,
         "grants": grants,
+        "usage_lines": usage,
         "viewers": viewers,
     }
 
