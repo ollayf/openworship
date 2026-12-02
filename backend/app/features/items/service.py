@@ -93,8 +93,17 @@ def load(db: Session, user: User, item_id: uuid.UUID, deleted: bool = False) -> 
     return item, membership(db, user, item.workspace_id)
 
 
+SWITCHABLE_KINDS = frozenset({"scripture", "message"})
+
+
 def save(
-    db: Session, user: User, item_id: uuid.UUID, title: str, content: dict, version: int
+    db: Session,
+    user: User,
+    item_id: uuid.UUID,
+    title: str,
+    content: dict,
+    version: int,
+    kind: str | None = None,
 ) -> ItemOut:
     item, access = load(db, user, item_id)
     if version != item.version:
@@ -102,8 +111,12 @@ def save(
             "Someone else saved this item since you opened it. Your copy has been refreshed.",
             out(item).model_dump(mode="json"),
         )
+    kind = kind or item.kind
+    if kind != item.kind and {kind, item.kind} != SWITCHABLE_KINDS:
+        raise bad_request(f"A {item.kind} can't become a {kind}")
     item.title = title
-    item.content = media.adopt(db, access, _checked(item.kind, content))
+    item.content = media.adopt(db, access, _checked(kind, content))
+    item.kind = kind
     item.format = content_defs.CURRENT_FORMAT
     item.version += 1
     item.updated_by = access.user.id

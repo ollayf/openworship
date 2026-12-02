@@ -144,6 +144,33 @@ describe("library store over the API", () => {
     expect(useLibrary.getState().libraryLoaded).toBe(true);
   });
 
+  it("saves a scripture item that gained a point as a message, and back", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const verse = { id: "v1", kind: "scripture" as const, lines: ["For God so loved"] };
+    const id = useLibrary.getState().createSet({
+      name: "John 3:16",
+      kind: "scripture",
+      slides: [verse],
+    });
+    await flushPushes();
+    const point = {
+      id: "p1",
+      kind: "point" as const,
+      pointType: "statement" as const,
+      lines: ["Love"],
+    };
+    useLibrary.getState().updateSet(id, { kind: "message", slides: [verse, point] });
+    await flushPushes();
+    const put = api.calls.filter((c) => c.method === "PUT" && c.path === `/items/${id}`).at(-1);
+    expect(put?.body).toMatchObject({ kind: "message" });
+    expect(api.items.get(id)?.kind).toBe("message");
+    await useLibrary.getState().loadFromDb();
+    expect(useLibrary.getState().sets[id].kind).toBe("message");
+    useLibrary.getState().updateSet(id, { kind: "scripture", slides: [verse] });
+    await flushPushes();
+    expect(api.items.get(id)?.kind).toBe("scripture");
+  });
+
   it("retries a save that failed for lack of a connection", async () => {
     const { useLibrary, flushPushes } = await boot();
     const id = useLibrary.getState().createSet(song("A"));

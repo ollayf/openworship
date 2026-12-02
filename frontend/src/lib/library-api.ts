@@ -254,7 +254,7 @@ export function saveItem(id: string, immediate = false) {
       } else {
         out = await put<ItemOut>(
           `/items/${id}`,
-          { ...body, version: itemVersions.get(id) ?? 1 },
+          { ...body, kind: itemKind(s.kind), version: itemVersions.get(id) ?? 1 },
           { keepalive: true },
         );
       }

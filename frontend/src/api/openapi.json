@@ -3633,6 +3633,23 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "song",
+                  "scripture",
+                  "media",
+                  "message"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
           }
         },
         "type": "object",
