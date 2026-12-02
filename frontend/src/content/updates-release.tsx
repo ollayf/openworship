@@ -20,6 +20,21 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function CatalogueFilesRemovedEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 2, 2026</div>
+
+      <div className={sectionCls}>Catalogue export and import removed</div>
+      <p className="mt-2 opacity-90">
+        The catalogue no longer exports to a .phyto file or imports one. Your items and sets stay in
+        your account. A set can still be exported as a PDF or PowerPoint, and an item can still be
+        copied into another workspace.
+      </p>
+    </li>
+  );
+}
+
 export function OpenWorshipEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">

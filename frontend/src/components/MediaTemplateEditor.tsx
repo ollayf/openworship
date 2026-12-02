@@ -72,12 +72,12 @@ export function AutoAdvanceStepper({ setId }: { setId: string }) {
       <Dialog open={autoplayNotice} onOpenChange={setAutoplayNotice}>
         <DialogContent className="gap-0 rounded-3xl p-8" aria-describedby={undefined}>
           <DialogTitle className="text-2xl font-normal leading-tight">
-            Videos item to autoplay
+            Videos set to autoplay
           </DialogTitle>
 
           <p className="mt-4 text-base">
             Auto advance needs videos to start on their own, so every video slide in this item is
-            now item to autoplay. They'll play, then the item advances after the delay you item.
+            now set to autoplay. They'll play, then the item advances after the delay you set.
           </p>
 
           <div className="mt-8">
