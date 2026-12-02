@@ -1,0 +1,131 @@
+[
+ {
+  "name": "one version, one verse",
+  "kind": "scripture",
+  "references": [
+   "John 3:16"
+  ],
+  "versions": [
+   "ESV"
+  ]
+ },
+ {
+  "name": "one version, range, two per slide",
+  "kind": "scripture",
+  "references": [
+   "John 3:16-21"
+  ],
+  "versions": [
+   "ESV"
+  ],
+  "verses_per_slide": 2
+ },
+ {
+  "name": "one version, whole psalm with notes",
+  "kind": "scripture",
+  "references": [
+   "Psalm 23"
+  ],
+  "versions": [
+   "KJV"
+  ]
+ },
+ {
+  "name": "one version, across chapters",
+  "kind": "scripture",
+  "references": [
+   "John 3:35-4:2"
+  ],
+  "versions": [
+   "ESV"
+  ]
+ },
+ {
+  "name": "one version, two passages",
+  "kind": "scripture",
+  "references": [
+   "John 3:16-17",
+   "Ps 23:1-2"
+  ],
+  "versions": [
+   "KJV"
+  ]
+ },
+ {
+  "name": "one version, keep line breaks",
+  "kind": "scripture",
+  "references": [
+   "Psalm 23:1-3"
+  ],
+  "versions": [
+   "NIV"
+  ],
+  "keep_line_breaks": true
+ },
+ {
+  "name": "YouVersion, merged verse",
+  "kind": "scripture",
+  "references": [
+   "John 3:16-20"
+  ],
+  "versions": [
+   "NIV"
+  ]
+ },
+ {
+  "name": "two versions",
+  "kind": "scripture",
+  "references": [
+   "John 3:16-17"
+  ],
+  "versions": [
+   "ESV",
+   "CUNP"
+  ]
+ },
+ {
+  "name": "two versions, spaced Chinese, three per slide",
+  "kind": "scripture",
+  "references": [
+   "John 3:1-5"
+  ],
+  "versions": [
+   "CUV",
+   "KJV"
+  ],
+  "verses_per_slide": 3
+ },
+ {
+  "name": "two versions, YouVersion pair, two passages",
+  "kind": "scripture",
+  "references": [
+   "John 3:16-17",
+   "John 3:1-2"
+  ],
+  "versions": [
+   "NIV",
+   "yv:43"
+  ]
+ },
+ {
+  "name": "message, one version",
+  "kind": "message",
+  "references": [
+   "John 3:16-17"
+  ],
+  "versions": [
+   "ESV"
+  ]
+ },
+ {
+  "name": "message, two versions",
+  "kind": "message",
+  "references": [
+   "John 3:16"
+  ],
+  "versions": [
+   "NIV",
+   "CUNP"
+  ]
+ }
+]

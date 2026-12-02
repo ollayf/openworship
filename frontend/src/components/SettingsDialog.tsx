@@ -9,6 +9,7 @@ import { useLibrary } from "@/lib/store";
 import { deleteConfirmMatches, deleteConfirmTarget } from "@/lib/delete-confirm";
 import { deleteAccount, fetchStorageUsage, formatBytes, type StorageUsage } from "@/lib/account";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
+import { AgentAccessDialog } from "@/components/AgentAccessDialog";
 
 /** A setting row: the same height as WorkspaceSettingsRows / Arrangements. */
 const SETTING_ROW = "flex min-h-11 items-center justify-between gap-4";
@@ -35,6 +36,7 @@ export function SettingsDialog({
 
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -106,6 +108,19 @@ export function SettingsDialog({
               className="mono text-xs uppercase tracking-wider underline-offset-2 hover:underline"
             >
               View
+            </button>
+          </div>
+        )}
+
+        {isSignedIn && (
+          <div className={SETTING_ROW}>
+            <div className={LABEL}>Agent access</div>
+            <button
+              type="button"
+              onClick={() => setShowAgents(true)}
+              className="mono text-xs uppercase tracking-wider underline-offset-2 hover:underline"
+            >
+              Manage
             </button>
           </div>
         )}
@@ -191,6 +206,7 @@ export function SettingsDialog({
         )}
       </DialogContent>
       <RecentlyDeletedDialog open={showDeleted} onOpenChange={setShowDeleted} />
+      <AgentAccessDialog open={showAgents} onOpenChange={setShowAgents} />
     </Dialog>
   );
 }

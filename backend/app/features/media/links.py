@@ -37,8 +37,8 @@ def expiry(now: float | None = None) -> int:
     return (int(now) // WINDOW + 1) * WINDOW + get_settings().media_link_hours * 3600
 
 
-def sign(key: str, now: float | None = None) -> str:
-    expires = expiry(now)
+def sign(key: str, now: float | None = None, expires: int | None = None) -> str:
+    expires = expiry(now) if expires is None else expires
     return f"{PREFIX}{key}?e={expires}&s={_signature(key, expires)}"
 
 
@@ -71,9 +71,12 @@ def plain(value: Any) -> Any:
     return _per_key(value, lambda key: PREFIX + key)
 
 
-def signed(value: Any, workspace_id: uuid.UUID) -> Any:
+def signed(value: Any, workspace_id: uuid.UUID, expires: int | None = None) -> Any:
     return _per_key(
-        value, lambda key: sign(key) if workspace_of(key) == workspace_id else PREFIX + key
+        value,
+        lambda key: (
+            sign(key, expires=expires) if workspace_of(key) == workspace_id else PREFIX + key
+        ),
     )
 
 
