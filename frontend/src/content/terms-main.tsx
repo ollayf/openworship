@@ -116,15 +116,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         </section>
 
         <section>
-          <h2 className={H}>8. Data Portability</h2>
-          <p className={P}>
-            You can export your catalogue at any time as a <code>.phyto</code> file and import it
-            again, including files exported from phyto.
-          </p>
-        </section>
-
-        <section>
-          <h2 className={H}>9. Acceptable Use</h2>
+          <h2 className={H}>8. Acceptable Use</h2>
           <p className={P}>You agree not to:</p>
           <ul className={UL}>
             <li>Access another person's account, workspace, or content without permission</li>
@@ -135,7 +127,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         </section>
 
         <section>
-          <h2 className={H}>10. Disclaimer of Warranties</h2>
+          <h2 className={H}>9. Disclaimer of Warranties</h2>
           <p className="mt-2 uppercase">
             OpenWorship is provided "as is" without warranty of any kind. We do not guarantee that
             it will be available at any given time, or that saved content and uploaded media will be
@@ -144,7 +136,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         </section>
 
         <section>
-          <h2 className={H}>11. Limitation of Liability</h2>
+          <h2 className={H}>10. Limitation of Liability</h2>
           <p className="mt-2 uppercase">
             To the fullest extent permitted by law, the developer is not liable for any loss of data
             or damages arising from the use of OpenWorship.
@@ -152,7 +144,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         </section>
 
         <section>
-          <h2 className={H}>12. Changes to These Terms</h2>
+          <h2 className={H}>11. Changes to These Terms</h2>
           <p className={P}>
             We may update these terms. Continued use after an update means you accept the revised
             terms.
@@ -160,7 +152,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         </section>
 
         <section>
-          <h2 className={H}>13. Governing Law</h2>
+          <h2 className={H}>12. Governing Law</h2>
           <p className={P}>
             These Terms are governed by the laws of British Columbia, Canada, without regard to
             conflict of law principles.
@@ -168,7 +160,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         </section>
 
         <section>
-          <h2 className={H}>14. Contact</h2>
+          <h2 className={H}>13. Contact</h2>
           <p className={P}>
             Questions about these Terms can be sent through the{" "}
             <Link to="/feedback" className="underline hover:opacity-60">

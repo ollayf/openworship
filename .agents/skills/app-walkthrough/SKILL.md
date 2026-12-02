@@ -103,9 +103,8 @@ it says so, after a reload.
 | 15 | Two editors | Both accounts edit the same Item | The later save is told someone else saved first; the editor refreshes |
 | 16 | Recently deleted | Delete an Item, then restore it | It comes back |
 | 17 | Settings | Background, templates, fade, language | Kept after reload and on the second account's device |
-| 18 | Export and import | Export, then import into another Workspace | Items and Sets arrive, pictures included |
-| 19 | Feedback | Send feedback | Confirmation shown |
-| 20 | Sign out | Sign out | Back to the signed-out home |
+| 18 | Feedback | Send feedback | Confirmation shown |
+| 19 | Sign out | Sign out | Back to the signed-out home |
 
 Note anything odd along the way, even off the list: layout breaks, slow pages, wrong words,
 broken images, errors on screen.

@@ -154,6 +154,45 @@ describe("library store over the API", () => {
     await flushPushes();
     expect(api.items.get(id)?.title).toBe("B");
   });
+
+  it("sends one item's waiting save at once and leaves the others waiting", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const { itemQueue } = await import("@/lib/library-api");
+    const a = useLibrary.getState().createSet(song("A"));
+    const b = useLibrary.getState().createSet(song("B"));
+    await flushPushes();
+    itemQueue.flush(a);
+    useLibrary.getState().updateSet(a, { name: "A2" });
+    useLibrary.getState().updateSet(b, { name: "B2" });
+    itemQueue.flush(a);
+    itemQueue.flush(a);
+    await vi.waitFor(() => expect(api.items.get(a)?.title).toBe("A2"), {
+      timeout: 150,
+      interval: 5,
+    });
+    const puts = (id: string) =>
+      api.calls.filter((c) => c.method === "PUT" && c.path === `/items/${id}`);
+    expect(puts(a)).toHaveLength(1);
+    expect(puts(b)).toHaveLength(0);
+    await flushPushes();
+    expect(puts(b)).toHaveLength(1);
+  });
+
+  it("sends a waiting save at once, kept alive, when the page is leaving", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const id = useLibrary.getState().createSet(song("A"));
+    await flushPushes();
+    useLibrary.getState().updateSet(id, { name: "Renamed" });
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.waitFor(
+      () => {
+        const put = api.calls.find((c) => c.method === "PUT" && c.path === `/items/${id}`);
+        expect(put?.body).toMatchObject({ title: "Renamed" });
+        expect(put?.keepalive).toBe(true);
+      },
+      { timeout: 150, interval: 5 },
+    );
+  });
 });
 
 describe("changes made elsewhere", () => {

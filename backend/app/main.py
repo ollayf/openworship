@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters import get_live_channel
 from app.features.config.router import router as config_router
-from app.features.exchange.router import router as exchange_router
 from app.features.feedback.router import router as feedback_router
 from app.features.invitations.router import router as invitations_router
 from app.features.items.router import router as items_router
@@ -51,7 +50,6 @@ def create_app() -> FastAPI:
         media_router,
         invitations_router,
         feedback_router,
-        exchange_router,
         maintenance_router,
     ):
         api.include_router(r)

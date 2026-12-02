@@ -19,13 +19,8 @@ import {
   writeLocalBackground,
 } from "./background";
 import { MEDIA_LINK_REFRESH_MS } from "./media-links";
-import {
-  DEFAULT_SCRIPTURE_TEMPLATE,
-  DEFAULT_SONG_TEMPLATE,
-  parseFadeMs,
-  parseTemplate,
-  sameTemplate,
-} from "./slide-settings";
+import { DEFAULT_SCRIPTURE_TEMPLATE, DEFAULT_SONG_TEMPLATE, sameTemplate } from "./slide-settings";
+import { lookOf, readDeviceLook, writeDeviceLook } from "./workspace-look";
 import { useAuthStore } from "./authStore";
 import {
   busy as saving,
@@ -309,30 +304,36 @@ function applyBackground(next: Background) {
   } catch {}
 }
 
+function lookKey(): string {
+  return activeWorkspaceRecord()?.id ?? useLibrary.getState().activeWorkspace;
+}
+
 function adoptWorkspaceLook(ws: WorkspaceOut) {
   if (settingsTimer || Object.keys(pendingSettings).length) return;
   const st = useLibrary.getState();
   const v = ws.settings ?? {};
-  const bg = parseBackground(v.background);
-  const song = parseTemplate(v.songTemplate);
-  const scripture = parseTemplate(v.scriptureTemplate);
-  const fade = parseFadeMs(v.fadeMs);
+  const look = lookOf(
+    v,
+    readDeviceLook(ws.id),
+    ws.kind === "personal" ? readDeviceLook("personal") : {},
+  );
+  writeDeviceLook(ws.id, look);
   const patch: Partial<LibraryState> = {};
-  if (bg && !sameBackground(bg, st.background)) {
-    patch.background = bg;
-    applyBackground(bg);
+  if (!sameBackground(look.background, st.background)) {
+    patch.background = look.background;
+    applyBackground(look.background);
   }
-  if (song && !sameTemplate(song, st.songTemplate)) {
-    patch.songTemplate = song;
-    applySongTemplate(song);
+  if (!sameTemplate(look.songTemplate, st.songTemplate)) {
+    patch.songTemplate = look.songTemplate;
+    applySongTemplate(look.songTemplate);
   }
-  if (scripture && !sameTemplate(scripture, st.scriptureTemplate)) {
-    patch.scriptureTemplate = scripture;
-    applyScriptureTemplate(scripture);
+  if (!sameTemplate(look.scriptureTemplate, st.scriptureTemplate)) {
+    patch.scriptureTemplate = look.scriptureTemplate;
+    applyScriptureTemplate(look.scriptureTemplate);
   }
-  if (fade !== null && fade !== st.fadeMs) {
-    patch.fadeMs = fade;
-    applyFadeMs(fade);
+  if (look.fadeMs !== st.fadeMs) {
+    patch.fadeMs = look.fadeMs;
+    applyFadeMs(look.fadeMs);
   }
   const settings = workspaceSettingsFromJson(v);
   if (JSON.stringify(settings) !== JSON.stringify(st.workspaceSettings)) {
@@ -720,6 +721,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const next = { ...get().songTemplate, ...patch };
     set({ songTemplate: next });
     applySongTemplate(next);
+    writeDeviceLook(lookKey(), { songTemplate: next });
     queueSettingsSave({ songTemplate: next });
   },
 
@@ -727,6 +729,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const next = { ...get().scriptureTemplate, ...patch };
     set({ scriptureTemplate: next });
     applyScriptureTemplate(next);
+    writeDeviceLook(lookKey(), { scriptureTemplate: next });
     queueSettingsSave({ scriptureTemplate: next });
   },
 
@@ -739,6 +742,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const next = parseBackground({ ...get().background, ...patch }) ?? get().background;
     set({ background: next });
     applyBackground(next);
+    writeDeviceLook(lookKey(), { background: next });
     queueSettingsSave({ background: next });
   },
 
@@ -750,6 +754,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
   setFadeMs: (ms) => {
     set({ fadeMs: ms });
     applyFadeMs(ms);
+    writeDeviceLook(lookKey(), { fadeMs: ms });
     queueSettingsSave({ fadeMs: ms });
   },
 
