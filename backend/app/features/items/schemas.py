@@ -34,6 +34,7 @@ class ItemSave(BaseModel):
     title: str = Field(max_length=300)
     content: dict[str, Any]
     version: int
+    kind: ItemKind | None = None
 
 
 class ItemCopy(BaseModel):

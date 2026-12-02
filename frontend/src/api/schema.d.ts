@@ -1060,6 +1060,8 @@ export interface components {
             };
             /** Version */
             version: number;
+            /** Kind */
+            kind?: ("song" | "scripture" | "media" | "message") | null;
         };
         /** ListenIn */
         ListenIn: {

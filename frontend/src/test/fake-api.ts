@@ -129,7 +129,13 @@ export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
       if (!row) return json(404, { detail: "Item not found" });
       if (row.version !== body.version)
         return json(409, { detail: { message: "Someone else saved this item.", current: row } });
-      const next = { ...row, title: body.title, content: body.content, version: row.version + 1 };
+      const next = {
+        ...row,
+        kind: body.kind ?? row.kind,
+        title: body.title,
+        content: body.content,
+        version: row.version + 1,
+      };
       items.set(row.id, next);
       return json(200, next);
     }

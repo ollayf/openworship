@@ -41,7 +41,7 @@ def get_item(item_id: uuid.UUID, db: Db, user: CurrentUser) -> ItemOut:
 
 @router.put("/items/{item_id}", response_model=ItemOut)
 def save_item(item_id: uuid.UUID, body: ItemSave, db: Db, user: CurrentUser) -> ItemOut:
-    return service.save(db, user, item_id, body.title, body.content, body.version)
+    return service.save(db, user, item_id, body.title, body.content, body.version, body.kind)
 
 
 @router.delete("/items/{item_id}", status_code=204)
