@@ -43,3 +43,9 @@ class FollowView(BaseModel):
     set: PublicSet
     live: PublicLive | None
     channel: dict[str, Any]
+
+
+class PreviewView(BaseModel):
+    kind: Literal["item", "set"]
+    expires_at: int
+    set: PublicSet

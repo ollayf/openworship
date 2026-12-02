@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters import get_live_channel
+from app.features.agents.router import router as agents_router
 from app.features.config.router import router as config_router
 from app.features.feedback.router import router as feedback_router
 from app.features.invitations.router import router as invitations_router
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
         invitations_router,
         feedback_router,
         maintenance_router,
+        agents_router,
     ):
         api.include_router(r)
 
