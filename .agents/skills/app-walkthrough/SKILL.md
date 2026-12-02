@@ -104,7 +104,8 @@ it says so, after a reload.
 | 16 | Recently deleted | Delete an Item, then restore it | It comes back |
 | 17 | Settings | Background, templates, fade, language | Kept after reload and on the second account's device |
 | 18 | Feedback | Send feedback | Confirmation shown |
-| 19 | Sign out | Sign out | Back to the signed-out home |
+| 19 | Agent access | Settings → Agent access: make a key, copy the setup line, call `/api/mcp` (`e2e/agent-access.mjs`), open the Preview link it returns in a fresh tab, switch the key off | The key shows once with its setup lines; the list shows when it was last used; the Preview link draws the Slides with no account; a switched-off key is refused |
+| 20 | Sign out | Sign out | Back to the signed-out home |
 
 Note anything odd along the way, even off the list: layout breaks, slow pages, wrong words,
 broken images, errors on screen.

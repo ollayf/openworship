@@ -27,7 +27,7 @@ class Slide(Strict):
     sectionBefore: str | None = None
     videoSource: Literal["youtube", "file", "url"] | None = None
     videoUrl: str | None = None
-    youtubeId: str | None = None
+    youtubeId: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{11}$")
     autoplay: bool | None = None
     linesByLang: dict[LangCode, str] | None = None
     lineLangs: list[LangCode] | None = None

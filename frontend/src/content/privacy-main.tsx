@@ -8,7 +8,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
   return (
     <div>
       <p className="mono mt-6 text-xs uppercase tracking-wider opacity-70">
-        Effective Date: November 28, 2026
+        Effective Date: December 2, 2026
       </p>
       <div className="mt-6 space-y-6 text-base leading-relaxed opacity-90">
         <p>
@@ -79,7 +79,40 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
         </section>
 
         <section>
-          <h2 className={H}>5. Outside Services</h2>
+          <h2 className={H}>5. Agents</h2>
+          <p className={P}>
+            You can make an Agent key in Settings so an AI agent, such as Claude Code, Codex, Cursor
+            or Claude Desktop, can build items and sets for you in one workspace. The agent acts as
+            you: what it creates or changes appears under your name, and what it deletes goes to
+            Recently deleted. It cannot go live, upload pictures, or change members or settings.
+          </p>
+          <ul className={UL}>
+            <li>
+              <strong>The key:</strong> we keep only a fingerprint of it, not the key itself, and
+              when it was last used. It works until you switch it off.
+            </li>
+            <li>
+              <strong>What we log:</strong> each call the agent makes is counted and logged: who
+              made it, which key and workspace, which tool, when, how long it took, how big it was
+              and whether it worked. For a failed call we also keep the kind of error, our own
+              message and the field at fault. We never log what the agent sent, such as your lyrics
+              or notes. These lines are kept for 90 days, then deleted, and deleting your account
+              removes them.
+            </li>
+            <li>
+              <strong>Preview link:</strong> when an agent views an item or set it gets a link that
+              shows it read-only, without an account, to anyone holding the link for one hour.
+            </li>
+            <li>
+              <strong>The agent itself:</strong> what you ask your agent, and what it reads back
+              from OpenWorship, is handled by that agent&apos;s own provider under their privacy
+              policy.
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 className={H}>6. Outside Services</h2>
           <ul className={UL}>
             <li>
               <strong>Supabase:</strong> sign-in, database, file storage and the live channel that
@@ -106,7 +139,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
         </section>
 
         <section>
-          <h2 className={H}>6. Email</h2>
+          <h2 className={H}>7. Email</h2>
           <p className={P}>
             OpenWorship does not send email. Your address is used to sign you in and to show group
             members who you are.
@@ -114,7 +147,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
         </section>
 
         <section>
-          <h2 className={H}>7. Keeping and Deleting Data</h2>
+          <h2 className={H}>8. Keeping and Deleting Data</h2>
           <p className={P}>
             Deleted items and sets can be restored for 30 days, then they are removed for good,
             along with media nothing uses any more. Deleting your account removes your personal
@@ -123,14 +156,14 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
         </section>
 
         <section>
-          <h2 className={H}>8. Analytics and Tracking</h2>
+          <h2 className={H}>9. Analytics and Tracking</h2>
           <p className={P}>
             OpenWorship uses no analytics, advertising trackers, or tracking pixels.
           </p>
         </section>
 
         <section>
-          <h2 className={H}>9. Children's Privacy</h2>
+          <h2 className={H}>10. Children's Privacy</h2>
           <p className={P}>
             OpenWorship is not directed at children under 13, and we do not knowingly collect their
             personal information.
@@ -138,14 +171,14 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
         </section>
 
         <section>
-          <h2 className={H}>10. Changes to This Policy</h2>
+          <h2 className={H}>11. Changes to This Policy</h2>
           <p className={P}>
             We may update this policy. The effective date above shows when it last changed.
           </p>
         </section>
 
         <section>
-          <h2 className={H}>11. Contact</h2>
+          <h2 className={H}>12. Contact</h2>
           <p className={P}>
             Questions about this policy can be sent through the{" "}
             <Link to="/feedback" className="underline hover:opacity-60">

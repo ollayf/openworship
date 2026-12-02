@@ -1,0 +1,27 @@
+{
+ "song with a repeated chorus": [
+  "Verse 1#0",
+  "Chorus#0",
+  "Verse 2#0",
+  "Chorus#1"
+ ],
+ "unnamed sections": [
+  "#0",
+  "#1",
+  "#2"
+ ],
+ "message": [
+  "§none#0",
+  "John 3:16 ESV#0",
+  "John 3:16 ESV#1",
+  "John 3:16 ESV#2"
+ ],
+ "media with dividers": [
+  "Welcome#0",
+  "Notices#0",
+  "§none#0"
+ ],
+ "no sections": [
+  "§none#0"
+ ]
+}

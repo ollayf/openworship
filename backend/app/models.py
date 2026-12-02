@@ -1,3 +1,4 @@
+from app.features.agents.models import AgentKey
 from app.features.feedback.models import Feedback
 from app.features.invitations.models import Invitation
 from app.features.items.models import Item
@@ -8,6 +9,7 @@ from app.features.usage.models import UsageLine
 from app.features.workspaces.models import Membership, User, Workspace
 
 __all__ = [
+    "AgentKey",
     "Feedback",
     "Invitation",
     "Item",
