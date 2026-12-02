@@ -19,6 +19,7 @@ import { useGatheringPhoneSets } from "@/lib/gathering-phone-sets";
 import { chordChangePatch } from "@/lib/chord-change";
 import { moveItem, NO_IDS, NO_SETS, phoneKindBg, reorderTarget } from "@/lib/phone-layout";
 import { loadPrefs, type ViewerPrefs } from "@/lib/phone-viewer";
+import { restoreNote } from "@/lib/trash";
 import { useLinkTheme } from "@/hooks/use-link-theme";
 import {
   AlertDialog,
@@ -624,7 +625,7 @@ export function PhoneGathering({
             Delete this set?
           </AlertDialogTitle>
           <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This will permanently delete this set. This cannot be undone.
+            This will delete this set. {restoreNote()}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
             <button

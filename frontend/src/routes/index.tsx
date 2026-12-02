@@ -6,7 +6,6 @@ import { useAuthStore, useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { useAccountPull, useSyncStatus } from "@/hooks/use-sync-status";
 import { WorkspaceSettingsRows } from "@/components/WorkspaceSettingsRows";
 import { fetchWorkspaceSettings, saveWorkspaceSettings } from "@/lib/workspace-settings";
-import { exportCatalogue, importCatalogue } from "@/lib/catalogue-io";
 import { APP_NAME, SITE_URL } from "@/lib/appConfig";
 import { isLiveNow } from "@/lib/live-session";
 import { useSetLink } from "@/hooks/use-set-link";
@@ -28,8 +27,6 @@ import {
   Share2,
   Pencil,
   Trash2,
-  Upload,
-  Download,
   Wifi,
   ChevronDown,
 } from "lucide-react";
@@ -74,6 +71,7 @@ import {
   type OwnershipFilter,
 } from "@/lib/group-catalogue";
 import { addedByLabel } from "@/lib/added-by";
+import { restoreNote } from "@/lib/trash";
 import {
   KIND_STEP_NAME,
   kindColorOf,
@@ -395,34 +393,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
   };
   const sharedOutIds = useMemo(() => new Set<string>(), []);
 
-  // Catalogue import/export
-  const importFileRef = useRef<HTMLInputElement>(null);
-  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
-  const [importedCount, setImportedCount] = useState<number | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [showExportConfirm, setShowExportConfirm] = useState(false);
-
-  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPendingImportFile(file);
-    setImportedCount(null);
-    setImportError(null);
-    e.target.value = "";
-  };
-
-  const handleImport = async (mode: "merge" | "replace") => {
-    if (!pendingImportFile) return;
-    try {
-      const count = await importCatalogue(pendingImportFile, mode);
-      setImportedCount(count);
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : "Import failed.");
-    } finally {
-      setPendingImportFile(null);
-    }
-  };
-
   const [catalogueFilter, setCatalogueFilter] = useState("");
   const [showCatalogueSearch, setShowCatalogueSearch] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
@@ -517,13 +487,13 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
     if (shared === 0) {
       return {
         title: `Delete ${owned} item${owned === 1 ? "" : "s"}?`,
-        body: "This will permanently delete the selected items. This cannot be undone.",
+        body: `This will delete the selected items. ${restoreNote(owned)}`,
         action: "Delete",
       };
     }
     return {
       title: `Delete ${owned} and remove ${shared} item${selectedSets.length === 1 ? "" : "s"}?`,
-      body: "Your own items are permanently deleted (this cannot be undone). Items shared with you are only removed from your catalogue: you'll lose access unless their owners share them again.",
+      body: `Your own items are deleted. ${restoreNote(owned)} Items shared with you are only removed from your catalogue: you'll lose access unless their owners share them again.`,
       action: "Delete",
     };
   }, [selectedSets, activeGroup]);
@@ -1032,35 +1002,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
                             <Share2 className="h-4 w-4" />
                           </button>
                         )}
-                        {!isGroupGuest && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => importFileRef.current?.click()}
-                              className="pill flex h-10 w-10 items-center justify-center transition hover:bg-foreground hover:text-background"
-                              title="Import"
-                              aria-label="Import"
-                            >
-                              <Download className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setShowExportConfirm(true)}
-                              // Only my own sets go in a file (foreign shared
-                              // rows aren't mine to export), so count those.
-                              disabled={ownedSelectedIds.length === 0}
-                              className="pill flex h-10 w-10 items-center justify-center transition enabled:hover:bg-foreground enabled:hover:text-background disabled:cursor-not-allowed disabled:opacity-40"
-                              title={
-                                ownedSelectedIds.length
-                                  ? `Export ${ownedSelectedIds.length} selected item${ownedSelectedIds.length === 1 ? "" : "s"}`
-                                  : "Select your own items to export"
-                              }
-                              aria-label="Export selected items"
-                            >
-                              <Upload className="h-4 w-4" />
-                            </button>
-                          </>
-                        )}
                         <button
                           type="button"
                           onClick={() => setShowBulkDelete(true)}
@@ -1096,13 +1037,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
                       <Pencil className="h-4 w-4" />
                     </button>
                   )}
-                  <input
-                    ref={importFileRef}
-                    type="file"
-                    accept=".phyto"
-                    style={{ display: "none" }}
-                    onChange={handleImportFileChange}
-                  />
                 </div>
                 {/* filter chips + sort + search + new */}
                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1352,13 +1286,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
 
       {!showLanding && <Footer />}
 
-      {importedCount !== null && (
-        <p>
-          {importedCount} item{importedCount === 1 ? "" : "s"} imported successfully.
-        </p>
-      )}
-      {importError && <p>{importError}</p>}
-
       <AlertDialog open={showSignOutDialog} onOpenChange={setShowSignOutDialog}>
         <AlertDialogContent className="gap-0 rounded-3xl p-8">
           <AlertDialogTitle className="text-2xl font-normal leading-tight">
@@ -1383,77 +1310,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
               type="button"
               onClick={() => setShowSignOutDialog(false)}
               className="mono uppercase flex-1 rounded-full border border-foreground bg-transparent py-2 text-sm transition hover:bg-foreground hover:text-background"
-            >
-              Cancel
-            </button>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={showExportConfirm} onOpenChange={setShowExportConfirm}>
-        <AlertDialogContent className="gap-0 rounded-3xl p-8">
-          <AlertDialogTitle className="text-2xl font-normal leading-tight">Export</AlertDialogTitle>
-          <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This will download the {ownedSelectedIds.length} selected item
-            {ownedSelectedIds.length === 1 ? "" : "s"} as a .phyto file.
-            {ownedSelectedIds.length < selectedIds.size &&
-              " Items shared with you are left out: they aren't yours to export."}
-          </AlertDialogDescription>
-          <div className="mt-8 flex gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setShowExportConfirm(false);
-                exportCatalogue(ownedSelectedIds);
-              }}
-              className="mono uppercase flex-1 rounded-full bg-foreground py-2 text-sm text-background transition hover:opacity-90"
-            >
-              Download
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowExportConfirm(false)}
-              className="mono uppercase flex-1 rounded-full border border-foreground bg-transparent py-2 text-sm transition hover:bg-foreground hover:text-background"
-            >
-              Cancel
-            </button>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={pendingImportFile !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingImportFile(null);
-        }}
-      >
-        <AlertDialogContent className="gap-0 rounded-3xl p-8">
-          <AlertDialogTitle className="text-2xl font-normal leading-tight">Import</AlertDialogTitle>
-          <AlertDialogDescription className="mt-4 text-base text-foreground">
-            Merge adds and overwrites items with the same name without deleting anything. Replace
-            clears your current catalogue.
-          </AlertDialogDescription>
-          <div className="mt-8 flex flex-col gap-3">
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => handleImport("merge")}
-                className="mono uppercase flex-1 rounded-full bg-foreground py-2 text-sm text-background transition hover:opacity-90"
-              >
-                Merge
-              </button>
-              <button
-                type="button"
-                onClick={() => handleImport("replace")}
-                className="mono uppercase flex-1 rounded-full bg-foreground py-2 text-sm text-background transition hover:opacity-90"
-              >
-                Replace
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPendingImportFile(null)}
-              className="mono uppercase w-full rounded-full border border-foreground bg-transparent py-2 text-sm transition hover:bg-foreground hover:text-background"
             >
               Cancel
             </button>
@@ -1507,7 +1363,7 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
           <AlertDialogDescription className="mt-4 text-base text-foreground">
             {emptySets.length === 0
               ? "Every item in your catalogue has at least one slide."
-              : "This will permanently delete every item that has no slides. This cannot be undone."}
+              : `This will delete every item that has no slides. ${restoreNote(emptySets.length)}`}
           </AlertDialogDescription>
           {emptySets.length > 0 && (
             <ul className="mono mt-4 max-h-48 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-muted-foreground">
@@ -2233,7 +2089,7 @@ function GatheringCard({
             Delete this set?
           </AlertDialogTitle>
           <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This will permanently delete this set. This cannot be undone.
+            This will delete this set. {restoreNote()}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
             <button

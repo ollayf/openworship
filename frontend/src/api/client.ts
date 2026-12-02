@@ -26,7 +26,13 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { body?: unknown; form?: FormData; auth?: boolean; signal?: AbortSignal };
+type Options = {
+  body?: unknown;
+  form?: FormData;
+  auth?: boolean;
+  signal?: AbortSignal;
+  keepalive?: boolean;
+};
 
 let onUnauthorized: (() => Promise<boolean>) | null = null;
 
@@ -51,9 +57,10 @@ async function send(
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
+  const keepalive = !!opts.keepalive && typeof body === "string" && body.length < 60_000;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body, signal: opts.signal });
+    res = await fetch(`/api${path}`, { method, headers, body, signal: opts.signal, keepalive });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, null);

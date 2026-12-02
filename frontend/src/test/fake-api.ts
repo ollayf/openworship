@@ -5,22 +5,36 @@ type Row = Record<string, unknown> & { id: string; version: number };
 export type FakeApi = {
   items: Map<string, Row>;
   sets: Map<string, Row>;
-  calls: { method: string; path: string; body: unknown }[];
+  calls: { method: string; path: string; body: unknown; keepalive?: boolean }[];
   personalId: string;
   settings: Record<string, unknown>;
+  groupId: string;
+  groupSettings: Record<string, unknown>;
   failNext: (status: number, detail?: unknown) => void;
   bumpItem: (id: string, patch: Record<string, unknown>) => void;
 };
 
 const now = () => new Date().toISOString();
 
-export function installFakeApi(): FakeApi {
+export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
   const personalId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const userId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const items = new Map<string, Row>();
   const sets = new Map<string, Row>();
   const calls: FakeApi["calls"] = [];
   const settings: Record<string, unknown> = {};
+  const groupId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const groupSettings: Record<string, unknown> = {};
+  const group = () => ({
+    id: groupId,
+    kind: "group",
+    name: "Church",
+    role: "owner",
+    plan: "free",
+    settings: groupSettings,
+    created_at: now(),
+    owner_id: userId,
+  });
   let fail: { status: number; detail?: unknown } | null = null;
 
   const json = (status: number, body: unknown) =>
@@ -39,7 +53,7 @@ export function installFakeApi(): FakeApi {
     const method = (init?.method ?? "GET").toUpperCase();
     const path = url.pathname.replace(/^\/api/, "");
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
-    calls.push({ method, path, body });
+    calls.push({ method, path, body, keepalive: init?.keepalive });
     if (fail) {
       const f = fail;
       fail = null;
@@ -68,9 +82,14 @@ export function installFakeApi(): FakeApi {
             created_at: now(),
             owner_id: userId,
           },
+          ...(opts.group ? [group()] : []),
         ],
       });
     const sm = path.match(/^\/workspaces\/([^/]+)\/settings$/);
+    if (sm && method === "PATCH" && sm[1] === groupId) {
+      Object.assign(groupSettings, body.settings);
+      return json(200, group());
+    }
     if (sm && method === "PATCH") {
       Object.assign(settings, body.settings);
       return json(200, {
@@ -170,9 +189,6 @@ export function installFakeApi(): FakeApi {
       sets.delete(m[1]);
       return json(204, undefined);
     }
-    if (/^\/workspaces\/[^/]+\/import$/.test(path) && method === "POST") {
-      return json(200, { items: (body.file.sets ?? []).length, sets: 0, skipped: [] });
-    }
     return json(404, { detail: `No fake for ${method} ${path}` });
   };
 
@@ -183,6 +199,8 @@ export function installFakeApi(): FakeApi {
     calls,
     personalId,
     settings,
+    groupId,
+    groupSettings,
     failNext: (status, detail) => {
       fail = { status, detail };
     },

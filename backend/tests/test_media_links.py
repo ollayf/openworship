@@ -92,23 +92,6 @@ def test_copying_to_a_group_copies_the_file(ada, client):
     assert ada.get(f"/api/workspaces/{g['id']}/media/usage").json()["used"] == len(PNG)
 
 
-def test_import_brings_files_only_from_your_own_workspaces(ada, ben, client):
-    file = upload(ada, ada.personal)
-    ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()
-    exported = ada.get(f"/api/workspaces/{ada.personal}/export").json()
-    g = ada.post("/api/workspaces", json={"name": "Band"}).json()
-    r = ada.post(f"/api/workspaces/{g['id']}/import", json={"file": exported, "mode": "merge"})
-    assert r.status_code == 200
-    mine = ada.get(f"/api/workspaces/{g['id']}/items").json()
-    assert client.get(image_url(mine[0])).content == PNG
-
-    r = ben.post(f"/api/workspaces/{ben.personal}/import", json={"file": exported, "mode": "merge"})
-    assert r.status_code == 200
-    theirs = ben.get(f"/api/workspaces/{ben.personal}/items").json()
-    assert "s=" not in image_url(theirs[0])
-    assert ben.get(f"/api/workspaces/{ben.personal}/media/usage").json()["used"] == 0
-
-
 def test_screen_gets_signed_links_and_background(ada, client):
     file = upload(ada, ada.personal)
     item = ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()

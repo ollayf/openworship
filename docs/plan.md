@@ -15,7 +15,7 @@ vocabulary is in `CONTEXT.md`.
 
 | Question | Decision | Record |
 | --- | --- | --- |
-| Relationship to phyto | A fresh product with an empty database. Your own phyto data comes across through a one-off import. | |
+| Relationship to phyto | A fresh product with an empty database. A one-off import of phyto data was built, then removed with catalogue export and import. | ADR 0010 |
 | Billing | None at launch. Each workspace has a `plan` column so paid plans can be added later. | |
 | Shape | Browser → backend API → database. The browser never reads tables itself. | ADR 0001 |
 | Offline | The app needs a connection, except that a live session survives a dropped connection on the operator's computer. Full offline start is a later addition. | ADR 0001, 0005 |
@@ -463,9 +463,9 @@ their phones without accounts.
 **Phase 3 · Churches**
 - Groups, roles and invitation links
 - Copy an Item between workspaces; 30-day recovery of deleted content
-- Export and import
+- Export and import (built, then removed: ADR 0010)
 - Site pages: about, updates, feedback, legal
-- One-off import of your own phyto data
+- One-off import of your own phyto data (built, then removed: ADR 0010)
 
 Done when: a second church uses it without your help, and your phyto library is in OpenWorship.
 
@@ -520,7 +520,7 @@ Written after the build, 28 November 2026.
 | 0 | Done locally: folder rules checked by `frontend/scripts/check-architecture.mjs` and `backend/tests/test_architecture.py`; one-command local stack (`backend/scripts/dev.py`); migrations; generated API types with a drift check; local and Supabase versions of each interface; backend, frontend and whole-app test runners. **Not deployed** to Vercel and Supabase yet. |
 | 1 | Done. |
 | 2 | Done, including PDF import, chords, multi-language, call and response, the Follower view and the phone remote. |
-| 3 | Done: groups, roles, invitation links, copy between workspaces, Recently deleted, export and import (including `.phyto` files), site pages, and the one-off phyto import. |
+| 3 | Done: groups, roles, invitation links, copy between workspaces, Recently deleted and site pages. Export and import, `.phyto` files and the one-off phyto import included, were built and then removed (ADR 0010). |
 
 ### How the build differs from the plan
 

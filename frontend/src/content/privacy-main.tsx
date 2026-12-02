@@ -118,8 +118,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
           <p className={P}>
             Deleted items and sets can be restored for 30 days, then they are removed for good,
             along with media nothing uses any more. Deleting your account removes your personal
-            workspace and everything in it, and any group where you are the only member. You can
-            export your catalogue at any time.
+            workspace and everything in it, and any group where you are the only member.
           </p>
         </section>
 

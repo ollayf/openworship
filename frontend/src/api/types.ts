@@ -23,4 +23,3 @@ export type ScreenView = S["ScreenView"];
 export type FollowView = S["FollowView"];
 export type PublicSet = S["PublicSet"];
 export type PublicItem = S["PublicItem"];
-export type ImportOut = S["ImportOut"];

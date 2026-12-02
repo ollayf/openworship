@@ -157,6 +157,8 @@ import { z } from "zod";
 import { APP_NAME } from "@/lib/appConfig";
 import { useLinkTheme } from "@/hooks/use-link-theme";
 import { setRemoveMode } from "@/lib/group-catalogue";
+import { restoreNote } from "@/lib/trash";
+import { itemQueue } from "@/lib/library-api";
 
 const searchSchema = z.object({
   redirectTo: z
@@ -271,6 +273,7 @@ function SetHeader({
     if (!phytoSet.name.trim()) {
       updateSet(phytoSet.id, { name: nameBeforeEditRef.current });
     }
+    itemQueue.flush(phytoSet.id);
     setBlankDefault(false);
     setEditingName(false);
   };
@@ -301,7 +304,7 @@ function SetHeader({
               ? "Remove the item out of the group and its sets. It stays in your personal catalogue."
               : removeMode === "remove-group-admin"
                 ? "This takes the item out of the group and its sets. It stays in its owner's personal catalogue."
-                : "This cannot be undone."}
+                : restoreNote()}
         </AlertDialogDescription>
         <div className="mt-8 flex gap-3">
           <button

@@ -98,6 +98,7 @@ type Job = () => Promise<void>;
 class Queue {
   private chains = new Map<string, Promise<void>>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private waiting = new Map<string, Job>();
   private dirty = new Set<string>();
   private listeners = new Set<() => void>();
 
@@ -118,19 +119,19 @@ class Queue {
     this.dirty.add(id);
     const t = this.timers.get(id);
     if (t) clearTimeout(t);
+    this.waiting.set(id, job);
     this.timers.set(
       id,
       setTimeout(() => {
         this.timers.delete(id);
+        this.waiting.delete(id);
         void this.run(id, job);
       }, delay),
     );
   }
 
   now(id: string, job: Job) {
-    const t = this.timers.get(id);
-    if (t) clearTimeout(t);
-    this.timers.delete(id);
+    this.cancel(id);
     this.dirty.add(id);
     return this.run(id, job);
   }
@@ -139,6 +140,13 @@ class Queue {
     const t = this.timers.get(id);
     if (t) clearTimeout(t);
     this.timers.delete(id);
+    this.waiting.delete(id);
+  }
+
+  flush(only?: string) {
+    for (const [id, job] of [...this.waiting]) {
+      if (only === undefined || id === only) void this.now(id, job).catch(() => {});
+    }
   }
 
   async settle(id: string) {
@@ -164,6 +172,15 @@ class Queue {
 
 export const itemQueue = new Queue();
 export const setQueue = new Queue();
+
+if (typeof window !== "undefined") {
+  const flushQueues = () => {
+    itemQueue.flush();
+    setQueue.flush();
+  };
+  window.addEventListener("beforeunload", flushQueues);
+  window.addEventListener("pagehide", flushQueues);
+}
 
 export const itemVersions = new Map<string, number>();
 export const setMeta = new Map<string, SetMeta>();
@@ -224,14 +241,22 @@ export function saveItem(id: string, immediate = false) {
       if (!created.has(id)) {
         const ws = h.workspaceOf(id);
         if (!ws) return;
-        out = await post<ItemOut>(`/workspaces/${ws}/items`, {
-          ...body,
-          id,
-          kind: itemKind(s.kind),
-        });
+        out = await post<ItemOut>(
+          `/workspaces/${ws}/items`,
+          {
+            ...body,
+            id,
+            kind: itemKind(s.kind),
+          },
+          { keepalive: true },
+        );
         created.add(id);
       } else {
-        out = await put<ItemOut>(`/items/${id}`, { ...body, version: itemVersions.get(id) ?? 1 });
+        out = await put<ItemOut>(
+          `/items/${id}`,
+          { ...body, version: itemVersions.get(id) ?? 1 },
+          { keepalive: true },
+        );
       }
       failures = 0;
       itemVersions.set(id, out.version);
@@ -264,14 +289,22 @@ export function saveSet(id: string, immediate = false) {
       if (!created.has(id)) {
         const ws = h.workspaceOf(id);
         if (!ws) return;
-        out = await post<SetOut>(`/workspaces/${ws}/sets`, { id, title: g.name, entries });
+        out = await post<SetOut>(
+          `/workspaces/${ws}/sets`,
+          { id, title: g.name, entries },
+          { keepalive: true },
+        );
         created.add(id);
       } else {
-        out = await put<SetOut>(`/sets/${id}`, {
-          title: g.name,
-          entries,
-          version: setMeta.get(id)?.version ?? 1,
-        });
+        out = await put<SetOut>(
+          `/sets/${id}`,
+          {
+            title: g.name,
+            entries,
+            version: setMeta.get(id)?.version ?? 1,
+          },
+          { keepalive: true },
+        );
       }
       failures = 0;
       rememberSet(out);
