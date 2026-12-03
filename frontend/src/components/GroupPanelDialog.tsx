@@ -56,6 +56,7 @@ export function GroupPanelDialog({
   const [done, setDone] = useState<string | null>(null);
   const [nameDone, setNameDone] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
 
@@ -71,13 +72,17 @@ export function GroupPanelDialog({
     setDone(null);
     setPending(null);
     setNameDone(false);
+    setLinkCopied(false);
     setInvites([]);
     void fetchGroupMembers(group.id).then(setMembers);
     if (isAdmin) void listInvitations(group.id).then(setInvites);
   }, [open, group.id, group.name, isAdmin]);
 
   const copy = (inv: InvitationOut) => {
-    void navigator.clipboard?.writeText(inv.url);
+    navigator.clipboard
+      ?.writeText(inv.url)
+      .then(() => setLinkCopied(true))
+      .catch(() => setLinkCopied(false));
     setCopied(inv.id);
     setTimeout(() => setCopied((c) => (c === inv.id ? null : c)), 2000);
   };
@@ -278,6 +283,14 @@ export function GroupPanelDialog({
             <p className="mono mt-2 text-[10px] uppercase leading-relaxed tracking-wider text-muted-foreground">
               Send the link to the person you want to invite. It works once, for 14 days.
             </p>
+            {linkCopied && (
+              <p
+                role="status"
+                className="mono mt-2 text-[10px] uppercase tracking-wider text-muted-foreground"
+              >
+                Link copied. Paste it to the person you want to invite.
+              </p>
+            )}
             {invites.length > 0 && (
               <ul className="mt-3 space-y-2">
                 {invites.map((inv) => (

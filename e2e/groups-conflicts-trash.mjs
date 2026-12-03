@@ -34,7 +34,18 @@ if (!(await page.getByRole("button", { name: /invite link/i }).count())) {
   await page.getByRole("button", { name: /invite link/i }).first().waitFor({ timeout: 15000 }).catch(() => {});
 }
 await page.screenshot({ path: out + "s4-manage.png" });
+await page.evaluate(() => {
+  window.__copied = [];
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (t) => void window.__copied.push(t) },
+  });
+});
 await page.getByRole("button", { name: /invite link/i }).first().click();
+const copyNotice = page.getByRole("status").filter({ hasText: /link copied/i });
+await copyNotice.waitFor({ timeout: 15000 }).catch(() => {});
+const copiedLinks = await page.evaluate(() => window.__copied);
+check((await copyNotice.count()) === 1 && copiedLinks.length === 1 && copiedLinks[0].includes("/join/"), "Create invite link says on screen that the link was copied");
 const invites = await untilText(() => api("GET", `/workspaces/${group.id}/invitations`, ada.token), (list) => list.length === 1 && list[0].role === "member");
 check(invites.length === 1 && invites[0].role === "member", "Create invite link made a member invitation");
 await page.screenshot({ path: out + "s4-manage-invite.png" });

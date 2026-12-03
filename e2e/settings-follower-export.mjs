@@ -9,6 +9,13 @@ const A = await signedInPage(browser, ada);
 await A.page.goto(`${base}/present?gathering=${set.id}`, { waitUntil: "networkidle" });
 await A.page.getByText("Background", { exact: true }).first().click();
 await A.page.getByText("White", { exact: true }).first().click();
+const previewWhite = () => {
+  const label = [...document.querySelectorAll("aside div")].find((d) => d.textContent.trim() === "Output preview");
+  const front = [...(label?.nextElementSibling?.querySelectorAll(".isolate > div") ?? [])].find((l) => l.style.opacity === "1");
+  return !!front?.querySelector(".bg-white");
+};
+await A.page.waitForFunction(previewWhite, null, { timeout: 15000 }).catch(() => {});
+check(await A.page.evaluate(previewWhite), "the Output preview turns white with the background, no reload");
 await A.page.getByText("4:3", { exact: true }).first().click();
 const me = await untilText(() => api("GET", "/me", ada.token), (m) => {
   const b = m.workspaces.find((w) => w.kind === "personal").settings.background;

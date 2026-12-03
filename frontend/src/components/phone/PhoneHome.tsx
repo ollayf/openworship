@@ -15,7 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { flushPushes, useLibrary } from "@/lib/store";
-import { deleteConfirmMatches, deleteConfirmTarget } from "@/lib/delete-confirm";
+import {
+  DELETE_ACCOUNT_EFFECT,
+  deleteConfirmMatches,
+  deleteConfirmTarget,
+} from "@/lib/delete-confirm";
 import { deleteAccount, signOutAndClearDevice } from "@/lib/account";
 import { useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { useSyncStatus } from "@/hooks/use-sync-status";
@@ -1242,9 +1246,7 @@ function SettingsTab({
             ?
           </AlertDialogTitle>
           <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This permanently deletes your items, sets, uploaded media, shares, and any groups you
-            own (their members keep their own items). It cannot be undone. Type your{" "}
-            {confirmTarget.kind} to confirm.
+            {DELETE_ACCOUNT_EFFECT} Type your {confirmTarget.kind} to confirm.
           </AlertDialogDescription>
           <input
             type={confirmTarget.kind === "email" ? "email" : "text"}

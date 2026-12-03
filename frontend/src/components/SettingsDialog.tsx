@@ -6,7 +6,11 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { WorkspaceSettingsRows } from "@/components/WorkspaceSettingsRows";
 import { useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { useLibrary } from "@/lib/store";
-import { deleteConfirmMatches, deleteConfirmTarget } from "@/lib/delete-confirm";
+import {
+  DELETE_ACCOUNT_EFFECT,
+  deleteConfirmMatches,
+  deleteConfirmTarget,
+} from "@/lib/delete-confirm";
 import { deleteAccount, fetchStorageUsage, formatBytes, type StorageUsage } from "@/lib/account";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
 import { AgentAccessDialog } from "@/components/AgentAccessDialog";
@@ -157,9 +161,7 @@ export function SettingsDialog({
                 <div className="rounded-2xl border border-[var(--brand-red)] p-4">
                   <div className={LABEL}>Delete {confirmTarget.value}?</div>
                   <p className="mt-2 text-sm">
-                    This permanently deletes your items, sets, uploaded media, shares, and any
-                    groups you own (their members keep their own items). It cannot be undone. Type
-                    your {confirmTarget.kind} to confirm.
+                    {DELETE_ACCOUNT_EFFECT} Type your {confirmTarget.kind} to confirm.
                   </p>
                   <input
                     autoFocus
