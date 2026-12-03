@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AgentKeyMade, AgentKeyOut } from "@/api/types";
@@ -21,6 +21,18 @@ const SMALL = "mono text-[10px] uppercase tracking-wider text-muted-foreground";
 const BUTTON =
   "mono uppercase shrink-0 rounded-full border border-foreground px-4 py-1.5 text-xs tracking-wider transition hover:bg-foreground hover:text-background disabled:opacity-40";
 
+function KeyHint({ hint }: { hint: string }) {
+  const at = hint.indexOf("…");
+  if (at < 0) return <span className="normal-case">{hint}</span>;
+  return (
+    <span className="normal-case">
+      {hint.slice(0, at)}
+      <span className="font-sans">…</span>
+      {hint.slice(at + 1)}
+    </span>
+  );
+}
+
 function CopyBox({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -34,7 +46,7 @@ function CopyBox({ text, label }: { text: string; label: string }) {
   };
   return (
     <div className="relative mt-2 rounded-2xl border border-foreground/30 bg-foreground/5">
-      <pre className="mono overflow-x-auto whitespace-pre-wrap break-all p-3 pr-12 text-[11px] leading-relaxed">
+      <pre className="mono overflow-x-auto whitespace-pre-wrap break-words p-3 pr-12 text-[11px] leading-relaxed">
         {text}
       </pre>
       <button
@@ -66,6 +78,7 @@ export function AgentAccessDialog({
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<AgentKeyMade | null>(null);
   const [client, setClient] = useState<Client>("claude-code");
+  const newKeyRef = useRef<HTMLDivElement | null>(null);
   const address = mcpAddress(window.location.origin);
 
   useEffect(() => {
@@ -78,6 +91,10 @@ export function AgentAccessDialog({
       .then(setKeys)
       .catch(() => setFailed(true));
   }, [open]);
+
+  useEffect(() => {
+    if (made) newKeyRef.current?.scrollIntoView?.({ block: "start" });
+  }, [made]);
 
   useEffect(() => {
     if (!workspaceId && workspaces.length) setWorkspaceId(workspaces[0].id);
@@ -144,10 +161,12 @@ export function AgentAccessDialog({
               {keys.map((k) => (
                 <li key={k.id} className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="mono truncate text-sm">{k.name || k.hint}</div>
+                    <div className="mono truncate text-sm">
+                      {k.name || <KeyHint hint={k.hint} />}
+                    </div>
                     <div className={SMALL}>
-                      {k.workspace_kind === "personal" ? "Personal" : k.workspace_name} · {k.hint} ·{" "}
-                      {lastUsedLabel(k.last_used_at)}
+                      {k.workspace_kind === "personal" ? "Personal" : k.workspace_name} ·{" "}
+                      <KeyHint hint={k.hint} /> · {lastUsedLabel(k.last_used_at)}
                     </div>
                   </div>
                   <button
@@ -205,7 +224,11 @@ export function AgentAccessDialog({
           {error && <p className={`${SMALL} mt-3 text-[var(--brand-red)]`}>{error}</p>}
 
           {made && (
-            <div className="mt-6 rounded-2xl border border-foreground p-4" data-testid="new-key">
+            <div
+              ref={newKeyRef}
+              className="mt-6 rounded-2xl border border-foreground p-4"
+              data-testid="new-key"
+            >
               <div className={LABEL}>Your new key</div>
               <p className="mt-1 text-sm">
                 Copy it now: it is shown only once. Anyone holding it can change this

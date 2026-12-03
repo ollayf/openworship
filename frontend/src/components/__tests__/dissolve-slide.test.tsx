@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DissolveSlide } from "@/components/SlideView";
 import type { Slide } from "@/lib/types";
+import { useLibrary } from "@/lib/store";
 
 // The front layer is the one at full opacity; the other is fading or hidden.
 function frontText(host: HTMLElement): string {
@@ -72,6 +73,30 @@ describe("DissolveSlide", () => {
     act(() => vi.advanceTimersByTime(300));
     const back = layers().find((l) => l.style.opacity === "0");
     expect(back?.style.transition).toContain("500ms");
+  });
+
+  it("with no slide showing, the preview follows a background change at once", () => {
+    act(() => useLibrary.setState({ background: { bg: "black", bgDim: 40 } }));
+    show(null);
+    const front = () =>
+      [...host.querySelectorAll<HTMLElement>(".isolate > div")].find(
+        (l) => l.style.opacity === "1",
+      );
+    expect(front()?.querySelector(".bg-black")).not.toBeNull();
+    act(() => useLibrary.setState({ background: { bg: "white", bgDim: 40 } }));
+    expect(front()?.querySelector(".bg-white")).not.toBeNull();
+    expect(frontText(host)).toContain("No slide selected");
+  });
+
+  it("a live slide keeps its background until the next slide or a click again", () => {
+    act(() => useLibrary.setState({ background: { bg: "black", bgDim: 40 } }));
+    show(slide(["Amazing grace"]), { fontScale: 1 }, 0);
+    act(() => vi.advanceTimersByTime(300));
+    act(() => useLibrary.setState({ background: { bg: "white", bgDim: 40 } }));
+    const front = [...host.querySelectorAll<HTMLElement>(".isolate > div")].find(
+      (l) => l.style.opacity === "1",
+    );
+    expect(front?.querySelector(".bg-white")).toBeNull();
   });
 
   it("clicking again with nothing changed does nothing", () => {

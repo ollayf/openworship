@@ -870,6 +870,13 @@ export function DissolveSlide({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slide]);
 
+  useEffect(() => {
+    if (slide || template === shownTemplate.current) return;
+    shownTemplate.current = template;
+    if (current.current === "a") setTemplateA(template);
+    else setTemplateB(template);
+  }, [slide, template]);
+
   // The live slide clicked again: dissolve to the current template, if it
   // changed since the slide was drawn.
   const lastRefresh = useRef(refreshKey);
