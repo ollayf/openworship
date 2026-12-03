@@ -98,6 +98,9 @@ cd backend && uv run python scripts/usage_report.py production
 
 ## Hosted (Vercel + Supabase free plans)
 
+The short version is below. [docs/hosted-setup.md](docs/hosted-setup.md) walks through every page
+and option, with the values Dev and Prod use.
+
 1. Create a Supabase project. Under Authentication, enable Google, Discord, GitHub and
    **Anonymous sign-ins** (Screens and Followers use them), and add
    `https://<your-domain>/auth/callback` as a redirect URL. Under Realtime settings, turn off
