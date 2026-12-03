@@ -32,3 +32,12 @@ describe("deleteConfirmMatches", () => {
     expect(deleteConfirmMatches("valiantchan", null, relay)).toBe(false);
   });
 });
+
+describe("DELETE_ACCOUNT_EFFECT", () => {
+  it("says what the backend deletes and when it refuses", async () => {
+    const { DELETE_ACCOUNT_EFFECT } = await import("./delete-confirm");
+    expect(DELETE_ACCOUNT_EFFECT).toContain("any group where you are the only member");
+    expect(DELETE_ACCOUNT_EFFECT).toContain("hand it to another member");
+    expect(DELETE_ACCOUNT_EFFECT).not.toMatch(/groups you own \(their members keep/);
+  });
+});
