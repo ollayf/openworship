@@ -87,3 +87,21 @@ describe("the book name in a bolls version's reference", () => {
     expect(await reference("The Gospel According to JOHN 3:16-17", "NKJV")).toBe("John 3:16-17");
   });
 });
+
+describe("a keyless version's lookup when the Bible service is busy", () => {
+  it("says it is busy and to try again, not that the translation may be unavailable", async () => {
+    global.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ detail: "Too many" }), { status: 429 }),
+    ) as unknown as typeof fetch;
+    await expect(fetchScripture("John 3:16", "KJV")).rejects.toThrow(
+      "The Bible service is busy. Try again in a few seconds.",
+    );
+  });
+
+  it("keeps the other failures' words", async () => {
+    global.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ detail: "no" }), { status: 500 }),
+    ) as unknown as typeof fetch;
+    await expect(fetchScripture("John 3:16", "KJV")).rejects.toThrow("Lookup failed (500)");
+  });
+});

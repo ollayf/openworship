@@ -575,6 +575,8 @@ async function fetchChapter(translation: string, bookId: number, chapter: number
       `/scripture/bolls/get-text/${encodeURIComponent(translation)}/${bookId}/${chapter}/`,
     );
   } catch (e) {
+    if (e instanceof ApiError && e.status === 429)
+      throw new Error("The Bible service is busy. Try again in a few seconds.");
     if (e instanceof ApiError && e.status !== 0)
       throw new Error(`Lookup failed (${e.status}). Translation may be unavailable.`);
     throw e;
