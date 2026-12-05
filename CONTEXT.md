@@ -75,7 +75,7 @@ A program acting for one person inside one **Workspace**, such as an AI assistan
 _Avoid_: Bot, AI, assistant, integration
 
 **Agent key**:
-The secret an **Agent** presents; it belongs to one person and one **Workspace**, and works until that person switches it off.
+The secret an **Agent** presents; it belongs to one person and one **Workspace**, and works until it is switched off.
 _Avoid_: API key, token, password, credential
 
 **Preview link**:
@@ -113,7 +113,9 @@ _Avoid_: Live (that word belongs to **Live session**), production site
 - Content used in a second **Workspace** is a separate copy owned by that workspace
 - An **Agent key** gives an **Agent** what its person may do in that one **Workspace**, and never more
 - An **Agent** may create, change and delete **Items** and **Sets**; it may not present, upload pictures, or change **Members** or settings
+- An **Agent key** is switched off for good by its person, by the **Group's** **Owner**, or when its person stops being an **Owner** or **Admin** of that **Group**
 - What an **Agent** deletes goes to Recently deleted, like anything else
+- What an **Agent** changes can be undone for 30 days by the key's person or the **Group's** **Owner**
 - A change reaches **Prod** only after it has run on **Dev**
 
 ## Flagged ambiguities

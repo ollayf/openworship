@@ -1,0 +1,343 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { AgentChangeOut, GroupAgentKeyOut, MeOut, WorkspaceOut } from "@/api/types";
+
+const calls = vi.hoisted(() => ({
+  listAgentKeys: vi.fn(),
+  listGroupAgentKeys: vi.fn(),
+  listAgentChanges: vi.fn(),
+  switchOffAgentKey: vi.fn(),
+  undoAgentChange: vi.fn(),
+}));
+
+vi.mock("@/lib/agent-access", async (real) => ({
+  ...(await real<typeof import("@/lib/agent-access")>()),
+  ...calls,
+}));
+
+import { ApiError } from "@/api/client";
+import { AgentAccessDialog } from "@/components/AgentAccessDialog";
+import { useWorkspaces } from "@/lib/workspaces";
+
+const NOW = "2026-12-05T10:00:00Z";
+
+function workspace(id: string, kind: "personal" | "group", role: WorkspaceOut["role"], name = "") {
+  return { id, kind, name, role, plan: "free", settings: {}, created_at: NOW, owner_id: null };
+}
+
+function signIn(...workspaces: WorkspaceOut[]) {
+  const me: MeOut = {
+    user: { id: "u1", email: "ada@example.test", display_name: "Ada" },
+    workspaces,
+  };
+  useWorkspaces.setState({ me, loaded: true });
+}
+
+function groupKey(over: Partial<GroupAgentKeyOut>): GroupAgentKeyOut {
+  return {
+    id: "k-ben",
+    workspace_id: "g1",
+    workspace_name: "Band",
+    workspace_kind: "group",
+    name: "Ben's Cursor",
+    hint: "owk_BenB…enBe",
+    created_at: "2026-12-01T09:00:00Z",
+    last_used_at: null,
+    person_name: "Ben",
+    mine: false,
+    ...over,
+  };
+}
+
+function change(over: Partial<AgentChangeOut> = {}): AgentChangeOut {
+  return {
+    id: "c1",
+    workspace_id: "p1",
+    workspace_name: "Personal",
+    workspace_kind: "personal",
+    target_kind: "item",
+    target_id: "i1",
+    target_state: "present",
+    name: "Amazing Grace",
+    name_before: over.name ?? "Amazing Grace",
+    key_name: "Claude Code",
+    person_name: "Ada",
+    mine: true,
+    created_at: new Date(Date.now() - 5 * 60000).toISOString(),
+    undone_at: null,
+    ...over,
+  };
+}
+
+function part(title: string): HTMLElement {
+  const label = [...document.querySelectorAll<HTMLElement>("div")].find(
+    (el) => el.children.length === 0 && el.textContent === title,
+  );
+  if (!label?.parentElement) throw new Error(`no part ${title}`);
+  return label.parentElement;
+}
+
+function button(text: string, within: ParentNode = document): HTMLButtonElement {
+  const found = [...within.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.textContent === text,
+  );
+  if (!found) throw new Error(`no button ${text}`);
+  return found;
+}
+
+const press = (b: HTMLButtonElement) => act(async () => b.click());
+
+describe("Agent access dialog", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  const show = async () => {
+    await act(async () => root.render(<AgentAccessDialog open onOpenChange={() => {}} />));
+    await act(async () => {});
+  };
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    for (const call of Object.values(calls)) call.mockReset();
+    calls.listAgentKeys.mockResolvedValue([]);
+    calls.listGroupAgentKeys.mockResolvedValue([]);
+    calls.listAgentChanges.mockResolvedValue([]);
+    calls.switchOffAgentKey.mockResolvedValue(undefined);
+    signIn(workspace("p1", "personal", "owner", "Personal"));
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    useWorkspaces.setState({ me: null, loaded: false });
+  });
+
+  it("shows a Group's Owner the other people's keys and lets them switch one off", async () => {
+    signIn(workspace("p1", "personal", "owner"), workspace("g1", "group", "owner", "Band"));
+    calls.listGroupAgentKeys.mockResolvedValue([
+      groupKey({}),
+      groupKey({ id: "k-ada", name: "Ada's own", person_name: "Ada", mine: true }),
+    ]);
+    await show();
+    expect(calls.listGroupAgentKeys).toHaveBeenCalledWith("g1");
+    const others = part("Other people's keys in Band");
+    expect(others.querySelectorAll("li").length).toBe(1);
+    const row = others.querySelector("li")!;
+    expect(row.textContent).toContain("Ben's Cursor");
+    expect(row.textContent).toContain("Ben · owk_BenB…enBe");
+    expect(row.textContent).toContain(
+      `Made ${new Date("2026-12-01T09:00:00Z").toLocaleDateString()}`,
+    );
+    expect(row.textContent).toContain("Never used");
+    expect(others.textContent).not.toContain("Ada's own");
+    expect(others.textContent).not.toContain("example.test");
+
+    await press(button("Switch off", row));
+    expect(calls.switchOffAgentKey).toHaveBeenCalledWith("k-ben");
+    expect(part("Other people's keys in Band").textContent).toContain("No one else has a key.");
+  });
+
+  it("shows other people's keys only for Groups the person owns", async () => {
+    signIn(
+      workspace("p1", "personal", "owner"),
+      workspace("g1", "group", "admin", "Band"),
+      workspace("g2", "group", "member", "Choir"),
+    );
+    await show();
+    expect(calls.listGroupAgentKeys).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain("Other people's keys");
+  });
+
+  it("lists recent changes by Agents and undoes one", async () => {
+    calls.listAgentChanges.mockResolvedValue([
+      change(),
+      change({
+        id: "c2",
+        target_kind: "set",
+        name: "Sunday",
+        workspace_kind: "group",
+        workspace_name: "Band",
+        key_name: "Ben's Cursor",
+        person_name: "Ben",
+        mine: false,
+      }),
+    ]);
+    calls.undoAgentChange.mockImplementation(async (id: string) => change({ id, undone_at: NOW }));
+    await show();
+    const rows = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(rows.map((r) => r.querySelector(".truncate")?.textContent)).toEqual([
+      "Amazing Grace",
+      "Sunday",
+    ]);
+    expect(rows[0].textContent).toContain("Item · Personal · Claude Code · 5 minutes ago");
+    expect(rows[1].textContent).toContain("Set · Band · Ben's Cursor · Ben · 5 minutes ago");
+
+    await press(button("Undo", rows[0]));
+    expect(calls.undoAgentChange).toHaveBeenCalledWith("c1", false);
+    const after = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(after[0].textContent).toContain("Undone");
+    expect(after[0].querySelector("button")).toBeNull();
+    expect(button("Undo", after[1])).toBeTruthy();
+  });
+
+  it("asks before undoing something changed again, then resends with force", async () => {
+    calls.listAgentChanges.mockResolvedValue([change()]);
+    calls.undoAgentChange.mockImplementation(async (id: string, force: boolean) => {
+      if (!force) throw new ApiError(409, { message: "This item was changed again" });
+      return change({ id, undone_at: NOW });
+    });
+    const question = "This was changed again after the Agent's change. Undo anyway?";
+    await show();
+    await press(button("Undo"));
+    expect(document.body.textContent).toContain(question);
+    expect(calls.undoAgentChange).toHaveBeenCalledTimes(1);
+
+    await press(button("Cancel"));
+    expect(document.body.textContent).not.toContain(question);
+    expect(calls.undoAgentChange).toHaveBeenCalledTimes(1);
+
+    await press(button("Undo"));
+    await press(button("Undo anyway"));
+    expect(calls.undoAgentChange).toHaveBeenLastCalledWith("c1", true);
+    const row = part("Recent changes by Agents").querySelector("li")!;
+    expect(row.textContent).toContain("Undone");
+    expect(document.body.textContent).not.toContain(question);
+  });
+
+  it("says in plain words why a change can't be undone", async () => {
+    calls.listAgentChanges.mockResolvedValue([
+      change(),
+      change({ id: "c2", name: "Deleted one", target_state: "deleted" }),
+      change({ id: "c3", name: "Purged one", target_state: "gone" }),
+    ]);
+    const refusal = "This item is in Recently deleted. Restore it first, then undo the change.";
+    calls.undoAgentChange.mockRejectedValue(new ApiError(400, refusal));
+    await show();
+    const rows = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(rows[1].textContent).toContain("In Recently deleted");
+    expect(rows[2].textContent).toContain("No longer exists");
+    expect(rows[1].querySelector("button")).toBeNull();
+    expect(rows[2].querySelector("button")).toBeNull();
+
+    await press(button("Undo", rows[0]));
+    expect(document.body.textContent).toContain(refusal);
+    expect(document.body.textContent).not.toContain("Undo anyway?");
+    expect(button("Undo", rows[0])).toBeTruthy();
+  });
+
+  it("shows one quiet line when no Agent has changed anything", async () => {
+    await show();
+    const changes = part("Recent changes by Agents");
+    expect(changes.textContent).toContain("No changes by Agents in the last 30 days.");
+    expect(changes.querySelector("[data-testid=agent-changes]")).toBeNull();
+  });
+
+  it("shows the earlier name beside a name the Agent changed", async () => {
+    calls.listAgentChanges.mockResolvedValue([
+      change({ name: "Renamed by Agent", name_before: "Amazing Grace" }),
+      change({ id: "c2", name: "Sunday", name_before: "Sunday" }),
+      change({ id: "c3", name: "", name_before: "Old title" }),
+    ]);
+    await show();
+    const names = [...part("Recent changes by Agents").querySelectorAll("li .truncate")].map(
+      (el) => el.textContent,
+    );
+    expect(names).toEqual([
+      "Renamed by Agent (was Amazing Grace)",
+      "Sunday",
+      "(untitled) (was Old title)",
+    ]);
+  });
+
+  it("asks about a live Screen before undoing, then resends with force", async () => {
+    calls.listAgentChanges.mockResolvedValue([change(), change({ id: "c2", name: "Sunday" })]);
+    calls.undoAgentChange.mockImplementation(async (id: string, force: boolean) => {
+      if (force) return change({ id, undone_at: NOW });
+      throw new ApiError(409, {
+        message: "This set is live on a Screen right now",
+        live: true,
+        changed: id === "c2",
+      });
+    });
+    await show();
+    let rows = [...part("Recent changes by Agents").querySelectorAll("li")];
+    await press(button("Undo", rows[0]));
+    expect(rows[0].textContent).toContain("This is live on a Screen right now. Undo anyway?");
+    expect(rows[0].textContent).not.toContain("changed again");
+    await press(button("Cancel", rows[0]));
+
+    await press(button("Undo", rows[1]));
+    rows = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(rows[1].textContent).toContain(
+      "This is live on a Screen right now, and it was changed again after the Agent's change. Undo anyway?",
+    );
+    expect(rows[0].textContent).not.toContain("Undo anyway?");
+    await press(button("Undo anyway", rows[1]));
+    expect(calls.undoAgentChange).toHaveBeenLastCalledWith("c2", true);
+    rows = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(rows[1].textContent).toContain("Undone");
+  });
+
+  it("says which Items to restore first when a Set can't be put back whole", async () => {
+    calls.listAgentChanges.mockResolvedValue([change({ target_kind: "set", name: "Sunday" })]);
+    const refusal =
+      "2 of this set's items are in Recently deleted or no longer exist. Restore them first, then undo the change.";
+    calls.undoAgentChange.mockRejectedValue(new ApiError(400, refusal));
+    await show();
+    await press(button("Undo"));
+    expect(part("Recent changes by Agents").textContent).toContain(refusal);
+    expect(document.body.textContent).not.toContain("Undo anyway?");
+    expect(calls.undoAgentChange).toHaveBeenCalledTimes(1);
+    expect(button("Undo")).toBeTruthy();
+  });
+
+  it("names a person who has left in plain words", async () => {
+    calls.listAgentChanges.mockResolvedValue([
+      change({
+        workspace_kind: "group",
+        workspace_name: "Band",
+        key_name: "",
+        person_name: "Someone who left",
+        mine: false,
+      }),
+    ]);
+    await show();
+    const row = part("Recent changes by Agents").querySelector("li")!;
+    expect(row.textContent).toContain("Item · Band · Unnamed key · Someone who left · 5 minutes");
+    expect(button("Undo", row)).toBeTruthy();
+  });
+
+  it("shows more changes a page at a time", async () => {
+    const at = (n: number) => new Date(Date.parse(NOW) - n * 60000).toISOString();
+    const page = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        change({ id: `c${from + i}`, name: `Song ${from + i}`, created_at: at(from + i) }),
+      );
+    calls.listAgentChanges.mockImplementation(async (before?: string) =>
+      before ? page(50, 3) : page(0, 50),
+    );
+    await show();
+    expect(calls.listAgentChanges).toHaveBeenCalledWith();
+    expect(part("Recent changes by Agents").querySelectorAll("li").length).toBe(50);
+
+    await press(button("Show more"));
+    expect(calls.listAgentChanges).toHaveBeenLastCalledWith(at(49));
+    const rows = part("Recent changes by Agents").querySelectorAll("li");
+    expect(rows.length).toBe(53);
+    expect(rows[52].textContent).toContain("Song 52");
+    expect(
+      [...document.querySelectorAll("button")].some((b) => b.textContent === "Show more"),
+    ).toBe(false);
+  });
+
+  it("offers no more when the first page is not full", async () => {
+    calls.listAgentChanges.mockResolvedValue([change()]);
+    await show();
+    expect(
+      [...document.querySelectorAll("button")].some((b) => b.textContent === "Show more"),
+    ).toBe(false);
+  });
+});

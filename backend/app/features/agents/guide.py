@@ -3,6 +3,7 @@ from typing import Any
 
 from app.features.agents import layout
 from app.features.items.content import CURRENT_FORMAT, DEFINITIONS
+from app.features.scripture import versions
 
 TOPICS = ("song", "scripture", "message", "media", "set")
 
@@ -28,9 +29,13 @@ Rules:
   fetches the words, exactly as the app does.
 - update_item and update_set need the version number you last read. If someone saved in between,
   you are told so: view it again and redo your change on the new version.
+- update_item and update_set keep the previous version for 30 days: the person can undo the
+  change in Settings, Agent access. You cannot undo it yourself.
 - delete_item and delete_set move things to Recently deleted, where the person can restore them
   for 30 days.
-- Every Slide needs an id that is unique within its Item (any short text, such as "v1a").
+- Every Slide needs an id that is unique within its Item (any short text, such as "v1a"). The
+  one exception is a message's {{"passage": "John 3:16"}} placeholder, which the server replaces
+  with fetched verse Slides (see topic message).
 - Your changes appear under your person's name.
 
 Call guide with a topic ({topics}) for that kind's full shape and a worked example.
@@ -53,9 +58,7 @@ Don't write a scripture Item's slides yourself. Pass `scripture` to create_item:
   {"references": ["John 3:16-21"], "versions": ["ESV"], "verses_per_slide": 1}
 - references: English book names: "John 3:16", "John 3", "John 3:16-18", "John 3:21-4:2",
   "1 Cor 13:4-7", "Ps 23". Several references make one Item with several passages.
-- versions: one, or two to show two versions stacked on each slide. Use an abbreviation such as
-  "ESV", "KJV", "NKJV", "NLT", "NIV", "CUNP" or a key like "yv:111". Versions read from
-  YouVersion need the server's YouVersion key; if it is missing you are told so: pick another.
+- versions: one, or two to show two versions stacked on each slide. <versions>
 - verses_per_slide: 1 to 10 (at most 2 with two versions). Long verses read better at 1.
 - The title is made from the passage as the app names it ("Psalms 23 KJV", "John 3:16-21 ESV");
   give `title` to choose your own. The words are what the version's source gives, exactly as
@@ -68,11 +71,18 @@ A message (a sermon or talk) mixes slide kinds. Its title names it in the catalo
 shown as a slide: start with a "statement" point if you want a title slide.
 - "point" with pointType "statement" (lines: one short line), "bullets" (title, lines as the
   bullets, listStyle "bullets" or "numbers") or "quote" (lines: the quote, attribution).
-- Bible passages: put {"passage": "John 3:16-17"} where the verses belong and pass
-  `scripture` with the versions (references are ignored for a message). Each placeholder
-  becomes the passage's verse slides, fetched by the server.
 - "video" with videoSource "youtube" and youtubeId, and "blank". No pictures.
-For a message, `scripture.references` is not used: the {"passage"} slides say where each goes.""",
+- Bible passages: don't type the verses. Where they belong in `slides`, put the placeholder
+  {"passage": "John 3:16-17"} and pass `scripture` with the versions, such as
+  {"versions": ["ESV"]}. The placeholder is not a Slide: it has exactly that one field, no id
+  and no kind, and only create_item and update_item accept it, only in a message.
+  Before the content is checked, the server replaces each placeholder with that passage's verse
+  Slides: kind "scripture", an id the server makes, reference ("John 3:16-17 ESV"), lines,
+  section, verses and importIndex (and linesByVersion with two versions).
+  So the JSON Schema below has no "passage": it describes the message as it is stored and as view
+  returns it, after the replacement. To add another passage later, send the content back with a
+  new placeholder in it.
+For a message, `scripture.references` is not used: the placeholders say where each passage goes.""",
     "media": """\
 A media Item is a deck of pictures and videos uploaded in the app. You can view one and add it to
 a Set, but you cannot create or change one.""",
@@ -172,8 +182,41 @@ def overview() -> str:
     )
 
 
-def topic(name: str) -> dict[str, Any]:
-    out: dict[str, Any] = {"topic": name, "rules": RULES[name]}
+VERSIONS_WITH_YOUVERSION = """Use an abbreviation such as
+  "ESV", "KJV", "NKJV", "NLT", "NIV", "CUNP" or a key like "yv:111". Versions read from
+  YouVersion need the server's YouVersion key; if it is missing you are told so: pick another."""
+
+VERSIONS_WITHOUT_YOUVERSION = """This server has no
+  YouVersion key, so versions read from YouVersion (such as NIV, NASB and AMP, and every "yv:"
+  key) do not work here. Use only these: {working}."""
+
+PASSAGE_ENTRY: dict[str, Any] = {
+    "send": {"passage": "John 3:16-17"},
+    "with": {"scripture": {"versions": ["ESV"]}},
+    "becomes": 'The passage\'s verse slides of kind "scripture", fetched by the server, each with '
+    "an id the server makes. The content is checked against json_schema after this replacement.",
+}
+
+
+def rules(name: str, youversion: bool = True) -> str:
+    if name != "scripture":
+        return RULES[name]
+    said = (
+        VERSIONS_WITH_YOUVERSION
+        if youversion
+        else VERSIONS_WITHOUT_YOUVERSION.format(working=", ".join(versions.without_youversion()))
+    )
+    return RULES[name].replace("<versions>", said)
+
+
+def topic(name: str, youversion: bool = True) -> dict[str, Any]:
+    out: dict[str, Any] = {"topic": name, "rules": rules(name, youversion)}
+    if name == "scripture":
+        out["youversion"] = youversion
+        if not youversion:
+            out["versions"] = versions.without_youversion()
+    if name == "message":
+        out["passage_entry"] = PASSAGE_ENTRY
     if name in DEFINITIONS:
         out["content_shape"] = shape(name)
     if name in EXAMPLES:
@@ -181,7 +224,7 @@ def topic(name: str) -> dict[str, Any]:
     return out
 
 
-def render(name: str | None) -> tuple[str, dict[str, Any]]:
+def render(name: str | None, youversion: bool = True) -> tuple[str, dict[str, Any]]:
     if name is None:
         data = {
             "overview": overview(),
@@ -191,14 +234,19 @@ def render(name: str | None) -> tuple[str, dict[str, Any]]:
         text = overview() + "\nExamples (arguments to create_item / create_set):\n"
         text += json.dumps(EXAMPLES, indent=1, ensure_ascii=False)
         return text, data
-    data = topic(name)
-    text = f"{RULES[name]}\n"
+    data = topic(name, youversion)
+    text = f"{data['rules']}\n"
     if name in EXAMPLES:
         text += "\nExample:\n" + json.dumps(EXAMPLES[name], indent=1, ensure_ascii=False) + "\n"
     if name in DEFINITIONS:
+        checked = (
+            'after its {"passage"} placeholders are replaced, the content'
+            if name == "message"
+            else "the content"
+        )
         text += (
             f"\nAllowed slide kinds: {', '.join(data['content_shape']['slide_kinds'])}.\n"
-            "The content must match this JSON Schema (the server checks it):\n"
+            f"The server checks that {checked} matches this JSON Schema:\n"
             + json.dumps(data["content_shape"]["json_schema"], ensure_ascii=False)
         )
     return text, data

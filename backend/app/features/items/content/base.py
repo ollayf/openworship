@@ -8,6 +8,9 @@ RoleAlign = Literal["left", "split"]
 SlideKind = Literal["lyric", "scripture", "image", "video", "blank", "point"]
 
 
+MAX_SLIDES = 5000
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -77,7 +80,7 @@ class Chords(Strict):
 
 class ContentBase(Strict):
     format: Literal[1] = 1
-    slides: list[Slide] = Field(default_factory=list, max_length=5000)
+    slides: list[Slide] = Field(default_factory=list, max_length=MAX_SLIDES)
     template: Template | None = None
 
 

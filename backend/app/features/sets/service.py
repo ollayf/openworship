@@ -1,14 +1,16 @@
 import uuid
+from collections.abc import Sequence
 from datetime import timedelta
 
+from sqlalchemy import Row, exists, func, select
 from sqlalchemy import delete as sql_delete
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.access import Access, membership
 from app.codes import long_code
 from app.errors import bad_request, conflict, not_found
 from app.features.items import service as items
+from app.features.items.models import Item
 from app.features.live.models import LiveSession
 from app.features.sets.models import Set, SetEntry, SetLink
 from app.features.sets.schemas import (
@@ -106,6 +108,34 @@ def list_sets(db: Session, access: Access) -> list[SetOut]:
     return [out(db, s) for s in rows]
 
 
+def summaries(db: Session, access: Access, q: str | None, limit: int) -> tuple[Sequence[Row], int]:
+    where = [Set.workspace_id == access.workspace.id, Set.deleted_at.is_(None)]
+    if q and q.strip():
+        where.append(func.lower(Set.title).contains(q.strip().lower(), autoescape=True))
+    entries = (
+        select(func.count())
+        .select_from(SetEntry)
+        .join(Item, Item.id == SetEntry.item_id)
+        .where(SetEntry.set_id == Set.id, Item.deleted_at.is_(None))
+        .correlate(Set)
+        .scalar_subquery()
+    )
+    idle = utcnow() - timedelta(hours=get_settings().live_idle_hours)
+    live = exists().where(
+        LiveSession.set_id == Set.id,
+        LiveSession.ended_at.is_(None),
+        LiveSession.last_change_at >= idle,
+    )
+    rows = db.execute(
+        select(Set.id, Set.title, Set.version, entries.label("items"), live.label("live"))
+        .where(*where)
+        .order_by(Set.created_at.desc())
+        .limit(limit)
+    ).all()
+    total = db.scalar(select(func.count()).select_from(Set).where(*where)) or 0
+    return rows, total
+
+
 def _write_entries(db: Session, s: Set, entries: list[EntryIn]) -> None:
     present = items.by_ids(db, s.workspace_id, [e.item_id for e in entries])
     missing = [str(e.item_id) for e in entries if e.item_id not in present]
@@ -135,6 +165,7 @@ def create(
 ) -> SetOut:
     if set_id is not None and db.get(Set, set_id) is not None:
         raise conflict("A set with this id already exists")
+    now = utcnow()
     s = Set(
         id=set_id or uuid.uuid4(),
         workspace_id=access.workspace.id,
@@ -142,7 +173,8 @@ def create(
         version=1,
         created_by=access.user.id,
         updated_by=access.user.id,
-        updated_at=utcnow(),
+        created_at=now,
+        updated_at=now,
     )
     db.add(s)
     db.flush()

@@ -16,6 +16,11 @@ class AgentKeyOut(BaseModel):
     last_used_at: datetime | None
 
 
+class GroupAgentKeyOut(AgentKeyOut):
+    person_name: str
+    mine: bool
+
+
 class AgentKeyCreate(BaseModel):
     workspace_id: uuid.UUID
     name: str = Field(default="", max_length=80)
@@ -23,3 +28,20 @@ class AgentKeyCreate(BaseModel):
 
 class AgentKeyMade(AgentKeyOut):
     secret: str
+
+
+class AgentChangeOut(BaseModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    workspace_name: str
+    workspace_kind: Literal["personal", "group"]
+    target_kind: Literal["item", "set"]
+    target_id: uuid.UUID
+    target_state: Literal["present", "deleted", "gone"]
+    name: str
+    name_before: str
+    key_name: str
+    person_name: str
+    mine: bool
+    created_at: datetime
+    undone_at: datetime | None

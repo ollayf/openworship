@@ -117,6 +117,7 @@ const set = await ok(secret, "create_set", {
 const viewed = await ok(secret, "view", { id: set.id });
 check(viewed.entries.length === 3 && viewed.preview_url.includes("/preview/s"), "view shows the set and a Preview link");
 check(viewed.entries[2].slides[1].words.startsWith("John 10:11 ESV:"), "view gives each slide in words");
+check(viewed.entries[0].section_keys.join() === "Verse 1#0", "view of a set gives each item's section keys");
 
 const shown = (await ok(secret, "view", { id: song.id })).item;
 const all = shown.content.slides[0].lines;
@@ -146,6 +147,26 @@ await ok(secret, "delete_item", { id: extra.id });
 const trash = await api("GET", `/workspaces/${ada.ws}/trash/items`, ada.token);
 check(trash.some((t) => t.id === extra.id), "a deleted item goes to Recently deleted");
 
+const renamed = await tool(secret, "update_set", { id: set.id, version: 1, title: "Agent Monday" });
+check(renamed.content[0].text.includes("kept for 30 days"), "an update tells the agent its person can undo it");
+const edited = await api("GET", `/items/${song.id}`, ada.token);
+await api("PUT", `/items/${song.id}`, ada.token, { title: "Holy (edited by Ada)", content: edited.content, version: edited.version });
+const recent = await api("GET", `/agent-changes?workspace_id=${ada.ws}`, ada.token);
+const setChange = recent.find((c) => c.target_kind === "set");
+const songChange = recent.find((c) => c.target_kind === "item");
+check(recent.length === 2 && setChange?.name === "Agent Monday" && songChange?.key_name === "e2e", "the agent's two updates are kept as recent changes");
+
+const ben = await person(`agent-ben-${Date.now()}@example.test`, "Ben Agent");
+const band = await api("POST", "/workspaces", ada.token, { name: "Agent Band" });
+const invite = await api("POST", `/workspaces/${band.id}/invitations`, ada.token, { role: "admin" });
+await api("POST", `/invitations/${invite.code}/accept`, ben.token);
+const bens = await api("POST", "/agent-keys", ben.token, { workspace_id: band.id, name: "Ben's agent" });
+check((await ok(bens.secret, "view")).workspace.name === "Agent Band", "an Admin's key works in the group");
+const others = await api("GET", `/workspaces/${band.id}/agent-keys`, ada.token);
+check(others.length === 1 && others[0].person_name === "Ben Agent" && !JSON.stringify(others).includes("@"), "the Owner's list names the key's person without an email");
+const refused = await fetch(`${base}/api/workspaces/${band.id}/agent-keys`, { headers: { Authorization: `Bearer ${ben.token}` } });
+check(refused.status === 403, "an Admin can't list other people's keys");
+
 const { page } = await signedInPage(browser, ada);
 await page.goto(base + "/", { waitUntil: "networkidle" });
 await page.getByRole("button", { name: /^settings$/i }).first().waitFor(WAIT).catch(() => {});
@@ -163,9 +184,46 @@ if (await settings.count()) {
   await untilBody(page, "your new key", "claude mcp add --transport http");
   check((await page.getByTestId("new-key").innerText()).includes("owk_"), "Settings shows a new key once");
   check((await page.locator("pre").allInnerTexts()).some((t) => t.includes("claude mcp add --transport http")), "Settings shows a Claude Code setup line");
+
+  const group = page.getByTestId("group-agent-keys");
+  await group.getByRole("button", { name: /switch off/i }).waitFor(WAIT);
+  const groupText = (await group.innerText()).toLowerCase();
+  check(groupText.includes("other people's keys in agent band") && groupText.includes("ben's agent") && groupText.includes("ben agent"), "the Owner sees an Admin's key under the group's name");
+  await group.getByRole("button", { name: /switch off/i }).click(WAIT);
+  await group.getByText(/no one else has a key/i).waitFor(WAIT);
+  const stopped = await rpc(bens.secret, "tools/call", { name: "view", arguments: {} });
+  check(stopped.status === 401, "a key the Owner switches off stops working");
+
+  const setRow = page.locator(`[data-change="${setChange.id}"]`);
+  await setRow.waitFor(WAIT);
+  const setRowText = (await setRow.innerText()).toLowerCase();
+  check(setRowText.includes("agent monday (was agent sunday)") && setRowText.includes("e2e"), "Settings lists the agent's change with its key and the earlier name");
+  await setRow.getByRole("button", { name: /^undo$/i }).click(WAIT);
+  await setRow.getByText(/^undone$/i).waitFor(WAIT);
+  check((await api("GET", `/sets/${set.id}`, ada.token)).title === "Agent Sunday", "Undo puts the set's name back");
+
+  const songRow = page.locator(`[data-change="${songChange.id}"]`);
+  await songRow.getByRole("button", { name: /^undo$/i }).click(WAIT);
+  await songRow.getByText(/changed again after the agent's change\. undo anyway\?/i).waitFor(WAIT);
+  check((await api("GET", `/items/${song.id}`, ada.token)).title === "Holy (edited by Ada)", "Undo asks first when the item was changed again");
+  await songRow.getByRole("button", { name: /undo anyway/i }).click(WAIT);
+  await songRow.getByText(/^undone$/i).waitFor(WAIT);
+  const back = await api("GET", `/items/${song.id}`, ada.token);
+  check(back.title === "Holy, Holy, Holy" && back.content.slides.length === 1 && back.content.slides[0].lines.length === 10, "Undo anyway puts the item back as it was before the agent's change");
 } else {
   check(false, "Settings opens from the home page");
 }
+
+const second = await api("POST", "/agent-keys", ben.token, { workspace_id: band.id, name: "Ben's second" });
+check((await rpc(second.secret, "tools/list")).status === 200, "the Admin's new key works");
+await api("PATCH", `/workspaces/${band.id}/members/${ben.me.user.id}`, ada.token, { role: "member" });
+check((await rpc(second.secret, "tools/list")).status === 401, "a key stops when its person is no longer an Admin");
+await api("PATCH", `/workspaces/${band.id}/members/${ben.me.user.id}`, ada.token, { role: "admin" });
+check((await rpc(second.secret, "tools/call", { name: "view", arguments: {} })).status === 401, "the old key stays off when its person is an Admin again");
+check((await api("GET", "/agent-keys", ben.token)).length === 0, "the person no longer sees the old key");
+const third = await api("POST", "/agent-keys", ben.token, { workspace_id: band.id, name: "Ben's third" });
+check((await ok(third.secret, "view")).workspace.name === "Agent Band", "a new key works after being made an Admin again");
+await api("DELETE", `/workspaces/${band.id}`, ada.token);
 
 await api("DELETE", `/agent-keys/${made.id}`, ada.token);
 const off = await rpc(secret, "tools/call", { name: "view", arguments: {} });

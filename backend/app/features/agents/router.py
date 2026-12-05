@@ -1,11 +1,19 @@
 import uuid
+from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from app.access import CurrentUser, Db
-from app.features.agents import keys, protocol
-from app.features.agents.schemas import AgentKeyCreate, AgentKeyMade, AgentKeyOut
+from app.access import CurrentUser, Db, membership
+from app.features.agents import changes, keys, protocol
+from app.features.agents.schemas import (
+    AgentChangeOut,
+    AgentKeyCreate,
+    AgentKeyMade,
+    AgentKeyOut,
+    GroupAgentKeyOut,
+)
 
 router = APIRouter(tags=["agents"])
 
@@ -23,6 +31,29 @@ def make_key(body: AgentKeyCreate, db: Db, user: CurrentUser) -> AgentKeyMade:
 @router.delete("/agent-keys/{key_id}", status_code=204)
 def switch_off(key_id: uuid.UUID, db: Db, user: CurrentUser) -> None:
     keys.switch_off(db, user, key_id)
+
+
+@router.get("/workspaces/{workspace_id}/agent-keys", response_model=list[GroupAgentKeyOut])
+def list_group_keys(workspace_id: uuid.UUID, db: Db, user: CurrentUser) -> list[GroupAgentKeyOut]:
+    return keys.in_group(db, membership(db, user, workspace_id))
+
+
+@router.get("/agent-changes", response_model=list[AgentChangeOut])
+def list_changes(
+    db: Db,
+    user: CurrentUser,
+    workspace_id: uuid.UUID | None = None,
+    before: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=changes.MAX_PAGE)] = changes.PAGE,
+) -> list[AgentChangeOut]:
+    return changes.recent(db, user, workspace_id, before, limit)
+
+
+@router.post("/agent-changes/{change_id}/undo", response_model=AgentChangeOut)
+def undo_change(
+    change_id: uuid.UUID, db: Db, user: CurrentUser, force: bool = False
+) -> AgentChangeOut:
+    return changes.undo(db, user, change_id, force)
 
 
 @router.post("/mcp", include_in_schema=False)

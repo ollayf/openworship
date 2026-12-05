@@ -1,17 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import type { AgentKeyMade, AgentKeyOut } from "@/api/types";
+import type { AgentChangeOut, AgentKeyMade, AgentKeyOut, GroupAgentKeyOut } from "@/api/types";
 import { ApiError } from "@/api/client";
 import {
+  agoLabel,
+  changeName,
+  CHANGES_PAGE,
   CLIENTS,
   lastUsedLabel,
+  listAgentChanges,
   listAgentKeys,
+  listGroupAgentKeys,
+  madeLabel,
   makeAgentKey,
   mayMakeKey,
   mcpAddress,
+  ownsGroup,
   setupLine,
   switchOffAgentKey,
+  undoAgentChange,
+  undoQuestion,
   type Client,
 } from "@/lib/agent-access";
 import { useWorkspaces } from "@/lib/workspaces";
@@ -31,6 +40,43 @@ function KeyHint({ hint }: { hint: string }) {
       {hint.slice(at + 1)}
     </span>
   );
+}
+
+function KeyRow({
+  k,
+  lead,
+  tail,
+  busy,
+  disabled,
+  onSwitchOff,
+}: {
+  k: AgentKeyOut;
+  lead: string;
+  tail: string;
+  busy: boolean;
+  disabled: boolean;
+  onSwitchOff: () => void;
+}) {
+  return (
+    <li className="flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="mono truncate text-sm">{k.name || <KeyHint hint={k.hint} />}</div>
+        <div className={SMALL}>
+          {lead} · <KeyHint hint={k.hint} /> · {tail}
+        </div>
+      </div>
+      <button type="button" disabled={disabled} onClick={onSwitchOff} className={BUTTON}>
+        {busy ? "Switching off" : "Switch off"}
+      </button>
+    </li>
+  );
+}
+
+function changeState(c: AgentChangeOut): string | null {
+  if (c.undone_at) return "Undone";
+  if (c.target_state === "deleted") return "In Recently deleted";
+  if (c.target_state === "gone") return "No longer exists";
+  return null;
 }
 
 function CopyBox({ text, label }: { text: string; label: string }) {
@@ -70,8 +116,16 @@ export function AgentAccessDialog({
 }) {
   const me = useWorkspaces((s) => s.me);
   const workspaces = useMemo(() => (me?.workspaces ?? []).filter(mayMakeKey), [me]);
+  const owned = useMemo(() => (me?.workspaces ?? []).filter(ownsGroup), [me]);
+  const ownedIds = owned.map((w) => w.id).join(",");
   const [keys, setKeys] = useState<AgentKeyOut[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [groupKeys, setGroupKeys] = useState<Record<string, GroupAgentKeyOut[] | "failed">>({});
+  const [changes, setChanges] = useState<AgentChangeOut[] | null>(null);
+  const [changesFailed, setChangesFailed] = useState(false);
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ id: string; question: string } | null>(null);
+  const [more, setMore] = useState(false);
   const [workspaceId, setWorkspaceId] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,10 +141,31 @@ export function AgentAccessDialog({
     setFailed(false);
     setMade(null);
     setError(null);
+    setChanges(null);
+    setChangesFailed(false);
+    setChangeError(null);
+    setAsking(null);
     listAgentKeys()
       .then(setKeys)
       .catch(() => setFailed(true));
+    setMore(false);
+    listAgentChanges()
+      .then((found) => {
+        setChanges(found);
+        setMore(found.length === CHANGES_PAGE);
+      })
+      .catch(() => setChangesFailed(true));
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setGroupKeys({});
+    for (const id of ownedIds ? ownedIds.split(",") : []) {
+      listGroupAgentKeys(id)
+        .then((found) => setGroupKeys((prev) => ({ ...prev, [id]: found })))
+        .catch(() => setGroupKeys((prev) => ({ ...prev, [id]: "failed" })));
+    }
+  }, [open, ownedIds]);
 
   useEffect(() => {
     if (made) newKeyRef.current?.scrollIntoView?.({ block: "start" });
@@ -123,9 +198,49 @@ export function AgentAccessDialog({
     try {
       await switchOffAgentKey(key.id);
       setKeys((prev) => (prev ?? []).filter((k) => k.id !== key.id));
+      setGroupKeys((prev) => {
+        const listed = prev[key.workspace_id];
+        if (!Array.isArray(listed)) return prev;
+        return { ...prev, [key.workspace_id]: listed.filter((k) => k.id !== key.id) };
+      });
       if (made?.id === key.id) setMade(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't switch it off. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const undo = async (change: AgentChangeOut, force = false) => {
+    setBusy(change.id);
+    setChangeError(null);
+    setAsking(null);
+    try {
+      const undone = await undoAgentChange(change.id, force);
+      setChanges((prev) => (prev ?? []).map((c) => (c.id === undone.id ? undone : c)));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && !force) {
+        setAsking({ id: change.id, question: undoQuestion(e.detail) });
+      } else setChangeError(e instanceof ApiError ? e.message : "Couldn't undo it. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const showMore = async () => {
+    const last = changes?.[changes.length - 1];
+    if (!last) return;
+    setBusy("more");
+    setChangeError(null);
+    try {
+      const found = await listAgentChanges(last.created_at);
+      setChanges((prev) => {
+        const known = new Set((prev ?? []).map((c) => c.id));
+        return [...(prev ?? []), ...found.filter((c) => !known.has(c.id))];
+      });
+      setMore(found.length === CHANGES_PAGE);
+    } catch (e) {
+      setChangeError(e instanceof ApiError ? e.message : "Couldn't load more. Try again.");
     } finally {
       setBusy(null);
     }
@@ -140,7 +255,8 @@ export function AgentAccessDialog({
         <p className="mt-2 text-sm">
           Let an AI agent such as Claude Code, Codex, Cursor or Claude Desktop build songs,
           scripture, messages and sets for you. It acts as you in one workspace, cannot go live or
-          change members and settings, and what it deletes goes to Recently deleted.
+          change members and settings, what it deletes goes to Recently deleted, and what it changes
+          can be undone below for 30 days.
         </p>
 
         <div className="catalogue-scroll mt-4 max-h-[65vh] overflow-y-auto pr-1">
@@ -159,25 +275,15 @@ export function AgentAccessDialog({
           ) : (
             <ul className="mt-2 space-y-2" data-testid="agent-keys">
               {keys.map((k) => (
-                <li key={k.id} className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="mono truncate text-sm">
-                      {k.name || <KeyHint hint={k.hint} />}
-                    </div>
-                    <div className={SMALL}>
-                      {k.workspace_kind === "personal" ? "Personal" : k.workspace_name} ·{" "}
-                      <KeyHint hint={k.hint} /> · {lastUsedLabel(k.last_used_at)}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy !== null}
-                    onClick={() => switchOff(k)}
-                    className={BUTTON}
-                  >
-                    {busy === k.id ? "Switching off" : "Switch off"}
-                  </button>
-                </li>
+                <KeyRow
+                  key={k.id}
+                  k={k}
+                  lead={k.workspace_kind === "personal" ? "Personal" : k.workspace_name}
+                  tail={lastUsedLabel(k.last_used_at)}
+                  busy={busy === k.id}
+                  disabled={busy !== null}
+                  onSwitchOff={() => switchOff(k)}
+                />
               ))}
             </ul>
           )}
@@ -265,6 +371,122 @@ export function AgentAccessDialog({
               Make a key first: the line then carries it, ready to paste.
             </p>
           )}
+
+          {owned.map((w) => {
+            const listed = groupKeys[w.id];
+            const others = Array.isArray(listed) ? listed.filter((k) => !k.mine) : [];
+            return (
+              <div key={w.id} className="mt-6" data-testid="group-agent-keys">
+                <div className={LABEL}>Other people&apos;s keys in {w.name}</div>
+                {listed === "failed" ? (
+                  <p className={`${SMALL} mt-2 text-[var(--brand-red)]`}>
+                    Couldn&apos;t load. Try again.
+                  </p>
+                ) : listed === undefined ? (
+                  <p className={`${SMALL} mt-2`}>Loading</p>
+                ) : others.length === 0 ? (
+                  <p className={`${SMALL} mt-2`}>No one else has a key.</p>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {others.map((k) => (
+                      <KeyRow
+                        key={k.id}
+                        k={k}
+                        lead={k.person_name}
+                        tail={`${madeLabel(k.created_at)} · ${lastUsedLabel(k.last_used_at)}`}
+                        busy={busy === k.id}
+                        disabled={busy !== null}
+                        onSwitchOff={() => switchOff(k)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+
+          <div className="mt-6">
+            <div className={LABEL}>Recent changes by Agents</div>
+            {changesFailed ? (
+              <p className={`${SMALL} mt-2 text-[var(--brand-red)]`}>
+                Couldn&apos;t load. Try again.
+              </p>
+            ) : changes === null ? (
+              <p className={`${SMALL} mt-2`}>Loading</p>
+            ) : changes.length === 0 ? (
+              <p className={`${SMALL} mt-2`}>No changes by Agents in the last 30 days.</p>
+            ) : (
+              <ul className="mt-2 space-y-2" data-testid="agent-changes">
+                {changes.map((c) => {
+                  const state = changeState(c);
+                  return (
+                    <li key={c.id} data-change={c.id}>
+                      <div className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm">{changeName(c)}</div>
+                          <div className={SMALL}>
+                            {c.target_kind === "item" ? "Item" : "Set"} ·{" "}
+                            {c.workspace_kind === "personal" ? "Personal" : c.workspace_name} ·{" "}
+                            {c.key_name || "Unnamed key"}
+                            {c.mine ? "" : ` · ${c.person_name}`} · {agoLabel(c.created_at)}
+                          </div>
+                        </div>
+                        {state ? (
+                          <span className={`${SMALL} shrink-0`}>{state}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => undo(c)}
+                            className={BUTTON}
+                          >
+                            {busy === c.id ? "Undoing" : "Undo"}
+                          </button>
+                        )}
+                      </div>
+                      {asking?.id === c.id && (
+                        <div className="mt-2 rounded-2xl border border-foreground/20 p-4">
+                          <p className="mono text-xs uppercase leading-relaxed tracking-wider">
+                            {asking.question}
+                          </p>
+                          <div className="mt-3 flex gap-3">
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              onClick={() => undo(c, true)}
+                              className={BUTTON}
+                            >
+                              Undo anyway
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAsking(null)}
+                              className={BUTTON}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {more && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={showMore}
+                className={`${BUTTON} mt-3`}
+              >
+                {busy === "more" ? "Loading" : "Show more"}
+              </button>
+            )}
+            {changeError && (
+              <p className={`${SMALL} mt-3 text-[var(--brand-red)]`}>{changeError}</p>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

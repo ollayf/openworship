@@ -96,3 +96,24 @@ def test_openapi_is_current():
     path = Path(__file__).resolve().parents[2] / "frontend" / "src" / "api" / "openapi.json"
     if path.exists():
         assert json.loads(path.read_text()) == schema, "Run `npm run api:generate` in frontend/"
+
+
+def test_sentry_gets_no_frame_variables_or_request_bodies(monkeypatch):
+    import sentry_sdk
+
+    from app import main
+    from app.settings import get_settings
+
+    started = []
+    monkeypatch.setattr(sentry_sdk, "init", lambda **options: started.append(options))
+    monkeypatch.setattr(get_settings(), "sentry_dsn", "https://key@sentry.example.test/1")
+    main.create_app()
+    assert len(started) == 1
+    assert started[0]["data_collection"] == {"stack_frame_variables": False, "http_bodies": []}
+    assert started[0]["dsn"] == "https://key@sentry.example.test/1"
+
+    from sentry_sdk.client import _get_options
+
+    resolved = _get_options(**started[0])["data_collection"]
+    assert resolved["stack_frame_variables"] is False and resolved["http_bodies"] == []
+    assert _get_options(dsn=None)["data_collection"]["stack_frame_variables"] is True
