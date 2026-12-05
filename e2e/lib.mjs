@@ -1,8 +1,11 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "../frontend/node_modules/playwright/index.mjs";
 import { checkConfig, loadEnv, mustWrite, resolveTarget } from "./target.mjs";
 import { removeAccounts, sessionFor as signInSession, signInExists as accountSignInExists } from "./accounts.mjs";
+import { addViewers, isSignUp, readLedger, removeViewers, signUpAnswer, viewersInProfile, viewersInState } from "./viewers.mjs";
 
 export const target = resolveTarget();
 export const base = target.base;
@@ -101,18 +104,83 @@ export async function loginLink(email, next = "/") {
   return `${base}/auth/callback?token_hash=${encodeURIComponent(hash)}&type=magiclink&next=${encodeURIComponent(next)}`;
 }
 
+export const recordsViewers = supabaseMode && target.writes;
+
+export function recordViewers(ids) {
+  if (!recordsViewers || !ids.length) return 0;
+  return addViewers(ledger, ids);
+}
+
+export const skillProfile = process.env.CLAUDE_BROWSER_PROFILE_DIR?.trim() || join(homedir(), ".claude", "browser-profile");
+const seenFile = `${out}viewers-seen-${target.name}.json`;
+
+export function noteViewersBefore(profile = skillProfile) {
+  if (!recordsViewers || existsSync(seenFile)) return;
+  mkdirSync(out, { recursive: true });
+  writeFileSync(seenFile, JSON.stringify(viewersInProfile(profile, base)));
+}
+
+export function recordViewersSince(profile = skillProfile) {
+  if (!recordsViewers || !existsSync(seenFile)) return null;
+  const seen = new Set(JSON.parse(readFileSync(seenFile, "utf8")));
+  const added = recordViewers(viewersInProfile(profile, base).filter((id) => !seen.has(id)));
+  rmSync(seenFile);
+  return added;
+}
+
 export async function removeTestAccounts() {
-  if (!supabaseMode || !target.writes || !existsSync(ledger)) return { removed: 0, failed: [] };
-  const lines = readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  const { removed, failed, keep } = await removeAccounts(accounts, lines);
+  if (!supabaseMode || !target.writes || !existsSync(ledger)) return { removed: 0, viewers: 0, failed: [] };
+  const lines = readLedger(ledger);
+  const people = await removeAccounts(accounts, lines.filter((l) => !l.anonymous));
+  const viewers = await removeViewers(accounts, lines.filter((l) => l.anonymous));
+  const keep = [...people.keep, ...viewers.keep];
   writeFileSync(ledger, keep.map((l) => JSON.stringify(l) + "\n").join(""));
-  return { removed, failed };
+  return { removed: people.removed, viewers: viewers.removed, failed: [...people.failed, ...viewers.failed] };
 }
 
 export const randomName = (prefix) => `${prefix}-${Date.now()}-${randomBytes(2).toString("hex")}`;
 
+const watched = new WeakSet();
+
+async function viewersOf(ctx) {
+  const state = await ctx.storageState().catch(() => null);
+  recordViewers(viewersInState(state, base));
+}
+
+function watchViewers(ctx) {
+  if (watched.has(ctx)) return ctx;
+  watched.add(ctx);
+  ctx.on("response", (r) => {
+    if (!isSignUp(supabaseUrl, r.request().method(), r.url())) return;
+    r.json()
+      .then((body) => recordViewers([signUpAnswer(r.status(), body)]))
+      .catch(() => {});
+  });
+  const close = ctx.close.bind(ctx);
+  ctx.close = async (...a) => {
+    await viewersOf(ctx);
+    return close(...a);
+  };
+  return ctx;
+}
+
 export async function launch() {
-  return chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  if (!recordsViewers) return browser;
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => watchViewers(await newContext(...a));
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async (...a) => {
+    const page = await newPage(...a);
+    watchViewers(page.context());
+    return page;
+  };
+  const close = browser.close.bind(browser);
+  browser.close = async (...a) => {
+    await Promise.all(browser.contexts().map(viewersOf));
+    return close(...a);
+  };
+  return browser;
 }
 
 export async function signedInPage(browser, p, viewport = { width: 1440, height: 900 }) {

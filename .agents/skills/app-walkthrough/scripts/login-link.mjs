@@ -12,6 +12,7 @@ if (!email.endsWith("@example.test")) {
   console.error("Dev walkthroughs use throwaway @example.test accounts only.");
   process.exit(2);
 }
-const { ensureAccount, loginLink } = await import("../../../../e2e/lib.mjs");
+const { ensureAccount, loginLink, noteViewersBefore } = await import("../../../../e2e/lib.mjs");
+noteViewersBefore();
 await ensureAccount(email, name);
 console.log(await loginLink(email));
