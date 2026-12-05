@@ -135,7 +135,9 @@ const messageText = (await tool(secret, "view", { id: message.id })).content[0].
 check(messageText.includes("] John 10:11 ESV:"), "view of an item gives each slide in words");
 check(viewed.entries[0].section_keys.join() === "Verse 1#0", "view of a set gives each item's section keys");
 
-const shown = JSON.parse((await tool(secret, "view", { id: song.id })).content[0].text.split("The item in full:\n")[1]);
+const songView = await ok(secret, "view", { id: song.id });
+const shown = songView.item;
+check(shown.content.slides.length === 1 && songView.slides[0].words.length > 0 && songView.slides[0].words.startsWith(shown.content.slides[0].lines[0]), "view of an item gives its words and full content in structuredContent too");
 const all = shown.content.slides[0].lines;
 shown.content.slides = [
   { id: "v1a", kind: "lyric", section: "Verse 1", lines: all.slice(0, 2) },

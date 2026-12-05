@@ -32,6 +32,15 @@ SET_VIEW_CHARS = 14_000
 KEYS_CHARS = 400
 TITLE_CHARS = 120
 WARNED_SHOWN = 3
+IDS_SHOWN = 50
+LONG_ITEM_CHARS = 12_000
+WARNED_IN_LONG = 30
+LONG_ITEM = (
+    "This item is long, so its slides are not repeated in words: read them in the item's content."
+)
+VIEW_ITEM = "Call view with this id to read every slide and get a Preview link."
+VIEW_SET = "Call view with this id to check every item and get a Preview link."
+READ_ITEM = "To read an item's slides in words or its full content, call view with that item's id."
 WARNED_LISTED = 10
 WORDS_CHARS = 200
 LIST_CHARS = 14_000
@@ -142,6 +151,11 @@ class UpdateSetArgs(Args):
     items: list[EntryArgs] | None = Field(default=None, max_length=500)
 
 
+def _now(exc: HTTPException) -> object:
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    return (detail.get("current") or {}).get("version", "newer")
+
+
 def _http(exc: HTTPException, field: str | None = None) -> ToolError:
     detail = exc.detail
     message = detail.get("message", "") if isinstance(detail, dict) else str(detail)
@@ -249,7 +263,8 @@ def _instead(version: versions.Version, readable: frozenset[int] | None) -> str:
     close = ", ".join(versions.nearby(version.key, readable))
     return (
         f"The app can't use {version.abbr} either for now, so there is nothing for your person "
-        f"to add there. Versions that load here: {close}."
+        f"to add there. Versions that load here: {close}. More are listed in guide topic "
+        "scripture."
     )
 
 
@@ -497,15 +512,24 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
             warned, WARNED_LISTED
         )
     text += "".join(f"\nNote: {n}" for n in ctx.notes)
-    text += "\nCall view with this id to read every slide and get a Preview link."
+    text += f"\n{VIEW_ITEM}"
     data = {
         "id": str(shown.id),
         "kind": shown.kind,
         "title": shown.title,
         "version": shown.version,
         "slides": len(report),
-        "warnings": [{"n": s["n"], "warnings": s["warnings"]} for s in warned[:WARNED_LISTED]],
+        "warnings": [
+            {
+                "n": s["n"],
+                "label": s["label"],
+                "words": _cut(s["words"], WORDS_CHARS),
+                "warnings": s["warnings"],
+            }
+            for s in warned[:WARNED_LISTED]
+        ],
         "slides_with_warnings": flagged,
+        "next": VIEW_ITEM,
     }
     if ctx.notes:
         data["notes"] = list(ctx.notes)
@@ -538,7 +562,13 @@ def _view_list(ctx: Context, search: str | None) -> Reply:
         line = f"- {title or '(untitled)'} · id {s.id} · version {s.version} · {s.items} items" + (
             " · live now" if s.live else ""
         )
-        row = {"id": str(s.id), "title": title, "version": s.version, "items": s.items}
+        row = {
+            "id": str(s.id),
+            "title": title,
+            "version": s.version,
+            "items": s.items,
+            "live": bool(s.live),
+        }
         if not fits(line, row):
             break
         set_lines.append(line)
@@ -564,16 +594,22 @@ def _view_list(ctx: Context, search: str | None) -> Reply:
         item_rows.append(row)
     lines = [f'Workspace "{ws.name}" ({ws.kind}).', f"Sets ({all_sets}):", *set_lines]
     lines += [f"Items ({all_items}):", *item_lines]
+    cut = None
     if len(set_rows) < all_sets or len(item_rows) < all_items:
-        lines.append(
+        cut = (
             f"Listed {len(set_rows)} of {all_sets} sets and {len(item_rows)} of {all_items} "
             "items: search to narrow it."
         )
-    data = {
+        lines.append(cut)
+    data: dict[str, Any] = {
         "workspace": {"id": str(ws.id), "name": ws.name, "kind": ws.kind},
+        "sets_total": all_sets,
+        "items_total": all_items,
         "sets": set_rows,
         "items": item_rows,
     }
+    if cut:
+        data["cut"] = cut
     return Reply("\n".join(lines), data)
 
 
@@ -588,21 +624,33 @@ def _view_item(ctx: Context, item: Item) -> Reply:
     url = preview.url("item", item.id)
     note = layout.note(_font_scale(ctx.access, shown.kind))
     full = shown.model_dump(mode="json")
+    whole = json.dumps(full, ensure_ascii=False)
     keys = section_keys(shown.content.get("slides") or [])
+    data: dict[str, Any] = {"item": full, "section_keys": keys}
+    if len(whole) <= LONG_ITEM_CHARS:
+        slides = f"Slides in words:\n{_report_text(report)}"
+        data["slides"] = [{**r, "words": _cut(r["words"], WORDS_CHARS)} for r in report]
+    else:
+        warned = [r for r in report if r["warnings"]]
+        listed = warned[:WARNED_IN_LONG]
+        slides = f"{LONG_ITEM} {len(warned)} slides have warnings"
+        slides += f" (the first {len(listed)} listed):" if len(listed) < len(warned) else ":"
+        for r in listed:
+            slides += f"\n  {r['n']}. [{r['label']}]" + "".join(
+                f"\n     ! {w}" for w in r["warnings"]
+            )
+        data["slides_left_out"] = LONG_ITEM
+        data["slides_with_warnings"] = len(warned)
+        data["slides"] = [{k: r[k] for k in ("n", "id", "label", "warnings")} for r in listed]
     text = (
         f'[{shown.kind}] "{shown.title}" · id {shown.id} · version {shown.version}\n'
         f"Section keys: {', '.join(keys) or 'none'}\n"
-        f"Slides in words:\n{_report_text(report)}\n{note}\n"
+        f"{slides}\n{note}\n"
         f"Preview link (read-only, no account, valid one hour): {url}\n"
-        f"The item in full:\n{json.dumps(full, ensure_ascii=False)}"
+        f"The item in full:\n{whole}"
     )
-    data = {
-        "item": {k: full[k] for k in ("id", "kind", "title", "version")},
-        "section_keys": keys,
-        "slides": [{k: r[k] for k in ("n", "id", "label", "warnings")} for r in report],
-        "warnings_note": note,
-        "preview_url": url,
-    }
+    data["warnings_note"] = note
+    data["preview_url"] = url
     return Reply(text, data)
 
 
@@ -662,6 +710,10 @@ def _entry(ctx: Context, n: int, entry: Any, item: ItemOut) -> tuple[str, dict[s
             line += f"; and {len(flagged) - len(some)} more slides (view the item for all)"
         data["slides_with_warnings"] = len(flagged)
         data["warned_slides"] = [r["n"] for r in some]
+        data["warnings"] = [
+            {"n": r["n"], "warning": r["warnings"][0], "more_on_this_slide": len(r["warnings"]) - 1}
+            for r in some
+        ]
     return line, data
 
 
@@ -676,7 +728,7 @@ def _view_set(ctx: Context, s: Set, start: int = 1) -> Reply:
     lines = [
         head,
         f"Preview link (read-only, no account, valid one hour): {url}",
-        "To read an item's slides in words or its full content, call view with that item's id.",
+        READ_ITEM,
     ]
     entries: list[dict[str, Any]] = []
     used = 0
@@ -692,13 +744,16 @@ def _view_set(ctx: Context, s: Set, start: int = 1) -> Reply:
         n += 1
     last = start + len(entries) - 1
     more = last < total
+    paging = None
     if not entries:
-        lines.append(f"This set has {total} items: start {start} is past the end.")
+        paging = f"This set has {total} items: start {start} is past the end."
     elif more:
-        lines.append(
+        paging = (
             f"Items {start}-{last} of {total} are listed: call view with this id and start "
             f"{last + 1} for the next ones."
         )
+    if paging:
+        lines.append(paging)
     note = layout.note()
     lines.append(note)
     data = {
@@ -713,7 +768,10 @@ def _view_set(ctx: Context, s: Set, start: int = 1) -> Reply:
         "entries": entries,
         "next_start": last + 1 if more else None,
         "warnings_note": note,
+        "read_item": READ_ITEM,
     }
+    if paging:
+        data["paging"] = paging
     return Reply("\n".join(lines), data)
 
 
@@ -900,13 +958,14 @@ def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
         error = _http(exc, "version" if exc.status_code == 409 else "content")
         if exc.status_code == 409:
             error.message = (
-                f"{error.message.split('. Your copy')[0]}. It is now version {item.version}: "
+                f"{error.message.split('. Your copy')[0]}. It is now version {_now(exc)}: "
                 "view it again and redo your change on that version."
             )
             error.log_message = error.message
         raise error from exc
     reply = _item_reply(ctx, shown, "Saved")
     reply.text += f"\n{changes.said(kept)}"
+    reply.data["undo"] = changes.said(kept)
     return reply
 
 
@@ -918,14 +977,21 @@ def run_delete_item(ctx: Context, args: IdArgs) -> Reply:
     version = item.version
     items.delete(ctx.db, ctx.access.user, item.id)
     changes.note(ctx.db, ctx.access, ctx.key, "item", args.id, title, version, "deleted")
-    text = f'Moved "{title}" to Recently deleted. {RESTORE}'
+    text = f'Moved "{title}" (id {args.id}) to Recently deleted. {RESTORE}'
     if used:
         text += f" It was in {len(used)} sets, which no longer show it: " + ", ".join(
             f'"{s.title}" ({s.id})' for s in used
         )
     return Reply(
         text,
-        {"id": str(args.id), "deleted": True, "was_in_sets": [str(s.id) for s in used]},
+        {
+            "id": str(args.id),
+            "title": title,
+            "deleted": True,
+            "was_in_sets": [str(s.id) for s in used],
+            "was_in_set_titles": [s.title for s in used],
+            "restore": RESTORE,
+        },
     )
 
 
@@ -953,16 +1019,22 @@ def _entries(ctx: Context, wanted: list[EntryArgs]) -> list[EntryIn]:
 
 
 def _set_reply(shown: SetOut, verb: str) -> Reply:
+    ids = [str(e.item_id) for e in shown.entries]
+    more = len(ids) - IDS_SHOWN
+    listed = ", ".join(ids[:IDS_SHOWN]) + (f" and {more} more" if more > 0 else "")
+    data: dict[str, Any] = {
+        "id": str(shown.id),
+        "title": shown.title,
+        "version": shown.version,
+        "items": ids[:IDS_SHOWN],
+        "next": VIEW_SET,
+    }
+    if more > 0:
+        data["items_not_shown"] = more
     return Reply(
         f'{verb} set "{shown.title}" (id {shown.id}, version {shown.version}) with '
-        f"{len(shown.entries)} items. Call view with this id to check every slide and get a "
-        "Preview link.",
-        {
-            "id": str(shown.id),
-            "title": shown.title,
-            "version": shown.version,
-            "items": [str(e.item_id) for e in shown.entries],
-        },
+        f"{len(shown.entries)} items: {listed or 'none'}. {VIEW_SET}",
+        data,
     )
 
 
@@ -1008,13 +1080,14 @@ def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
         error = _http(exc, "version" if exc.status_code == 409 else "items")
         if exc.status_code == 409:
             error.message = (
-                f"{error.message.split('. Your copy')[0]}. It is now version {current.version}: "
+                f"{error.message.split('. Your copy')[0]}. It is now version {_now(exc)}: "
                 "view it again and redo your change on that version."
             )
             error.log_message = error.message
         raise error from exc
     reply = _set_reply(shown, "Saved")
     reply.text += f" {changes.said(kept)}"
+    reply.data["undo"] = changes.said(kept)
     return reply
 
 
@@ -1026,8 +1099,14 @@ def run_delete_set(ctx: Context, args: IdArgs) -> Reply:
     sets.delete(ctx.db, ctx.access.user, s.id)
     changes.note(ctx.db, ctx.access, ctx.key, "set", args.id, title, version, "deleted")
     return Reply(
-        f'Moved set "{title}" to Recently deleted. Its items stay. {RESTORE}',
-        {"id": str(args.id), "deleted": True},
+        f'Moved set "{title}" (id {args.id}) to Recently deleted. Its items stay. {RESTORE}',
+        {
+            "id": str(args.id),
+            "title": title,
+            "deleted": True,
+            "items_stay": True,
+            "restore": RESTORE,
+        },
     )
 
 

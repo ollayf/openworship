@@ -10,7 +10,8 @@ from app.settings import get_settings
 NIV_REFUSED = "NIV isn't available with this server's YouVersion key. Pick another version."
 NIV_TOLD = (
     f"{NIV_REFUSED} The app can't use NIV either for now, so there is nothing for your person "
-    "to add there. Versions that load here: ASV, NLT, ESV, NRSVCE, NKJV."
+    "to add there. Versions that load here: ESV, NKJV, NLT, KJV, ASV. More are listed in guide "
+    "topic scripture."
 )
 
 
@@ -192,7 +193,10 @@ def test_reading_the_list_stops_before_the_host_would(youversion, clock):
 def test_a_refused_version_names_close_ones_that_load(monkeypatch):
     from app.features.scripture import versions
 
-    assert versions.nearby("NIV", frozenset({12, 3034})) == ["ASV", "BSB", "NLT", "ESV", "NRSVCE"]
-    assert versions.nearby("NIV", None) == ["NLT", "ESV", "NRSVCE", "NKJV", "KJV"]
+    everyday = ["ESV", "NKJV", "NLT", "KJV"]
+    assert versions.nearby("NIV", frozenset({12, 3034})) == [*everyday, "BSB"]
+    assert versions.nearby("NIV", frozenset({12})) == [*everyday, "ASV"]
+    assert versions.nearby("NIV", None) == [*everyday, "NRSVCE"]
+    assert versions.nearby("ESV", None)[:3] == ["NKJV", "NLT", "KJV"]
     assert versions.nearby("NVI", None) == ["RV1960", "NTV", "PDT", "NLT", "ESV"]
     assert versions.nearby("yv:43", None)[:2] == ["CUNPS", "PCBS"]
