@@ -276,3 +276,24 @@ def test_words_that_look_like_numbers_are_kept(ada):
     big = song("Big")
     big["content"]["template"]["fontScale"] = 1e300
     assert ada.post(f"/api/workspaces/{ada.personal}/items", json=big).status_code == 201
+
+
+def test_a_scripture_item_keeps_its_import_settings(ada):
+    content = {
+        "slides": [{"id": "s1", "kind": "scripture", "lines": ["x"], "reference": "John 3:16"}],
+        "versesPerSlide": 3,
+        "keepLineBreaks": True,
+    }
+    r = ada.post(
+        f"/api/workspaces/{ada.personal}/items",
+        json={"kind": "scripture", "title": "S", "content": content},
+    )
+    assert r.status_code == 201, r.text
+    kept = ada.get(f"/api/items/{r.json()['id']}").json()["content"]
+    assert kept["versesPerSlide"] == 3 and kept["keepLineBreaks"] is True
+    for bad in (0, 11):
+        r = ada.post(
+            f"/api/workspaces/{ada.personal}/items",
+            json={"kind": "scripture", "title": "S", "content": {**content, "versesPerSlide": bad}},
+        )
+        assert r.status_code in (400, 422), bad

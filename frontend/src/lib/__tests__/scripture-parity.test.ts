@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { canonicalVersion, versionForAbbr } from "@/lib/bible";
+import { canonicalVersion, parseReference, splitReferences, versionForAbbr } from "@/lib/bible";
 import { importBlocks, joinBlocks, legacyImportBlock, versionNames } from "@/lib/scripture-import";
 import { parseScriptureFromText, versionTextToSlides } from "@/lib/slide-text";
 import type { Slide } from "@/lib/types";
@@ -115,5 +115,29 @@ describe("the scripture documents the backend must match", () => {
       writeFileSync(file, JSON.stringify(built, null, 1) + "\n");
     }
     expect(built).toEqual(JSON.parse(readFileSync(file, "utf8")));
+  });
+});
+
+describe("the references the backend must read the same way", () => {
+  it("splits and reads each reference as the backend does", () => {
+    const cases = JSON.parse(readFileSync(`${DIR}/references.json`, "utf8")) as {
+      split: Record<string, string[]>;
+      parse: Record<string, (number | boolean)[] | null>;
+    };
+    for (const [given, expected] of Object.entries(cases.split)) {
+      expect(splitReferences(given), given).toEqual(expected);
+    }
+    for (const [given, expected] of Object.entries(cases.parse)) {
+      const found = parseReference(given);
+      const shown = found && [
+        found.bookId,
+        found.startChapter,
+        found.startVerse,
+        found.endChapter,
+        found.endVerse,
+        found.wholeChapter,
+      ];
+      expect(shown, given).toEqual(expected);
+    }
   });
 });

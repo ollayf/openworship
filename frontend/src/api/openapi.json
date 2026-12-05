@@ -2341,6 +2341,27 @@
         }
       }
     },
+    "/api/scripture/versions": {
+      "get": {
+        "tags": [
+          "scripture"
+        ],
+        "summary": "Readable",
+        "operationId": "readable_api_scripture_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadableOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/scripture/youversion/{path}": {
       "get": {
         "tags": [
@@ -5055,6 +5076,29 @@
           "settings"
         ],
         "title": "PublicSet"
+      },
+      "ReadableOut": {
+        "properties": {
+          "youversion": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Youversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "youversion"
+        ],
+        "title": "ReadableOut"
       },
       "ScreenView": {
         "properties": {

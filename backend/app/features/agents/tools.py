@@ -225,27 +225,31 @@ def _set_in_workspace(ctx: Context, set_id: uuid.UUID) -> Set:
 
 def _keys(args: ScriptureArgs) -> list[str]:
     found: list[str] = []
+    readable = scripture_service.readable_youversion()
     for i, wanted in enumerate(args.versions):
         version = versions.resolve(wanted)
         where = f"scripture.versions.{i}"
         if version is None:
-            known = (
-                "ESV, KJV, NKJV, NLT, NIV or a YouVersion key such as yv:111"
-                if scripture_service.youversion_ready()
-                else "ESV, KJV, NKJV or NLT (guide topic 'scripture' lists every version "
-                "that works on this server)"
-            )
             raise ToolError(
-                f"Unknown version {wanted!r}. Use an abbreviation such as {known}",
+                f"Unknown version {wanted!r}. Use an abbreviation such as "
+                f"{', '.join(versions.examples(readable))} (guide topic 'scripture' lists every "
+                "version that works on this server)",
                 field=where,
                 log_message="Unknown version",
             )
-        if version.yv_id is not None and not scripture_service.youversion_ready():
+        if version.yv_id is not None and not readable:
             raise ToolError(
                 f"{version.abbr} is read from YouVersion, which isn't set up on this server. "
                 "Pick a version that isn't on YouVersion, such as ESV, KJV, NKJV or NLT.",
                 "unavailable",
                 where,
+            )
+        if version.yv_id is not None and version.yv_id not in (readable or ()):
+            raise ToolError(
+                versions.refused_message(version.key),
+                "unavailable",
+                where,
+                log_message="Version not available with this key",
             )
         if version.key in found:
             raise ToolError("Give two different versions", field=where)
@@ -288,14 +292,17 @@ def _fetching(where: str) -> Callable[[passages.PassageError], ToolError]:
 def _scripture_content(ctx: Context, args: ScriptureArgs) -> builder.Built:
     if not args.references:
         raise ToolError("Give at least one reference", field="scripture.references")
-    total = sum(
-        _check_reference(ref, f"scripture.references.{i}") for i, ref in enumerate(args.references)
-    )
+    refs: list[str] = []
+    total = 0
+    for i, given in enumerate(args.references):
+        for ref in passages.split_references(given):
+            total += _check_reference(ref, f"scripture.references.{i}")
+            refs.append(ref)
     _check_chapters(total, "scripture.references")
     keys = _keys(args)
     try:
         return builder.scripture_item(
-            ctx.fetch, args.references, keys, args.verses_per_slide, args.keep_line_breaks
+            ctx.fetch, refs, keys, args.verses_per_slide, args.keep_line_breaks
         )
     except passages.PassageError as exc:
         raise _fetching("scripture.references")(exc) from exc
@@ -338,19 +345,24 @@ def _expand_message(
         if i not in wanted:
             out.append(slide)
             continue
-        ref = slides[i]["passage"]
         where = f"content.slides.{i}.passage"
-        total += _check_reference(ref, where)
-        _check_chapters(total, where)
-        try:
-            built, _ = builder.message_passage(
-                ctx.fetch, others + fetched, ref, keys, args.verses_per_slide, args.keep_line_breaks
-            )
-        except passages.PassageError as exc:
-            raise _fetching(where)(exc) from exc
-        out.extend(built)
-        fetched.extend(built)
-        imports.append(ref)
+        for ref in passages.split_references(slides[i]["passage"]):
+            total += _check_reference(ref, where)
+            _check_chapters(total, where)
+            try:
+                built, _ = builder.message_passage(
+                    ctx.fetch,
+                    others + fetched,
+                    ref,
+                    keys,
+                    args.verses_per_slide,
+                    args.keep_line_breaks,
+                )
+            except passages.PassageError as exc:
+                raise _fetching(where)(exc) from exc
+            out.extend(built)
+            fetched.extend(built)
+            imports.append(ref)
     expanded = {**checked, "slides": out}
     if len(keys) > 1:
         expanded["versions"] = keys
@@ -440,7 +452,7 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
 
 
 def run_guide(ctx: Context, args: GuideArgs) -> Reply:
-    text, data = guide.render(args.topic, scripture_service.youversion_ready())
+    text, data = guide.render(args.topic, scripture_service.readable_youversion())
     return Reply(text, data)
 
 

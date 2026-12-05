@@ -120,3 +120,22 @@ def test_section_keys_match_the_apps():
     cases = json.loads((here / "sections.json").read_text())
     expected = json.loads((here / "sections-expected.json").read_text())
     assert {name: section_keys(slides) for name, slides in cases.items()} == expected
+
+
+def test_references_are_split_and_read_as_the_app_reads_them():
+    from app.features.scripture.passages import parse_reference, split_references
+
+    cases = json.loads((FIXTURES / "references.json").read_text())
+    for given, expected in cases["split"].items():
+        assert split_references(given) == expected, given
+    for given, expected in cases["parse"].items():
+        found = parse_reference(given)
+        shown = found and [
+            found.book_id,
+            found.start_chapter,
+            found.start_verse,
+            found.end_chapter,
+            found.end_verse,
+            found.whole_chapter,
+        ]
+        assert shown == expected, given
