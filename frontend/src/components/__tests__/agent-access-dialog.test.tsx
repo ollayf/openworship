@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { AgentChangeOut, GroupAgentKeyOut, MeOut, WorkspaceOut } from "@/api/types";
+import type {
+  AgentChangeOut,
+  AgentKeyMade,
+  GroupAgentKeyOut,
+  MeOut,
+  WorkspaceOut,
+} from "@/api/types";
 
 const calls = vi.hoisted(() => ({
   listAgentKeys: vi.fn(),
@@ -9,6 +15,7 @@ const calls = vi.hoisted(() => ({
   listAgentChanges: vi.fn(),
   switchOffAgentKey: vi.fn(),
   undoAgentChange: vi.fn(),
+  makeAgentKey: vi.fn(),
 }));
 
 vi.mock("@/lib/agent-access", async (real) => ({
@@ -375,6 +382,84 @@ describe("Agent access dialog", () => {
     expect(
       [...document.querySelectorAll("button")].some((b) => b.textContent === "Show more"),
     ).toBe(false);
+  });
+
+  it("asks before closing while a new key is on show, until it is copied", async () => {
+    const made: AgentKeyMade = {
+      id: "k-new",
+      workspace_id: "p1",
+      workspace_name: "Personal",
+      workspace_kind: "personal",
+      name: "",
+      hint: "owk_Newk…ewKe",
+      created_at: NOW,
+      last_used_at: null,
+      secret: "owk_" + "N".repeat(43),
+    };
+    calls.makeAgentKey.mockResolvedValue(made);
+    const closed = vi.fn();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const escape = () =>
+      act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+    const closeButton = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
+        (b) => b.textContent === "Close",
+      )!;
+    const showFor = async () => {
+      await act(async () => root.render(<AgentAccessDialog open onOpenChange={closed} />));
+      await act(async () => {});
+    };
+
+    await showFor();
+    await escape();
+    expect(closed).toHaveBeenCalledWith(false);
+    closed.mockClear();
+
+    await press(button("Make key"));
+    expect(document.querySelector("[data-testid=new-key]")).not.toBeNull();
+    await escape();
+    expect(closed).not.toHaveBeenCalled();
+    expect(asking()?.textContent).toContain("Close without copying the key?");
+    expect(asking()?.textContent).toContain("Your new key won't be shown again.");
+    await press(button("Cancel", asking()!));
+    expect(asking()).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-testid=new-key]")?.textContent).toContain(made.secret);
+
+    await press(closeButton());
+    expect(closed).not.toHaveBeenCalled();
+    await press(button("Close", asking()!));
+    expect(closed).toHaveBeenCalledWith(false);
+    closed.mockClear();
+
+    await press(
+      document.querySelector<HTMLButtonElement>(
+        "[data-testid=new-key] button[aria-label='Copy key']",
+      )!,
+    );
+    expect(writeText).toHaveBeenCalledWith(made.secret);
+    await escape();
+    expect(asking()).toBeNull();
+    expect(closed).toHaveBeenCalledWith(false);
+  });
+
+  it("opens with the chosen Group in Make a key", async () => {
+    signIn(workspace("p1", "personal", "owner"), workspace("g1", "group", "admin", "Band"));
+    await act(async () =>
+      root.render(<AgentAccessDialog open onOpenChange={() => {}} startWorkspaceId="g1" />),
+    );
+    await act(async () => {});
+    const picked = document.querySelector<HTMLSelectElement>("select[aria-label=Workspace]")!;
+    expect(picked.value).toBe("g1");
+    expect(picked.selectedOptions[0].textContent).toBe("Band");
+  });
+
+  it("says the five-key limit is per person", async () => {
+    await show();
+    expect(part("Make a key").textContent).toContain("Up to 5 keys of your own per workspace.");
   });
 
   it("offers no more when the first page is not full", async () => {
