@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 
 const calls = [];
 globalThis.fetch = async (url, init = {}) => {
@@ -33,7 +34,16 @@ test("no helper can change data on prod", async () => {
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
     await assert.rejects(lib.api(method, "/workspaces/x/items", "token", {}), /Refused on prod/);
   }
-  assert.deepEqual(await lib.removeTestAccounts(), { removed: 0, failed: [] });
+  assert.deepEqual(await lib.removeTestAccounts(), { removed: 0, viewers: 0, failed: [] });
+});
+
+test("no anonymous sign-in is recorded or looked for on prod", () => {
+  assert.equal(lib.recordsViewers, false);
+  assert.equal(lib.recordViewers(["0b3c2f6e-1d2a-4c5b-8e9f-0a1b2c3d4e5f"]), 0);
+  assert.equal(existsSync(lib.ledger), false);
+  lib.noteViewersBefore();
+  assert.equal(lib.recordViewersSince(), null);
+  assert.equal(existsSync(lib.ledger), false);
 });
 
 test("only the config was fetched", () => {

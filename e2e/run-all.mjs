@@ -22,9 +22,9 @@ try {
   }
 } finally {
   if (supabaseMode && target.writes) {
-    const { removed, failed: left } = await removeTestAccounts();
+    const { removed, viewers, failed: left } = await removeTestAccounts();
     if (left.length) failed = true;
-    console.log(`\nRemoved ${removed} test accounts${left.length ? `; could not remove ${left.join(", ")}` : ""}`);
+    console.log(`\nRemoved ${removed} test accounts and ${viewers} anonymous sign-ins${left.length ? `; could not remove ${left.join(", ")}` : ""}`);
   }
 }
 process.exit(failed ? 1 : 0);
