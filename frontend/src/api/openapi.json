@@ -3580,7 +3580,9 @@
             "enum": [
               "made",
               "changed",
-              "deleted"
+              "deleted",
+              "link_on",
+              "link_off"
             ],
             "title": "Action"
           },
@@ -3634,6 +3636,11 @@
               }
             ],
             "title": "Undone At"
+          },
+          "set_link_on": {
+            "type": "boolean",
+            "title": "Set Link On",
+            "default": false
           }
         },
         "type": "object",

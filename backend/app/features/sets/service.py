@@ -127,7 +127,14 @@ def summaries(db: Session, access: Access, q: str | None, limit: int) -> tuple[S
         LiveSession.last_change_at >= idle,
     )
     rows = db.execute(
-        select(Set.id, Set.title, Set.version, entries.label("items"), live.label("live"))
+        select(
+            Set.id,
+            Set.title,
+            Set.version,
+            entries.label("items"),
+            live.label("live"),
+            exists().where(SetLink.set_id == Set.id).label("linked"),
+        )
         .where(*where)
         .order_by(Set.created_at.desc())
         .limit(limit)

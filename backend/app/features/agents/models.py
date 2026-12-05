@@ -28,7 +28,10 @@ class AgentChange(Base):
     __tablename__ = "agent_changes"
     __table_args__ = (
         CheckConstraint("target_kind in ('item','set')", name="agent_changes_target_kind"),
-        CheckConstraint("action in ('made','changed','deleted')", name="agent_changes_action"),
+        CheckConstraint(
+            "action in ('made','changed','deleted','link_on','link_off')",
+            name="agent_changes_action",
+        ),
         Index("agent_changes_workspace", "workspace_id", "created_at"),
         Index("agent_changes_created", "created_at"),
         Index("agent_changes_target", "target_id", "created_at"),
