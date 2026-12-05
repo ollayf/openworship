@@ -200,3 +200,34 @@ def test_a_refused_version_names_close_ones_that_load(monkeypatch):
     assert versions.nearby("ESV", None)[:3] == ["NKJV", "NLT", "KJV"]
     assert versions.nearby("NVI", None) == ["RV1960", "NTV", "PDT", "NLT", "ESV"]
     assert versions.nearby("yv:43", None)[:2] == ["CUNPS", "PCBS"]
+
+
+def test_the_editors_lookup_waits_out_a_busy_bible_service(ada, monkeypatch):
+    answers = [429, 429, 200]
+    asked: list[str] = []
+    waited: list[float] = []
+
+    def get(url, **kwargs):
+        asked.append(url)
+        status = answers.pop(0) if answers else 429
+        return httpx.Response(status, json=[{"verse": 16, "text": "For God so loved the world"}])
+
+    monkeypatch.setattr(scripture_service.httpx, "get", get)
+    monkeypatch.setattr(scripture_service.time, "sleep", waited.append)
+    r = ada.get("/api/scripture/bolls/get-text/ESV/43/3/")
+    assert r.status_code == 200 and "loved the world" in r.text
+    assert len(asked) == 3 and waited == [0.5, 1.5]
+    r = ada.get("/api/scripture/bolls/get-text/ESV/43/4/")
+    assert r.status_code == 429
+    assert len(asked) == 6
+
+
+def test_a_busy_youversion_is_asked_again_before_the_editor_is_told(ada, youversion, monkeypatch):
+    waited: list[float] = []
+    monkeypatch.setattr(scripture_service.time, "sleep", waited.append)
+    youversion.passage_status = 429
+    r = ada.get("/api/scripture/youversion/bibles/12/passages/JHN.3")
+    assert r.status_code == 429
+    assert waited == [0.5, 1.5]
+    passages_asked = [url for url, _ in youversion.asked if "/passages/" in url]
+    assert len(passages_asked) == 3

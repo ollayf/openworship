@@ -28,9 +28,10 @@ def readable(response: Response) -> ReadableOut:
 
 @router.get("/youversion/{path:path}")
 def youversion(path: str, request: Request, user: CurrentUser) -> Response:
-    return _response(service.youversion(path, dict(request.query_params)))
+    params = dict(request.query_params)
+    return _response(service.patiently(lambda: service.youversion(path, params)))
 
 
 @router.get("/bolls/{path:path}")
 def bolls(path: str, user: CurrentUser) -> Response:
-    return _response(service.bolls(path))
+    return _response(service.patiently(lambda: service.bolls(path)))

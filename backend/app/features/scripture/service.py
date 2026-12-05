@@ -1,12 +1,13 @@
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import httpx
 from fastapi import HTTPException
 
-from app.features.scripture import versions
+from app.features.scripture import passages, versions
 from app.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -128,6 +129,15 @@ def bolls(path: str, timeout: float = 20) -> tuple[int, bytes, str]:
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Lookup failed. Try again in a moment.") from exc
     return _relay(res)
+
+
+def patiently(fetch: Callable[[], tuple[int, bytes, str]]) -> tuple[int, bytes, str]:
+    for pause in passages.RETRY_PAUSES:
+        found = fetch()
+        if found[0] != 429:
+            return found
+        time.sleep(pause)
+    return fetch()
 
 
 def live_get(
