@@ -26,6 +26,20 @@ async function rpc(secret, method, params = {}, extra = {}) {
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }
 
+async function rpcWithId(secret, id, method) {
+  const r = await fetch(`${base}/api/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${secret}`,
+      "MCP-Protocol-Version": VERSION,
+      "Mcp-Method": method,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params: {} }),
+  });
+  return { status: r.status, body: await r.json() };
+}
+
 async function tool(secret, name, args = {}) {
   const r = await rpc(secret, "tools/call", { name, arguments: args });
   if (r.status !== 200 || !r.body.result) throw new Error(`${name}: ${r.status} ${JSON.stringify(r.body)}`);
@@ -167,7 +181,7 @@ check(others.length === 1 && others[0].person_name === "Ben Agent" && !JSON.stri
 const refused = await fetch(`${base}/api/workspaces/${band.id}/agent-keys`, { headers: { Authorization: `Bearer ${ben.token}` } });
 check(refused.status === 403, "an Admin can't list other people's keys");
 
-const { page } = await signedInPage(browser, ada);
+const { ctx: adaContext, page } = await signedInPage(browser, ada);
 await page.goto(base + "/", { waitUntil: "networkidle" });
 await page.getByRole("button", { name: /^settings$/i }).first().waitFor(WAIT).catch(() => {});
 const keys = await api("GET", "/agent-keys", ada.token);
@@ -216,8 +230,75 @@ if (await settings.count()) {
   await songRow.getByText(/^undone$/i).waitFor(WAIT);
   const back = await api("GET", `/items/${song.id}`, ada.token);
   check(back.title === "Holy, Holy, Holy" && back.content.slides.length === 1 && back.content.slides[0].lines.length === 10, "Undo anyway puts the item back as it was before the agent's change");
+
+  const shownBefore = await page.getByTestId("new-key").innerText();
+  await page.getByRole("button", { name: /make key/i }).click(WAIT);
+  await page.waitForFunction((before) => document.querySelector("[data-testid=new-key]")?.innerText !== before, shownBefore, WAIT);
+  const leave = page.getByRole("alertdialog");
+  await page.keyboard.press("Escape");
+  await leave.waitFor(WAIT);
+  check((await leave.innerText()).toLowerCase().includes("won't be shown again"), "Escape asks before closing over a new key");
+  await leave.getByRole("button", { name: /^cancel$/i }).click(WAIT);
+  await leave.waitFor({ state: "detached", ...WAIT });
+  await page.mouse.click(4, 4);
+  await leave.waitFor(WAIT);
+  await leave.getByRole("button", { name: /^cancel$/i }).click(WAIT);
+  await leave.waitFor({ state: "detached", ...WAIT });
+  check(await page.getByTestId("new-key").isVisible(), "a click outside asks too, and Cancel keeps the new key on show");
+  await adaContext.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  await page.getByTestId("new-key").getByRole("button", { name: /copy key/i }).click(WAIT);
+  await page.getByTestId("new-key").locator("svg.lucide-check").waitFor(WAIT);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("new-key").waitFor({ state: "detached", ...WAIT });
+  check((await leave.count()) === 0, "once the key is copied, Escape closes without asking");
+  await page.keyboard.press("Escape");
 } else {
   check(false, "Settings opens from the home page");
+}
+
+async function groupAgentAccess(who, role) {
+  const { page: p } = await signedInPage(browser, who);
+  await p.goto(base + "/", { waitUntil: "networkidle" });
+  await p.getByRole("button", { name: /^personal/i }).first().click(WAIT);
+  await p.locator("[role=menuitem]", { hasText: "Agent Band" }).click(WAIT);
+  await p.getByRole("button", { name: /^manage$/i }).click(WAIT);
+  const panel = p.getByRole("dialog");
+  await panel.getByRole("button", { name: /leave group|delete group/i }).waitFor(WAIT);
+  const row = panel.getByText(/^agent access$/i);
+  if (role === "member") {
+    check((await row.count()) === 0, "a plain Member's group dialog has no Agent access");
+    return;
+  }
+  await row.waitFor(WAIT);
+  await panel.getByRole("button", { name: /^manage$/i }).click(WAIT);
+  const picked = p.getByRole("combobox", { name: "Workspace" });
+  await picked.waitFor(WAIT);
+  check((await picked.inputValue()) === band.id, `a Group's ${role} opens Agent access from the open Group, with the Group chosen`);
+  await p.close();
+}
+await groupAgentAccess(ada, "Owner");
+await groupAgentAccess(ben, "Admin");
+const cy = await person(`agent-cy-${Date.now()}@example.test`, "Cy Agent");
+const memberInvite = await api("POST", `/workspaces/${band.id}/invitations`, ada.token, { role: "member" });
+await api("POST", `/invitations/${memberInvite.code}/accept`, cy.token);
+await groupAgentAccess(cy, "member");
+
+const newcomer = await person(`agent-new-${Date.now()}@example.test`, "New Agent");
+for (const [layout, viewport] of [["desktop", undefined], ["phone", { width: 390, height: 844 }]]) {
+  const { page: p } = await signedInPage(browser, newcomer, viewport);
+  await p.goto(base + "/", { waitUntil: "networkidle" });
+  if (layout === "desktop") {
+    await p.getByRole("button", { name: /^settings$/i }).click(WAIT);
+    await p.getByRole("dialog").getByRole("button", { name: /^manage$/i }).click(WAIT);
+    await p.getByRole("button", { name: /make key/i }).waitFor(WAIT);
+    check(true, "a new person with an empty library reaches Agent access from the first-time home");
+  } else {
+    await p.getByRole("link", { name: /^settings$/i }).click(WAIT);
+    await p.waitForURL(/tab=settings/, WAIT);
+    await p.getByRole("button", { name: /^sign out$/i }).waitFor(WAIT);
+    check(true, "on the phone the first-time home opens the Settings tab");
+  }
+  await p.close();
 }
 
 const second = await api("POST", "/agent-keys", ben.token, { workspace_id: band.id, name: "Ben's second" });
@@ -234,4 +315,50 @@ await api("DELETE", `/workspaces/${band.id}`, ada.token);
 await api("DELETE", `/agent-keys/${made.id}`, ada.token);
 const off = await rpc(secret, "tools/call", { name: "view", arguments: {} });
 check(off.status === 401, "a switched-off key stops working");
+
+const offInit = await fetch(`${base}/api/mcp`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }),
+});
+check(offInit.status === 401 && (offInit.headers.get("www-authenticate") ?? "").includes('error="invalid_token"'), "a refused key gets a Bearer challenge");
+const discovery = [
+  "/.well-known/oauth-protected-resource/api/mcp",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-authorization-server/api/mcp",
+  "/.well-known/oauth-authorization-server",
+  "/.well-known/openid-configuration/api/mcp",
+  "/.well-known/openid-configuration",
+];
+const answered = [];
+for (const path of discovery) {
+  const r = await fetch(`${base}${path}`, { headers: { "MCP-Protocol-Version": "2025-06-18" } });
+  const json = (r.headers.get("content-type") ?? "").includes("application/json");
+  answered.push(`${path} ${r.status} ${json && (await r.json()).error}`);
+}
+const wrong = answered.filter((a) => !a.endsWith(" 404 not_found"));
+check(wrong.length === 0, `OAuth discovery answers a JSON 404, not the app page${wrong.length ? `: ${wrong.join(", ")}` : ""}`);
+const registered = await fetch(`${base}/register`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+  body: JSON.stringify({ client_name: "e2e", redirect_uris: ["http://localhost:1/cb"] }),
+});
+const registeredBody = (registered.headers.get("content-type") ?? "").includes("application/json") ? await registered.json() : {};
+check(registered.status === 403 && (registeredBody.error_description ?? "").startsWith("This Agent key isn't valid or has been switched off."), "a sign-in attempt with a switched-off key is told why");
+const elsewhere = await fetch(`${base}/no-such-page/register`, { headers: { Accept: "text/html" } });
+check(elsewhere.status === 200 && (await elsewhere.text()).includes('id="root"'), "other unknown paths still open the app");
+const foreign = await fetch(`${base}/api/mcp`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+  body: "{}",
+});
+check(foreign.status === 403 && (await foreign.json()).error?.message === "This origin may not call the agent endpoint", "a foreign origin is refused in words");
+const huge = await fetch(`${base}/api/mcp`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: `{"jsonrpc": "2.0", "pad": "${"x".repeat(1024 * 1024)}"}`,
+});
+check(huge.status === 413 && (await huge.json()).error?.message?.includes("over 1 MB"), "a body over 1 MB is refused in words");
+const nullId = await rpcWithId(third.secret, null, "tools/list");
+check(nullId.status === 400 && nullId.body.error?.code === -32600, "a request with a null id is refused");
 await browser.close();

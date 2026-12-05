@@ -18,6 +18,8 @@ import {
 } from "@/lib/workspaces";
 import type { InvitationOut } from "@/api/types";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
+import { AgentAccessDialog } from "@/components/AgentAccessDialog";
+import { usePhoneLayout } from "@/hooks/use-phone-layout";
 
 type Pending =
   | { kind: "remove"; member: GroupMember }
@@ -59,6 +61,8 @@ export function GroupPanelDialog({
   const [linkCopied, setLinkCopied] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
+  const phone = usePhoneLayout() === true;
 
   const refresh = async () => {
     setMembers(await fetchGroupMembers(group.id));
@@ -399,6 +403,19 @@ export function GroupPanelDialog({
           </div>
         )}
 
+        {isAdmin && !isInvite && !phone && (
+          <div className="flex min-h-11 items-center justify-between gap-4">
+            <div className="mono text-xs uppercase tracking-wider">Agent access</div>
+            <button
+              type="button"
+              onClick={() => setShowAgents(true)}
+              className="mono text-xs uppercase tracking-wider underline-offset-2 hover:underline"
+            >
+              Manage
+            </button>
+          </div>
+        )}
+
         {!isInvite && (
           <div className="mt-8">
             {pending && !memberPending ? (
@@ -420,6 +437,13 @@ export function GroupPanelDialog({
         onOpenChange={setShowDeleted}
         workspaceId={group.id}
       />
+      {isAdmin && (
+        <AgentAccessDialog
+          open={showAgents}
+          onOpenChange={setShowAgents}
+          startWorkspaceId={group.id}
+        />
+      )}
     </Dialog>
   );
 }

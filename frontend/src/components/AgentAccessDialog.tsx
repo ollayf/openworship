@@ -129,12 +129,21 @@ function changeState(c: AgentChangeOut): string | null {
   return null;
 }
 
-function CopyBox({ text, label }: { text: string; label: string }) {
+function CopyBox({
+  text,
+  label,
+  onCopied,
+}: {
+  text: string;
+  label: string;
+  onCopied?: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onCopied?.();
       setTimeout(() => setCopied(false), 1500);
     } catch {
       setCopied(false);
@@ -157,12 +166,54 @@ function CopyBox({ text, label }: { text: string; label: string }) {
   );
 }
 
+function LeaveConfirm({
+  open,
+  onLeave,
+  onStay,
+}: {
+  open: boolean;
+  onLeave: () => void;
+  onStay: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={(o) => !o && onStay()}>
+      <AlertDialogContent className="gap-0 rounded-3xl p-8">
+        <AlertDialogTitle className="text-2xl font-normal leading-tight">
+          Close without copying the key?
+        </AlertDialogTitle>
+        <AlertDialogDescription className="mt-4 text-base text-foreground text-pretty">
+          Your new key won&apos;t be shown again. If you close now, you&apos;ll need to make another
+          one.
+        </AlertDialogDescription>
+        <div className="mt-8 flex gap-3">
+          <button
+            type="button"
+            onClick={onLeave}
+            className="mono uppercase flex-1 rounded-full bg-[var(--brand-red)] py-2 text-sm text-[var(--brand-white)] transition hover:opacity-90"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            onClick={onStay}
+            className="mono uppercase flex-1 rounded-full border border-foreground bg-transparent py-2 text-sm transition hover:bg-foreground hover:text-background"
+          >
+            Cancel
+          </button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function AgentAccessDialog({
   open,
   onOpenChange,
+  startWorkspaceId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  startWorkspaceId?: string;
 }) {
   const me = useWorkspaces((s) => s.me);
   const workspaces = useMemo(() => (me?.workspaces ?? []).filter(mayMakeKey), [me]);
@@ -182,6 +233,8 @@ export function AgentAccessDialog({
   const [switching, setSwitching] = useState<Switching | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<AgentKeyMade | null>(null);
+  const [keyCopied, setKeyCopied] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [client, setClient] = useState<Client>("claude-code");
   const newKeyRef = useRef<HTMLDivElement | null>(null);
   const address = mcpAddress(window.location.origin);
@@ -191,6 +244,9 @@ export function AgentAccessDialog({
     setKeys(null);
     setFailed(false);
     setMade(null);
+    setKeyCopied(false);
+    setLeaving(false);
+    if (startWorkspaceId) setWorkspaceId(startWorkspaceId);
     setError(null);
     setChanges(null);
     setChangesFailed(false);
@@ -206,7 +262,7 @@ export function AgentAccessDialog({
         setMore(found.length === CHANGES_PAGE);
       })
       .catch(() => setChangesFailed(true));
-  }, [open]);
+  }, [open, startWorkspaceId]);
 
   useEffect(() => {
     if (!open) return;
@@ -223,8 +279,8 @@ export function AgentAccessDialog({
   }, [made]);
 
   useEffect(() => {
-    if (!workspaceId && workspaces.length) setWorkspaceId(workspaces[0].id);
-  }, [workspaces, workspaceId]);
+    if (workspaces.length) setWorkspaceId((current) => current || workspaces[0].id);
+  }, [workspaces]);
 
   const make = async () => {
     if (!workspaceId) return;
@@ -234,6 +290,7 @@ export function AgentAccessDialog({
       const key = await makeAgentKey(workspaceId, name.trim());
       const { secret: _secret, ...listed } = key;
       setMade(key);
+      setKeyCopied(false);
       setName("");
       setKeys((prev) => [listed, ...(prev ?? [])]);
     } catch (e) {
@@ -299,9 +356,15 @@ export function AgentAccessDialog({
   };
 
   const shownClient = CLIENTS.find((c) => c.id === client) ?? CLIENTS[0];
+  const keyCopiedNow = () => setKeyCopied(true);
+
+  const change = (next: boolean) => {
+    if (!next && made && !keyCopied) setLeaving(true);
+    else onOpenChange(next);
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogContent className="gap-0 rounded-3xl p-8" aria-describedby={undefined}>
         <DialogTitle className="text-2xl font-normal leading-tight">Agent access</DialogTitle>
         <p className="mt-2 text-sm">
@@ -374,7 +437,8 @@ export function AgentAccessDialog({
                 </button>
               </div>
               <p className={`${SMALL} mt-2`}>
-                Up to 5 keys per workspace. In a group only the Owner and Admins can make one.
+                Up to 5 keys of your own per workspace. In a group only the Owner and Admins can
+                make one.
               </p>
             </div>
           )}
@@ -392,7 +456,7 @@ export function AgentAccessDialog({
                 Copy it now: it is shown only once. Anyone holding it can change this
                 workspace&apos;s items and sets until you switch it off.
               </p>
-              <CopyBox text={made.secret} label="key" />
+              <CopyBox text={made.secret} label="key" onCopied={keyCopiedNow} />
             </div>
           )}
 
@@ -417,6 +481,7 @@ export function AgentAccessDialog({
           <CopyBox
             text={setupLine(client, address, made?.secret)}
             label={`${shownClient.label} setup`}
+            onCopied={made ? keyCopiedNow : undefined}
           />
           {!made && (
             <p className={`${SMALL} mt-2`}>
@@ -541,6 +606,14 @@ export function AgentAccessDialog({
           </div>
         </div>
         <SwitchOffConfirm k={switching} onConfirm={switchOff} onCancel={() => setSwitching(null)} />
+        <LeaveConfirm
+          open={leaving}
+          onLeave={() => {
+            setLeaving(false);
+            onOpenChange(false);
+          }}
+          onStay={() => setLeaving(false)}
+        />
       </DialogContent>
     </Dialog>
   );

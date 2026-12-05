@@ -16,6 +16,7 @@ from app.features.agents.schemas import (
 )
 
 router = APIRouter(tags=["agents"])
+discovery = APIRouter(include_in_schema=False)
 
 
 @router.get("/agent-keys", response_model=list[AgentKeyOut])
@@ -57,17 +58,7 @@ def undo_change(
     return changes.undo(db, user, change_id, force)
 
 
-@router.post("/mcp", include_in_schema=False)
-async def mcp(request: Request, db: Db) -> Response:
-    headers = {k.lower(): v for k, v in request.headers.items()}
-    if not protocol.origin_allowed(headers.get("origin")):
-        return Response(status_code=403)
-    raw = bytearray()
-    async for chunk in request.stream():
-        raw.extend(chunk)
-        if len(raw) > protocol.MAX_BODY:
-            return Response(status_code=413)
-    answer = await run_in_threadpool(protocol.handle, db, bytes(raw), headers)
+def _sent(answer: protocol.Answer) -> Response:
     return Response(
         answer.encoded(),
         status_code=answer.status,
@@ -76,7 +67,30 @@ async def mcp(request: Request, db: Db) -> Response:
     )
 
 
+@router.post("/mcp", include_in_schema=False)
+async def mcp(request: Request, db: Db) -> Response:
+    headers = {k.lower(): v for k, v in request.headers.items()}
+    if not protocol.origin_allowed(headers.get("origin")):
+        return _sent(protocol.refused_origin())
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > protocol.MAX_BODY:
+            return _sent(protocol.too_big())
+    return _sent(await run_in_threadpool(protocol.handle, db, bytes(raw), headers))
+
+
 @router.get("/mcp", include_in_schema=False)
 @router.delete("/mcp", include_in_schema=False)
 def mcp_other() -> Response:
     return Response(status_code=405, headers={"Allow": "POST"})
+
+
+@discovery.api_route("/.well-known/{name:path}", methods=["GET", "POST"])
+def no_sign_in() -> Response:
+    return _sent(protocol.no_sign_in())
+
+
+@discovery.post("/register")
+def no_registration(request: Request, db: Db) -> Response:
+    return _sent(protocol.no_registration(db, request.headers.get("authorization")))

@@ -288,6 +288,7 @@ export function FirstTimeLanding({
   userEmail,
   syncStatus,
   onSignOut,
+  onSettings,
   signInOnly = false,
 }: {
   /** Phone, signed out: nothing to edit until you sign in, so the only
@@ -300,6 +301,7 @@ export function FirstTimeLanding({
   userEmail: string | null | undefined;
   syncStatus: SyncState;
   onSignOut: () => void;
+  onSettings: () => void;
 }) {
   // Tints the mobile overscroll/safe-area chrome (top + bottom) to match the page
   // instead of showing default white/dark bars — same fix used on /about and /legal.
@@ -645,6 +647,23 @@ export function FirstTimeLanding({
               >
                 Sign out
               </button>
+            )}
+            {isSignedIn && !phone && (
+              <button
+                onClick={onSettings}
+                className="pill mono uppercase border border-[var(--brand-white)] px-4 py-1.5 text-xs tracking-wider text-[var(--brand-white)] transition hover:bg-[var(--brand-white)] hover:text-[var(--brand-blue)]"
+              >
+                Settings
+              </button>
+            )}
+            {isSignedIn && phone && !hasBack && (
+              <Link
+                to="/"
+                search={{ tab: "settings" }}
+                className="pill mono uppercase border border-[var(--brand-white)] px-4 py-1.5 text-xs tracking-wider text-[var(--brand-white)] transition hover:bg-[var(--brand-white)] hover:text-[var(--brand-blue)]"
+              >
+                Settings
+              </Link>
             )}
             {isSignedIn && !phone && syncStatus !== "offline" && userEmail && (
               <span className="mono text-xs uppercase tracking-wider text-[var(--brand-white)]/70">
