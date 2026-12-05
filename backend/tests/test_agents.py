@@ -51,6 +51,13 @@ class Agent:
         assert result["isError"] is False, result["content"][0]["text"]
         return result["structuredContent"]
 
+    def item(self, item_id):
+        text = self.call("view", id=item_id)["content"][0]["text"]
+        return json.loads(text.split("The item in full:\n", 1)[1])
+
+    def words(self, item_id):
+        return self.call("view", id=item_id)["content"][0]["text"]
+
     def refused(self, name, **arguments):
         result = self.call(name, **arguments)
         assert result["isError"] is True, result["content"][0]["text"]
@@ -163,7 +170,7 @@ def test_hidden_marks_are_taken_out_of_a_key_name(ada, ben, client, lines):
     agent.ok("update_item", id=made["id"], version=made["version"], title="T")
     with get_engine().begin() as conn:
         conn.execute(text("update agent_keys set name = 'A\u202eB'"))
-    assert [c["key_name"] for c in ada.get("/api/agent-changes").json()] == ["AB"]
+    assert [c["key_name"] for c in ada.get("/api/agent-changes").json()] == ["AB", "AB"]
 
 
 def test_only_a_hash_is_stored(ada):
@@ -183,8 +190,18 @@ def test_a_switched_off_key_is_refused(ada, client, lines):
     agent = Agent(client, made["secret"])
     assert agent.ok("view")["workspace"]["kind"] == "personal"
     ada.delete(f"/api/agent-keys/{made['id']}")
-    r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    assert r.status_code == 401 and "switched off" in r.json()["error"]["message"]
+    told = agent.call("view")
+    assert told["isError"] is True and told["structuredContent"]["error"]["kind"] == "switched_off"
+    assert told["content"][0]["text"] == (
+        "This Agent key has been switched off, so nothing was done. Your person can make a new "
+        "key in Settings, Agent access, and set you up with it."
+    )
+    for method in ("tools/list", "initialize", "server/discover"):
+        r = agent.rpc(method, {"protocolVersion": "2025-06-18"})
+        if method != "server/discover":
+            assert r.status_code == 401 and "switched off" in r.json()["error"]["message"]
+    unknown = Agent(client, "owk_" + "Z" * 43).rpc("tools/call", {"name": "view", "arguments": {}})
+    assert unknown.status_code == 401
     assert ada.get("/api/agent-keys").json() == []
 
 
@@ -198,11 +215,9 @@ def test_a_key_stops_when_its_person_loses_the_role(ada, ben, client, lines):
     agent = agent_for(ben, client, g)
     assert agent.ok("view")["workspace"]["id"] == g
     ada.patch(f"/api/workspaces/{g}/members/{ben.id}", json={"role": "member"})
-    r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    assert r.status_code == 401 and "switched off" in r.json()["error"]["message"]
+    assert "has been switched off" in agent.call("view")["content"][0]["text"]
     ada.patch(f"/api/workspaces/{g}/members/{ben.id}", json={"role": "admin"})
-    r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    assert r.status_code == 401 and "switched off" in r.json()["error"]["message"]
+    assert "has been switched off" in agent.call("view")["content"][0]["text"]
     assert agent.rpc("tools/list").status_code == 401
     assert agent.rpc("initialize", {"protocolVersion": "2025-06-18"}).status_code == 401
 
@@ -260,8 +275,10 @@ def test_a_key_cannot_reach_another_workspace(ada, ben, client, lines):
     elsewhere = ada.post(f"/api/workspaces/{other}/items", json=song("Elsewhere")).json()
     elsewhere_set = ada.post(f"/api/workspaces/{other}/sets", json={"title": "x"}).json()
     agent = agent_for(ada, client)
-    for target in (theirs["id"], elsewhere["id"], elsewhere_set["id"]):
-        assert agent.refused("view", id=target)["kind"] == "not_found"
+    for target in (theirs["id"], elsewhere["id"], elsewhere_set["id"], str(uuid.uuid4())):
+        error = agent.refused("view", id=target)
+        assert error["kind"] == "not_found"
+        assert error["message"] == "No item or set with this id in this workspace"
     assert (
         agent.refused("update_item", id=elsewhere["id"], version=1, title="Mine")["kind"]
         == "not_found"
@@ -284,7 +301,14 @@ def test_guide_is_built_from_the_checked_shapes(ada, client, lines):
     assert set(overview["kinds"]) == set(content.DEFINITIONS)
     song_guide = agent.ok("guide", topic="song")
     model, allowed = content.DEFINITIONS["song"]
-    assert song_guide["content_shape"]["json_schema"] == model.model_json_schema()
+    full = model.model_json_schema()
+    shown = song_guide["content_shape"]["json_schema"]
+    assert set(shown["properties"]) == set(guide.CONTENT_FIELDS["song"])
+    for name, field in shown["properties"].items():
+        assert field == full["properties"][name], name
+    slide = shown["$defs"]["Slide"]["properties"]
+    assert set(slide) == set(guide.SLIDE_FIELDS["song"])
+    assert all(slide[k] == full["$defs"]["Slide"]["properties"][k] for k in slide)
     assert song_guide["content_shape"]["slide_kinds"] == sorted(allowed)
     content.check("song", guide.EXAMPLES["song"]["content"])
     agent.ok("guide", topic="set")
@@ -296,6 +320,9 @@ def test_the_guides_examples_are_accepted(ada, client, lines):
     from app.features.items import content
 
     agent = agent_for(ada, client)
+    assert set(guide.EXAMPLES) == {"song", "song_languages", "scripture", "message", "set"}
+    two = agent.ok("create_item", **guide.EXAMPLES["song_languages"])
+    content.check("song", ada.get(f"/api/items/{two['id']}").json()["content"])
     made = [agent.ok("create_item", **guide.EXAMPLES[k]) for k in ("song", "scripture", "message")]
     assert [m["kind"] for m in made] == ["song", "scripture", "message"]
     example = dict(guide.EXAMPLES["set"])
@@ -316,7 +343,7 @@ def test_a_passage_entry_is_a_placeholder_the_server_replaces(ada, client, lines
     sent = example["content"]["slides"]
     assert sent[1] == {"passage": "John 4:13-14"}
     made = agent.ok("create_item", **example)
-    stored = agent.ok("view", id=made["id"])["item"]["content"]
+    stored = agent.item(made["id"])["content"]
     kinds = [s["kind"] for s in stored["slides"]]
     assert kinds[0] == "point" and kinds[-2:] == ["point", "point"]
     verses = stored["slides"][1:-2]
@@ -359,17 +386,19 @@ def test_a_passage_entry_is_a_placeholder_the_server_replaces(ada, client, lines
 
 
 def test_the_scripture_guide_lists_only_versions_that_work_here(ada, client, lines, monkeypatch):
-    from app.features.agents import tools
+    from app.features.agents import guide, tools
     from app.features.scripture import versions
 
     agent = agent_for(ada, client)
     without = agent.ok("guide", topic="scripture")
-    assert without["youversion"] is False and "no\n  YouVersion key" in without["rules"]
+    assert without["youversion"] is False and guide.NO_YOUVERSION in without["rules"]
     assert without["versions"] == versions.without_youversion()
     assert "ESV" in without["versions"] and "NIV" not in without["versions"]
     assert all(versions.resolve(v).yv_id is None for v in without["versions"])
-    assert ", ".join(without["versions"]) in without["rules"]
-    assert '"NIV", "CUNP"' not in without["rules"] and "<versions>" not in without["rules"]
+    assert (
+        "ESV: English Standard Version" in without["rules"] and "\n  NIV:" not in without["rules"]
+    )
+    assert "<versions>" not in without["rules"]
     for version in without["versions"]:
         assert len(tools._keys(tools.ScriptureArgs(versions=[version]))) == 1
     for version in ("ESV", "KJV"):
@@ -390,13 +419,17 @@ def test_the_scripture_guide_lists_only_versions_that_work_here(ada, client, lin
         scripture={"references": ["John 3:16"], "versions": ["NIV"]},
     )
     assert "isn't set up on this server" in error["message"]
+    assert error["message"].endswith(
+        "The app can't use NIV either for now, so there is nothing for your person to add "
+        "there. Versions that load here: NLT, ESV, NRSVCE, NKJV, KJV."
+    )
 
     monkeypatch.setattr(scripture_service, "readable_youversion", lambda: frozenset({111, 12}))
     ready = agent.ok("guide", topic="scripture")
     assert ready["youversion"] is True
     assert ready["versions"] == versions.without_youversion() + ["yv:12", "yv:111"]
-    assert '"NIV", "ASV", "NLT", "ESV"' in ready["rules"]
-    assert "work only when this server's YouVersion key may" in ready["rules"]
+    assert "NIV: New International Version 2011 (YouVersion yv:111)" in ready["rules"]
+    assert guide.NO_YOUVERSION not in ready["rules"]
     error = agent.refused(
         "create_item", kind="scripture", scripture={"references": ["John 3:16"], "versions": ["X"]}
     )
@@ -442,9 +475,13 @@ def test_a_new_item_or_set_has_one_time_for_made_and_changed(ada, client, lines)
         stored = ada.get(f"/api/items/{item_id}").json()
         assert stored["created_at"] == stored["updated_at"]
     made = agent.ok("create_set", title="Sunday", items=[{"item_id": by_agent["id"]}])
-    shown = agent.ok("view", id=made["id"])["set"]
+    shown = ada.get(f"/api/sets/{made['id']}").json()
     assert shown["created_at"] == shown["updated_at"]
-    assert all(i["created_at"] == i["updated_at"] for i in shown["items"])
+    assert all(
+        ada.get(f"/api/items/{e['item_id']}").json()["created_at"]
+        == ada.get(f"/api/items/{e['item_id']}").json()["updated_at"]
+        for e in shown["entries"]
+    )
     posted = ada.post(
         f"/api/workspaces/{ada.personal}/sets", json={"title": "Monday", "entries": []}
     ).json()
@@ -486,14 +523,14 @@ def test_build_view_fix_and_delete_a_whole_set(ada, client, lines):
     shown = agent.ok("view", id=made["id"])
     order = [created["id"], passage["id"], message["id"]]
     assert [e["item_id"] for e in shown["entries"]] == order
-    assert [i["id"] for i in shown["set"]["items"]] == order
+    assert shown["set"]["items"] == 3 and shown["next_start"] is None
     assert shown["preview_url"].startswith("http://ow.test/preview/s")
     assert "estimates" in shown["warnings_note"]
-    assert shown["entries"][2]["slides"][1]["words"].startswith("John 3:16 KJV: For God")
+    assert [e["slides"] for e in shown["entries"]] == [1, passage["slides"], 2]
+    assert "] John 3:16 KJV: For God" in agent.words(message["id"])
 
-    item = agent.ok("view", id=created["id"])
-    assert item["slides"][0]["words"] == "Amazing grace how sweet the sound"
-    content = item["item"]["content"]
+    assert "] Amazing grace how sweet the sound\n" in agent.words(created["id"])
+    content = agent.item(created["id"])["content"]
     content["slides"][0]["lines"] = ["Amazing grace", "How sweet the sound"]
     saved = agent.ok("update_item", id=created["id"], version=1, content=content)
     assert saved["version"] == 2
@@ -583,7 +620,7 @@ def test_scripture_rules(ada, client, lines):
         scripture={"references": ["John 3:16-17"], "versions": ["ESV", "CUNP"]},
         content={"template": {"fontScale": 0.9}},
     )
-    shown = agent.ok("view", id=two["id"])["item"]
+    shown = agent.item(two["id"])
     assert shown["title"] == "Love" and shown["content"]["versions"] == ["ESV", "CUNP"]
     assert shown["content"]["template"] == {"fontScale": 0.9}
     again = agent.ok(
@@ -592,7 +629,7 @@ def test_scripture_rules(ada, client, lines):
         version=1,
         scripture={"references": ["John 3:16"], "versions": ["KJV"]},
     )
-    shown = agent.ok("view", id=again["id"])["item"]
+    shown = agent.item(again["id"])
     assert shown["title"] == "Love" and "versions" not in shown["content"]
     assert shown["content"]["slides"][0]["reference"] == "John 3:16 KJV"
     assert shown["content"]["template"] == {"fontScale": 0.9}
@@ -613,9 +650,8 @@ def test_media_can_be_viewed_and_put_in_a_set_but_not_made_or_changed(ada, clien
     file = upload(ada, ada.personal)
     media = ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()
     agent = agent_for(ada, client)
-    shown = agent.ok("view", id=media["id"])
-    assert shown["slides"][0]["words"] == "(a picture)"
-    assert "/api/media/files/" in shown["item"]["content"]["slides"][0]["imageUrl"]
+    assert "] (a picture)\n" in agent.words(media["id"])
+    assert "/api/media/files/" in agent.item(media["id"])["content"]["slides"][0]["imageUrl"]
     assert agent.refused("create_item", kind="media", title="x", content={})["kind"] == "forbidden"
     assert agent.refused("update_item", id=media["id"], version=1, title="y")["kind"] == "forbidden"
     assert agent.refused("delete_item", id=media["id"])["kind"] == "forbidden"
@@ -635,7 +671,7 @@ def test_an_agent_cannot_add_pictures_but_keeps_existing_ones(ada, client, lines
         f"/api/workspaces/{ada.personal}/items",
         json={"kind": "message", "title": "M", "content": {"slides": [point, picture]}},
     ).json()
-    shown = agent.ok("view", id=message["id"])["item"]
+    shown = agent.item(message["id"])
     shown["content"]["slides"][0]["lines"] = ["Hello there"]
     assert agent.ok("update_item", id=message["id"], version=1, content=shown["content"])
     shown["content"]["slides"].append(
@@ -645,6 +681,23 @@ def test_an_agent_cannot_add_pictures_but_keeps_existing_ones(ada, client, lines
     assert error["field"] == "content.slides.2.imageUrl"
     youtube = {"id": "v", "kind": "video", "videoSource": "youtube", "youtubeId": "abcdefghijk"}
     assert agent.ok("create_item", kind="message", title="V", content={"slides": [youtube]})
+
+
+def test_a_deletion_says_only_the_person_can_restore_it(ada, client, lines):
+    from app.features.agents import guide, tools
+
+    told = (
+        "Your person can restore it for 30 days in Settings, Recently deleted; you cannot "
+        "restore it yourself."
+    )
+    item = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
+    s = ada.post(f"/api/workspaces/{ada.personal}/sets", json={"title": "S"}).json()
+    agent = agent_for(ada, client)
+    for tool, target in (("delete_item", item["id"]), ("delete_set", s["id"])):
+        r = agent.rpc("tools/call", {"name": tool, "arguments": {"id": target}})
+        assert told in r.json()["result"]["content"][0]["text"]
+    assert tools.RESTORE == told
+    assert "you cannot restore them yourself" in guide.overview()
 
 
 def test_a_live_set_cannot_be_deleted_by_an_agent(ada, client, lines):
@@ -701,7 +754,10 @@ def test_preview_of_a_set_shows_its_pictures(ada, client, lines):
 def test_each_call_makes_exactly_one_usage_line(ada, client, lines):
     agent = agent_for(ada, client)
     agent.rpc("tools/list")
-    assert lines == []
+    assert [(x["call"].name, x["outcome"], x["call"].among) for x in lines] == [
+        ("tools/list", "ok", ("initialize", "tools/list"))
+    ]
+    lines.clear()
     agent.ok("view")
     agent.refused("create_item", kind="song", title="x", content={"slides": [{"bad": 1}]})
     agent.refused("view", id=str(uuid.uuid4()))
@@ -739,13 +795,17 @@ def test_a_refused_call_runs_nothing_and_says_when_to_retry(ada, client, monkeyp
     monkeypatch.setattr(usage, "check", refuse)
     monkeypatch.setattr(usage, "record", lambda *a, **k: recorded.append(a))
     agent = agent_for(ada, client)
-    r = agent.rpc(
-        "tools/call",
-        {"name": "create_item", "arguments": {"kind": "song", "title": "x", **song()}},
+    told = agent.call("create_item", kind="song", title="x", content=song()["content"])
+    assert told["isError"] is True
+    assert told["structuredContent"]["error"]["kind"] == "limited"
+    assert told["structuredContent"]["error"]["retry_after"] == 120
+    assert told["content"][0]["text"] == (
+        "Too many calls, so nothing was done. Wait 120 seconds, then try again: "
+        "calling again sooner is refused too."
     )
+    r = agent.rpc("tools/list")
     assert r.status_code == 429 and r.headers["retry-after"] == "120"
     assert r.json()["error"]["data"]["retry_after"] == 120
-    assert "try again in 2 minutes" in r.json()["error"]["message"]
     assert recorded == []
     assert ada.get(f"/api/workspaces/{ada.personal}/items").json() == []
 
@@ -762,11 +822,10 @@ def test_the_real_usage_limit_answers_429(ada, client, monkeypatch):
     agent = agent_for(ada, client)
     assert agent.ok("view")["workspace"]["kind"] == "personal"
     assert agent.ok("guide")
-    r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    assert r.status_code == 429
-    retry = int(r.headers["retry-after"])
-    assert 0 < retry <= 60 and r.json()["error"]["data"]["retry_after"] == retry
-    assert "Please try again in 1 minute" in r.json()["error"]["message"]
+    told = agent.call("view")
+    retry = told["structuredContent"]["error"]["retry_after"]
+    assert told["isError"] is True and 0 < retry <= 60
+    assert f"Wait {retry} seconds, then try again" in told["content"][0]["text"]
     with get_engine().connect() as conn:
         rows = conn.execute(
             text("select name, outcome, key_id is not null as keyed from usage_lines order by at")
@@ -775,7 +834,7 @@ def test_the_real_usage_limit_answers_429(ada, client, monkeypatch):
     assert all(k for _, _, k in rows)
 
 
-def test_listing_tools_and_initialize_stop_at_the_same_limit(ada, client, monkeypatch):
+def test_starting_up_is_counted_but_not_locked_out_by_tool_calls(ada, client, monkeypatch):
     from sqlalchemy import text
 
     from app.db import get_engine
@@ -791,18 +850,19 @@ def test_listing_tools_and_initialize_stop_at_the_same_limit(ada, client, monkey
     )
     agent = agent_for(ada, client)
     legacy = Agent(client, agent.secret, version="2025-06-18")
-    assert agent.rpc("tools/list").status_code == 200
-    assert legacy.rpc("initialize", {"protocolVersion": "2025-06-18"}).status_code == 200
-    assert rows() == []
     assert agent.ok("view")["workspace"]["kind"] == "personal"
+    assert agent.call("view")["structuredContent"]["error"]["kind"] == "limited"
+    assert agent.rpc("tools/list").status_code == 200
+    assert rows() == [("view", "ok"), ("view", "refused"), ("tools/list", "ok")]
 
     r = agent.rpc("tools/list")
     assert r.status_code == 429 and r.json()["error"]["code"] == -32029
     retry = int(r.headers["retry-after"])
     assert 0 < retry <= 60 and r.json()["error"]["data"]["retry_after"] == retry
     r = legacy.rpc("initialize", {"protocolVersion": "2025-06-18"})
-    assert r.status_code == 429 and "Please try again in 1 minute" in r.json()["error"]["message"]
-    assert rows() == [("view", "ok"), ("tools/list", "refused"), ("initialize", "refused")]
+    assert r.status_code == 429
+    assert r.json()["error"]["message"].endswith(f"try again in {usage.wait_words(retry)}")
+    assert rows()[3:] == [("tools/list", "refused"), ("initialize", "refused")]
     assert agent.rpc("ping").status_code == 200
     assert agent.rpc("server/discover").status_code == 200
 
@@ -925,7 +985,7 @@ def test_warnings_are_estimates_from_the_layout(ada, client, lines):
     assert "cut off" in slides[2]["warnings"][0]
     assert "will wrap onto two lines" in slides[3]["warnings"][0]
     assert slides[4]["warnings"] == ["This slide has no text"]
-    assert slides[5]["warnings"][0].startswith("9 lines on this slide: it fills the screen")
+    assert slides[5]["warnings"][0].startswith("9 lines on this slide: so many lines fill")
     assert slides[6]["warnings"] == []
     assert layout.lines_that_fit() == 11 and layout.chars_per_line() == 55
 
@@ -1051,7 +1111,7 @@ def test_media_already_in_the_item_survives_an_update(ada, client, lines):
         json={"kind": "song", "title": "S", "content": {"slides": [media_line]}},
     ).json()
     agent = agent_for(ada, client)
-    shown = agent.ok("view", id=made["id"])["item"]
+    shown = agent.item(made["id"])
     assert agent.ok("update_item", id=made["id"], version=1, content=shown["content"])
 
 
@@ -1083,8 +1143,9 @@ def test_an_agent_cannot_change_what_a_live_screen_shows(ada, client, lines):
     assert agent.ok("update_item", id=item["id"], version=1, title="Before")
     assert ada.post(f"/api/sets/{s['id']}/live").status_code in (200, 201)
     error = agent.refused("update_item", id=item["id"], version=2, title="During")
-    assert error["kind"] == "conflict" and "being presented" in error["message"]
-    assert agent.refused("delete_item", id=item["id"])["kind"] == "conflict"
+    assert error["kind"] == "conflict" and "can be changed once" in error["message"]
+    error = agent.refused("delete_item", id=item["id"])
+    assert error["kind"] == "conflict" and "can be deleted once" in error["message"]
     assert agent.refused("update_set", id=s["id"], version=1, title="x")["kind"] == "conflict"
     assert ada.get(f"/api/items/{item['id']}").json()["title"] == "Before"
 
@@ -1225,7 +1286,7 @@ def test_a_message_is_checked_before_its_passages_are_fetched(ada, client, lines
         content={"slides": [{"passage": "John 3:16"}, {**point, "importIndex": 4}]},
         scripture={"versions": ["ESV"]},
     )
-    stored = agent.ok("view", id=made["id"])["item"]["content"]["slides"]
+    stored = agent.item(made["id"])["content"]["slides"]
     assert [s.get("importIndex") for s in stored] == [5, 4] and fetched == ["John 3:16"]
 
 
@@ -1307,9 +1368,9 @@ def test_media_links_from_view_last_an_hour(ada, client, lines):
     app_link = ada.get(f"/api/items/{media['id']}").json()["content"]["slides"][0]["imageUrl"]
     agent = agent_for(ada, client)
     now = int(time.time())
-    one = agent.ok("view", id=media["id"])["item"]["content"]["slides"][0]["imageUrl"]
-    two = agent.ok("view", id=made["id"])["set"]["items"][0]["content"]["slides"][0]["imageUrl"]
-    for link in (one, two):
+    one = agent.item(media["id"])["content"]["slides"][0]["imageUrl"]
+    assert "imageUrl" not in json.dumps(agent.call("view", id=made["id"]))
+    for link in (one,):
         expires = int(parse_qs(urlsplit(link).query)["e"][0])
         assert now + 3590 <= expires <= now + 3610
         assert client.get(link).status_code == 200
@@ -1353,7 +1414,7 @@ def test_listing_reads_only_what_it_shows(ada, client, lines, monkeypatch):
     said = everything["content"][0]["text"]
     assert "Sets (3):" in said and "Items (2):" in said
     assert f"- Monday · id {sets[1]['id']} · version 1 · 1 items · live now" in said
-    assert said.count("live now") == 1 and "Only the first" not in said
+    assert said.count("live now") == 1 and "search to narrow" not in said
     found = agent.ok("view", search="100%")
     assert [s["title"] for s in found["sets"]] == ["Sunday 100%"] and found["items"] == []
     assert [i["title"] for i in agent.ok("view", search="song a")["items"]] == ["Song a"]
@@ -1373,7 +1434,7 @@ def test_listing_reads_only_what_it_shows(ada, client, lines, monkeypatch):
     assert len(cut["structuredContent"]["sets"]) == 1
     said = cut["content"][0]["text"]
     assert "Sets (3):" in said and "Items (2):" in said
-    assert "Only the first 1 of each are listed" in said
+    assert "Listed 1 of 3 sets and 1 of 2 items: search to narrow it." in said
     assert not any("items.search_plain" in s and "SELECT" in s.split("WHERE")[0] for s in ran)
     assert not any("set_links" in s or "FROM set_entries WHERE" in s for s in ran)
     listing = [s for s in ran if "FROM items" in s or "FROM sets" in s]
@@ -1387,9 +1448,9 @@ def test_a_list_of_references_is_every_passage_in_order(ada, client, lines):
         kind="scripture",
         scripture={"references": ["John 4:1, John 3:16,18"], "versions": ["ESV"]},
     )
-    shown = agent.ok("view", id=made["id"])["item"]["content"]["slides"]
+    shown = agent.item(made["id"])["content"]["slides"]
     assert [s["reference"] for s in shown] == ["John 4:1 ESV", "John 3:16 ESV", "John 3:18 ESV"]
-    assert made["title"] == "John 4:1 ESV"
+    assert made["title"] == "John 4:1; 3:16, 18 ESV"
     message = agent.ok(
         "create_item",
         kind="message",
@@ -1397,7 +1458,7 @@ def test_a_list_of_references_is_every_passage_in_order(ada, client, lines):
         content={"slides": [{"passage": "John 3:16, 17"}]},
         scripture={"versions": ["ESV"]},
     )
-    slides = agent.ok("view", id=message["id"])["item"]["content"]["slides"]
+    slides = agent.item(message["id"])["content"]["slides"]
     assert [(s["reference"], s["importIndex"]) for s in slides] == [
         ("John 3:16 ESV", 0),
         ("John 3:17 ESV", 1),
@@ -1578,3 +1639,245 @@ def test_the_input_schema_states_every_limit_the_tools_enforce(ada, client, line
         if stated.get(word) != value:
             misses.append(f"{name}.{'.'.join(path)}: {word} {value} is not stated")
     assert misses == []
+
+
+def test_a_new_scripture_item_is_named_after_every_passage(ada, client, lines):
+    agent = agent_for(ada, client)
+    made = agent.ok(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 3:16-17", "John 4:1-2"], "versions": ["ESV"]},
+    )
+    assert made["title"] == "John 3:16-17; 4:1-2 ESV"
+    made = agent.ok(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 3:16, 18"], "versions": ["ESV"]},
+    )
+    assert made["title"] == "John 3:16, 18 ESV"
+    made = agent.ok(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 3:16", "John 3:17"], "versions": ["KJV", "ESV"]},
+    )
+    assert made["title"] == "John 3:16, 17 KJV / ESV"
+
+
+def test_an_agent_writes_a_song_in_two_languages_as_the_app_stores_it(ada, client, lines):
+    from app.features.agents import guide
+
+    agent = agent_for(ada, client)
+    made = agent.ok("create_item", **guide.EXAMPLES["song_languages"])
+    stored = ada.get(f"/api/items/{made['id']}").json()["content"]
+    assert stored["songLayout"] == "multilang" and stored["langs"] == ["en", "es"]
+    slide = stored["slides"][0]
+    assert slide["lines"] == [
+        "Christ, my Lord",
+        "You are my song",
+        "Cristo, mi Señor",
+        "Tú eres mi canción",
+    ]
+    assert slide["lineLangs"] == ["en", "en", "es", "es"]
+    assert slide["linesByLang"] == {
+        "en": "Christ, my Lord\nYou are my song",
+        "es": "Cristo, mi Señor\nTú eres mi canción",
+    }
+    shown_only_es = {
+        "songLayout": "multilang",
+        "langs": ["en", "es"],
+        "langsShown": ["es"],
+        "slides": [{"id": "a", "kind": "lyric", "linesByLang": {"en": "One\n", "es": "Uno\nDos"}}],
+    }
+    slide = agent.ok("update_item", id=made["id"], version=1, content=shown_only_es)
+    stored = ada.get(f"/api/items/{made['id']}").json()["content"]["slides"][0]
+    assert stored["lines"] == ["Uno", "Dos"] and stored["lineLangs"] == ["es", "es"]
+    assert stored["linesByLang"] == {"en": "One\n", "es": "Uno\nDos"}
+
+    def refused(**content):
+        song = {"songLayout": "multilang", "langs": ["en", "es"], **content}
+        return agent.refused("create_item", kind="song", title="S", content=song)
+
+    uneven = refused(
+        slides=[{"id": "a", "kind": "lyric", "linesByLang": {"en": "A\nB", "es": "A"}}]
+    )
+    assert uneven["field"] == "content.slides.0.linesByLang" and "same number" in uneven["message"]
+    stray = refused(slides=[{"id": "a", "kind": "lyric", "linesByLang": {"fr": "Un"}}])
+    assert "isn't in langs" in stray["message"]
+    bare = refused(slides=[{"id": "a", "kind": "lyric", "lines": ["A"]}])
+    assert "needs linesByLang" in bare["message"]
+    code = agent.refused(
+        "create_item",
+        kind="song",
+        title="S",
+        content={"songLayout": "multilang", "langs": ["english"], "slides": [{"id": "a"}]},
+    )
+    assert code["field"] == "content.langs"
+    assert '"en", "es"' in agent.call("guide", topic="song")["content"][0]["text"]
+
+
+def test_the_guide_lists_the_versions_that_load_with_their_names(ada, client, lines, monkeypatch):
+    monkeypatch.setattr(scripture_service, "readable_youversion", lambda: frozenset({12, 43}))
+    agent = agent_for(ada, client)
+    text = agent.call("guide", topic="scripture")["content"][0]["text"]
+    assert "  ESV: English Standard Version\n" in text
+    assert "  ASV: American Standard Version (YouVersion yv:12)" in text
+    assert "CSBS" not in text and "Other languages here:" in text and "zh (" in text
+    chinese = agent.call("guide", topic="scripture", language="zh")["content"][0]["text"]
+    assert "Versions that load here in zh:" in chinese and "yv:43" in chinese
+    assert "  ESV:" not in chinese
+    refused = agent.refused(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 3:16"], "versions": ["ESVV"]},
+    )
+    assert refused["message"].startswith("Unknown version 'ESVV'. The nearest here: ESV")
+    none = agent.refused(
+        "create_item", kind="scripture", scripture={"references": ["John 3:16"], "versions": ["Q"]}
+    )
+    assert "Use an abbreviation such as" in none["message"]
+
+
+def test_each_guide_topic_shows_only_what_its_kind_uses(ada, client, lines):
+    agent = agent_for(ada, client)
+    sizes = {}
+    for name in ("song", "scripture", "message", "media", "set"):
+        text = agent.call("guide", topic=name)["content"][0]["text"]
+        sizes[name] = len(text)
+    assert sizes["media"] < 400 and max(sizes.values()) < 6500, sizes
+    media = agent.ok("guide", topic="media")
+    assert "json_schema" not in media["content_shape"]
+    song = agent.call("guide", topic="song")["content"][0]["text"]
+    assert "pointType" not in song and "youtubeId" not in song and 'hiddenLangs"' not in song
+    message = agent.call("guide", topic="message")["content"][0]["text"]
+    assert "linesByLang" not in message and "songLayout" not in message
+    set_rules = agent.call("guide", topic="set")["content"][0]["text"]
+    assert "hidden_sections hides a section every time it comes round" in set_rules
+
+
+def test_view_of_the_largest_set_stays_small_and_lists_every_item(ada, client, lines):
+    from app.features.agents import tools
+
+    long_line = "Holy holy holy Lord God almighty early in the morning our song shall rise to thee"
+    made = []
+    for n in range(20):
+        slides = [
+            {
+                "id": f"s{k}",
+                "kind": "lyric",
+                "section": f"Section with a long name number {k // 3}",
+                "lines": [long_line] * 9,
+            }
+            for k in range(36)
+        ]
+        title = f"{n} " + "A very long song title " * 13
+        body = {"kind": "song", "title": title[:300], "content": {"slides": slides}}
+        made.append(ada.post(f"/api/workspaces/{ada.personal}/items", json=body).json())
+    keys = [f"Section with a long name number {k}#0" for k in range(12)]
+    entries = [
+        {
+            "item_id": made[n % 20]["id"],
+            "arrangement": (keys * 5)[:50],
+            "hidden_sections": keys[:6],
+        }
+        for n in range(500)
+    ]
+    s = ada.post(
+        f"/api/workspaces/{ada.personal}/sets", json={"title": "Everything", "entries": entries}
+    ).json()
+    agent = agent_for(ada, client)
+    seen = []
+    start = None
+    sizes = []
+    while True:
+        result = agent.call("view", id=s["id"], **({"start": start} if start else {}))
+        sizes.append(len(json.dumps(result, ensure_ascii=False)))
+        data = result["structuredContent"]
+        if not seen:
+            assert result["content"][0]["text"].split("\n")[1].startswith("Preview link")
+        seen += [e["n"] for e in data["entries"]]
+        assert all(e["slides_with_warnings"] == 36 for e in data["entries"])
+        assert all(len(e["warned_slides"]) == tools.WARNED_SHOWN for e in data["entries"])
+        start = data["next_start"]
+        if start is None:
+            break
+    assert seen == list(range(1, 501))
+    assert max(sizes) < 20_000, sizes
+    assert len(sizes) <= 200
+
+
+def test_view_of_a_sunday_sized_set_is_one_short_answer(ada, client, lines):
+    made = []
+    for n in range(15):
+        slides = [
+            {
+                "id": f"s{k}",
+                "kind": "lyric",
+                "section": ["Verse 1", "Chorus", "Verse 2", "Chorus", "Bridge"][k % 5],
+                "lines": ["Holy holy holy Lord God almighty", "Early in the morning"] * 2,
+            }
+            for k in range(10 + (n % 3))
+        ]
+        body = {"kind": "song", "title": f"Song {n}", "content": {"slides": slides}}
+        made.append(ada.post(f"/api/workspaces/{ada.personal}/items", json=body).json())
+    s = ada.post(
+        f"/api/workspaces/{ada.personal}/sets",
+        json={"title": "Sunday", "entries": [{"item_id": m["id"]} for m in made]},
+    ).json()
+    result = agent_for(ada, client).call("view", id=s["id"])
+    assert result["structuredContent"]["next_start"] is None
+    assert len(result["structuredContent"]["entries"]) == 15
+    assert len(json.dumps(result, ensure_ascii=False)) < 10_000
+
+
+def test_listing_a_full_workspace_stays_small(ada, client, lines):
+    from app.features.agents import tools
+
+    for n in range(tools.LIST_LIMIT + 5):
+        body = {"kind": "song", "title": f"{n} " + "Long title " * 27, "content": song()["content"]}
+        ada.post(f"/api/workspaces/{ada.personal}/items", json=body)
+    result = agent_for(ada, client).call("view")
+    assert len(json.dumps(result, ensure_ascii=False)) < 20_000
+    listed = result["structuredContent"]["items"]
+    assert 20 < len(listed) < 100
+    said = result["content"][0]["text"]
+    assert f"Listed 0 of 0 sets and {len(listed)} of " in said and "search to narrow" in said
+
+
+def test_an_items_own_template_is_not_suggested_and_the_agent_is_told_it_is_unused(
+    ada, client, lines
+):
+    from app.features.agents import guide
+
+    agent = agent_for(ada, client)
+    for name in ("song", "scripture", "message"):
+        assert "template" not in json.dumps(agent.ok("guide", topic=name))
+    lyric = {"id": "a", "kind": "lyric", "section": "V", "lines": [f"Line {i}" for i in range(9)]}
+    content = {"slides": [lyric], "template": {"fontScale": 0.8}}
+    made = agent.ok("create_item", kind="song", title="Small", content=content)
+    assert any("content.template is kept but not used" in n for n in made["notes"])
+    plain = agent.ok("create_item", kind="song", title="Plain", content={"slides": [lyric]})
+    assert made["warnings"] == plain["warnings"] and "notes" not in plain
+    assert "template" not in guide.CONTENT_FIELDS["song"]
+
+
+def test_warnings_say_what_present_does_and_when_they_are_only_a_guess():
+    def said(*lines):
+        return layout.warnings({"kind": "lyric", "lines": list(lines)})
+
+    word = said("A" * 64)
+    assert len(word) == 1 and "can't wrap, so it will be cut off at the edges" in word[0]
+    assert "wrap onto two lines" not in word[0]
+
+    hebrew = said("שלום עליכם מלאכי השרת מלאכי עליון ממלך מלכי המלכים הקדוש ב")
+    assert hebrew[0] == "Line 1 is long and may wrap onto two lines"
+    assert hebrew[-1] == layout.UNSURE and not any("will" in w for w in hebrew)
+
+    twelve = said(*[f"L{i}" for i in range(12)])
+    assert len(twelve) == 1 and "shrink a little" in twelve[0]
+    assert "hard to read from the back" in twelve[0]
+    eight = said(*["word " * 14] * 4)
+    assert "hard to read from the back" in eight[0]
+    assert eight[1] == (
+        "Lines 1, 2, 3 and 4 are longer than about 55 characters and will wrap onto two lines"
+    )
+    assert said("Short", "lines") == []

@@ -22,6 +22,7 @@ from sqlalchemy import text
 
 from app.adapters import get_signin
 from app.db import get_engine
+from app.features.scripture import passages
 from app.main import create_app
 
 migrate.upgrade(dev_db.url("openworship_test"))
@@ -36,6 +37,7 @@ TABLES = (
 def clean_db():
     with get_engine().begin() as conn:
         conn.execute(text(f"truncate {TABLES} cascade"))
+    passages.KEPT.clear()
     yield
 
 

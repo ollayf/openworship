@@ -12,6 +12,7 @@ import { ApiError } from "@/api/client";
 import {
   agoLabel,
   changeName,
+  changeShown,
   CHANGES_PAGE,
   CLIENTS,
   lastUsedLabel,
@@ -120,13 +121,6 @@ function SwitchOffConfirm({
       </AlertDialogContent>
     </AlertDialog>
   );
-}
-
-function changeState(c: AgentChangeOut): string | null {
-  if (c.undone_at) return "Undone";
-  if (c.target_state === "deleted") return "In Recently deleted";
-  if (c.target_state === "gone") return "No longer exists";
-  return null;
 }
 
 function CopyBox({
@@ -535,31 +529,35 @@ export function AgentAccessDialog({
             ) : (
               <ul className="mt-2 space-y-2" data-testid="agent-changes">
                 {changes.map((c) => {
-                  const state = changeState(c);
+                  const shown = changeShown(c);
                   return (
                     <li key={c.id} data-change={c.id}>
                       <div className="flex items-center gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm">{changeName(c)}</div>
                           <div className={SMALL}>
-                            {c.target_kind === "item" ? "Item" : "Set"} ·{" "}
+                            {shown.word} · {c.target_kind === "item" ? "Item" : "Set"} ·{" "}
                             {c.workspace_kind === "personal" ? "Personal" : c.workspace_name} ·{" "}
                             {c.key_name || "Unnamed key"}
                             {c.mine ? "" : ` · ${c.person_name}`} · {agoLabel(c.created_at)}
                           </div>
                         </div>
-                        {state ? (
-                          <span className={`${SMALL} shrink-0`}>{state}</span>
-                        ) : (
+                        {shown.button ? (
                           <button
                             type="button"
                             disabled={busy !== null}
                             onClick={() => undo(c)}
                             className={BUTTON}
                           >
-                            {busy === c.id ? "Undoing" : "Undo"}
+                            {busy === c.id
+                              ? shown.button === "Restore"
+                                ? "Restoring"
+                                : "Undoing"
+                              : shown.button}
                           </button>
-                        )}
+                        ) : shown.state ? (
+                          <span className={`${SMALL} shrink-0`}>{shown.state}</span>
+                        ) : null}
                       </div>
                       {asking?.id === c.id && (
                         <div className="mt-2 rounded-2xl border border-foreground/20 p-4">

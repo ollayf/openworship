@@ -135,6 +135,9 @@ def save(
     kind: str | None = None,
 ) -> ItemOut:
     item, access = load(db, user, item_id)
+    db.refresh(item, with_for_update=True)
+    if item.deleted_at is not None:
+        raise not_found("Item not found")
     if version != item.version:
         raise conflict(
             "Someone else saved this item since you opened it. Your copy has been refreshed.",

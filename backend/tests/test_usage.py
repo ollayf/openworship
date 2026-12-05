@@ -76,6 +76,14 @@ def test_defaults_are_liberal():
     assert get_settings().usage_keep_days == 90
 
 
+def test_a_short_wait_is_said_in_seconds():
+    assert usage.wait_words(1) == "1 second"
+    assert usage.wait_words(3) == "3 seconds"
+    assert usage.wait_words(59) == "59 seconds"
+    assert usage.wait_words(60) == "1 minute"
+    assert usage.wait_words(61) == "2 minutes"
+
+
 def test_minute_limit_refuses_then_lets_through(ada_call):
     calls(ada_call, 59)
     usage.check(ada_call)
@@ -84,7 +92,9 @@ def test_minute_limit_refuses_then_lets_through(ada_call):
     assert err.status_code == 429
     assert 1 <= err.detail["retry_after"] <= 60
     assert err.headers["Retry-After"] == str(err.detail["retry_after"])
-    assert err.detail["message"].endswith("try again in 1 minute")
+    assert err.detail["message"].endswith(
+        f"try again in {usage.wait_words(err.detail['retry_after'])}"
+    )
     age(61)
     usage.check(ada_call)
 

@@ -28,10 +28,22 @@ from app.features.sets.schemas import EntryIn, SetOut
 
 WRITABLE = ("song", "scripture", "message")
 LIST_LIMIT = 200
+SET_VIEW_CHARS = 14_000
+KEYS_CHARS = 400
+TITLE_CHARS = 120
+WARNED_SHOWN = 3
+WARNED_LISTED = 10
+WORDS_CHARS = 200
+LIST_CHARS = 14_000
 CHAPTERS_PER_PASSAGE = 5
 CHAPTERS_PER_CALL = 20
 MAX_REFERENCE = 100
 MAX_VERSES_STACKED = 2
+MAX_SHOWN_LANGS = 4
+RESTORE = (
+    "Your person can restore it for 30 days in Settings, Recently deleted; you cannot restore it "
+    "yourself."
+)
 Reference = Annotated[str, Field(min_length=1, max_length=MAX_REFERENCE)]
 
 
@@ -77,11 +89,13 @@ class Args(BaseModel):
 
 class GuideArgs(Args):
     topic: Literal["song", "scripture", "message", "media", "set"] | None = None
+    language: str | None = Field(default=None, max_length=20)
 
 
 class ViewArgs(Args):
     id: uuid.UUID | None = None
     search: str | None = Field(default=None, max_length=200)
+    start: int | None = Field(default=None, ge=1, le=500)
 
 
 class ScriptureArgs(Args):
@@ -203,11 +217,17 @@ def _slides_report(access: Access, kind: str, content: dict[str, Any]) -> list[d
     return out
 
 
-def _report_text(report: list[dict[str, Any]]) -> str:
+def _cut(text: str, most: int) -> str:
+    return text if len(text) <= most else text[: most - 1] + "…"
+
+
+def _report_text(report: list[dict[str, Any]], most: int | None = None) -> str:
     lines = []
-    for s in report:
-        lines.append(f"  {s['n']}. [{s['label']}] {s['words']}")
+    for s in report[:most]:
+        lines.append(f"  {s['n']}. [{s['label']}] {_cut(s['words'], WORDS_CHARS)}")
         lines.extend(f"     ! {w}" for w in s["warnings"])
+    if most is not None and len(report) > most:
+        lines.append(f"  and {len(report) - most} more: call view with this id to see them all")
     return "\n".join(lines) if lines else "  (no slides)"
 
 
@@ -225,6 +245,14 @@ def _set_in_workspace(ctx: Context, set_id: uuid.UUID) -> Set:
     return s
 
 
+def _instead(version: versions.Version, readable: frozenset[int] | None) -> str:
+    close = ", ".join(versions.nearby(version.key, readable))
+    return (
+        f"The app can't use {version.abbr} either for now, so there is nothing for your person "
+        f"to add there. Versions that load here: {close}."
+    )
+
+
 def _keys(args: ScriptureArgs) -> list[str]:
     found: list[str] = []
     readable = scripture_service.readable_youversion()
@@ -232,23 +260,29 @@ def _keys(args: ScriptureArgs) -> list[str]:
         version = versions.resolve(wanted)
         where = f"scripture.versions.{i}"
         if version is None:
+            near = versions.nearest(wanted, readable)
+            said = (
+                f"The nearest here: {', '.join(near)}."
+                if near
+                else f"Use an abbreviation such as {', '.join(versions.examples(readable))}."
+            )
             raise ToolError(
-                f"Unknown version {wanted!r}. Use an abbreviation such as "
-                f"{', '.join(versions.examples(readable))} (guide topic 'scripture' lists every "
-                "version that works on this server)",
+                f"Unknown version {wanted!r}. {said} Guide topic 'scripture' lists every version "
+                "that works on this server.",
                 field=where,
                 log_message="Unknown version",
             )
         if version.yv_id is not None and not readable:
             raise ToolError(
                 f"{version.abbr} is read from YouVersion, which isn't set up on this server. "
-                "Pick a version that isn't on YouVersion, such as ESV, KJV, NKJV or NLT.",
+                + _instead(version, readable),
                 "unavailable",
                 where,
+                log_message="YouVersion isn't set up",
             )
         if version.yv_id is not None and version.yv_id not in (readable or ()):
             raise ToolError(
-                versions.refused_message(version.key),
+                f"{versions.refused_message(version.key)} " + _instead(version, readable),
                 "unavailable",
                 where,
                 log_message="Version not available with this key",
@@ -457,9 +491,10 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
         f'{verb} {shown.kind} "{shown.title}" (id {shown.id}, version {shown.version}) '
         f"with {len(report)} slides."
     )
+    warned = [s for s in report if s["warnings"]]
     if flagged:
         text += f" {flagged} slides have warnings (estimates):\n" + _report_text(
-            [s for s in report if s["warnings"]]
+            warned, WARNED_LISTED
         )
     text += "".join(f"\nNote: {n}" for n in ctx.notes)
     text += "\nCall view with this id to read every slide and get a Preview link."
@@ -469,7 +504,8 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
         "title": shown.title,
         "version": shown.version,
         "slides": len(report),
-        "warnings": [{"n": s["n"], "warnings": s["warnings"]} for s in report if s["warnings"]],
+        "warnings": [{"n": s["n"], "warnings": s["warnings"]} for s in warned[:WARNED_LISTED]],
+        "slides_with_warnings": flagged,
     }
     if ctx.notes:
         data["notes"] = list(ctx.notes)
@@ -477,7 +513,7 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
 
 
 def run_guide(ctx: Context, args: GuideArgs) -> Reply:
-    text, data = guide.render(args.topic, scripture_service.readable_youversion())
+    text, data = guide.render(args.topic, scripture_service.readable_youversion(), args.language)
     return Reply(text, data)
 
 
@@ -485,36 +521,58 @@ def _view_list(ctx: Context, search: str | None) -> Reply:
     found_items, all_items = items.summaries(ctx.db, ctx.access, search, LIST_LIMIT)
     found_sets, all_sets = sets.summaries(ctx.db, ctx.access, search, LIST_LIMIT)
     ws = ctx.access.workspace
-    lines = [f'Workspace "{ws.name}" ({ws.kind}).', f"Sets ({all_sets}):"]
-    lines += [
-        f"- {s.title or '(untitled)'} · id {s.id} · version {s.version} · {s.items} items"
-        + (" · live now" if s.live else "")
-        for s in found_sets
-    ]
-    lines.append(f"Items ({all_items}):")
-    lines += [
-        f"- [{i.kind}] {i.title or '(untitled)'} · id {i.id} · version {i.version} · "
-        f"{i.slides} slides"
-        for i in found_items
-    ]
-    if all_items > LIST_LIMIT or all_sets > LIST_LIMIT:
-        lines.append(f"Only the first {LIST_LIMIT} of each are listed: search to narrow it.")
+    used = 0
+
+    def fits(line: str, row: dict[str, Any]) -> bool:
+        nonlocal used
+        size = len(line) + len(json.dumps(row, ensure_ascii=False))
+        if used + size > LIST_CHARS:
+            return False
+        used += size
+        return True
+
+    set_lines: list[str] = []
+    set_rows: list[dict[str, Any]] = []
+    for s in found_sets:
+        title = _cut(s.title, TITLE_CHARS)
+        line = f"- {title or '(untitled)'} · id {s.id} · version {s.version} · {s.items} items" + (
+            " · live now" if s.live else ""
+        )
+        row = {"id": str(s.id), "title": title, "version": s.version, "items": s.items}
+        if not fits(line, row):
+            break
+        set_lines.append(line)
+        set_rows.append(row)
+    item_lines: list[str] = []
+    item_rows: list[dict[str, Any]] = []
+    for i in found_items:
+        title = _cut(i.title, TITLE_CHARS)
+        line = (
+            f"- [{i.kind}] {title or '(untitled)'} · id {i.id} · version {i.version} · "
+            f"{i.slides} slides"
+        )
+        row = {
+            "id": str(i.id),
+            "kind": i.kind,
+            "title": title,
+            "version": i.version,
+            "slides": i.slides,
+        }
+        if not fits(line, row):
+            break
+        item_lines.append(line)
+        item_rows.append(row)
+    lines = [f'Workspace "{ws.name}" ({ws.kind}).', f"Sets ({all_sets}):", *set_lines]
+    lines += [f"Items ({all_items}):", *item_lines]
+    if len(set_rows) < all_sets or len(item_rows) < all_items:
+        lines.append(
+            f"Listed {len(set_rows)} of {all_sets} sets and {len(item_rows)} of {all_items} "
+            "items: search to narrow it."
+        )
     data = {
         "workspace": {"id": str(ws.id), "name": ws.name, "kind": ws.kind},
-        "sets": [
-            {"id": str(s.id), "title": s.title, "version": s.version, "items": s.items}
-            for s in found_sets
-        ],
-        "items": [
-            {
-                "id": str(i.id),
-                "kind": i.kind,
-                "title": i.title,
-                "version": i.version,
-                "slides": i.slides,
-            }
-            for i in found_items
-        ],
+        "sets": set_rows,
+        "items": item_rows,
     }
     return Reply("\n".join(lines), data)
 
@@ -539,49 +597,124 @@ def _view_item(ctx: Context, item: Item) -> Reply:
         f"The item in full:\n{json.dumps(full, ensure_ascii=False)}"
     )
     data = {
-        "item": full,
+        "item": {k: full[k] for k in ("id", "kind", "title", "version")},
         "section_keys": keys,
-        "slides": report,
+        "slides": [{k: r[k] for k in ("n", "id", "label", "warnings")} for r in report],
         "warnings_note": note,
         "preview_url": url,
     }
     return Reply(text, data)
 
 
-def _view_set(ctx: Context, s: Set) -> Reply:
+def _capped(keys: list[str] | None) -> tuple[list[str], int]:
+    shown: list[str] = []
+    used = 0
+    for key in keys or []:
+        used += len(key) + 2
+        if used > KEYS_CHARS and shown:
+            break
+        shown.append(key)
+    return shown, len(keys or []) - len(shown)
+
+
+def _listed(name: str, keys: list[str], cut: int) -> str:
+    more = f" (and {cut} more not shown)" if cut else ""
+    return f" · {name} {', '.join(keys) or 'none'}{more}"
+
+
+def _entry(ctx: Context, n: int, entry: Any, item: ItemOut) -> tuple[str, dict[str, Any]]:
+    slides = item.content.get("slides") or []
+    report = _slides_report(ctx.access, item.kind, item.content)
+    flagged = [r for r in report if r["warnings"]]
+    title = item.title if len(item.title) <= TITLE_CHARS else item.title[: TITLE_CHARS - 1] + "…"
+    keys, keys_cut = _capped(section_keys(slides))
+    line = (
+        f'{n}. "{title}" [{item.kind}] · {len(slides)} slides · id {item.id} · '
+        f"version {item.version}" + _listed("section keys", keys, keys_cut)
+    )
+    data: dict[str, Any] = {
+        "n": n,
+        "item_id": str(item.id),
+        "kind": item.kind,
+        "title": title,
+        "version": item.version,
+        "slides": len(slides),
+        "section_keys": keys,
+    }
+    if keys_cut:
+        data["section_keys_not_shown"] = keys_cut
+    for name, field_name in (("arrangement", "arrangement"), ("hidden", "hidden_sections")):
+        wanted = getattr(entry, field_name)
+        if wanted:
+            shown, cut = _capped(wanted)
+            line += _listed(name, shown, cut)
+            data[field_name] = shown
+            if cut:
+                data[f"{field_name}_not_shown"] = cut
+    some = flagged[:WARNED_SHOWN]
+    if flagged:
+        line += f"\n   {len(flagged)} slides have warnings: " + "; ".join(
+            f"slide {r['n']}: {r['warnings'][0]}"
+            + (f" (+{len(r['warnings']) - 1} more)" if len(r["warnings"]) > 1 else "")
+            for r in some
+        )
+        if len(flagged) > len(some):
+            line += f"; and {len(flagged) - len(some)} more slides (view the item for all)"
+        data["slides_with_warnings"] = len(flagged)
+        data["warned_slides"] = [r["n"] for r in some]
+    return line, data
+
+
+def _view_set(ctx: Context, s: Set, start: int = 1) -> Reply:
     detail = sets.detail(ctx.db, s)
-    expires = _link_expiry()
-    for shown in detail.items:
-        shown.content = links.signed(shown.content, s.workspace_id, expires)
     by_id = {i.id: i for i in detail.items}
     url = preview.url("set", s.id)
-    parts = [
-        f'Set "{detail.title}" · id {detail.id} · version {detail.version} · '
-        f"{len(detail.entries)} items" + (" · live now" if detail.live else "")
+    total = len(detail.entries)
+    head = f'Set "{detail.title}" · id {detail.id} · version {detail.version} · {total} items' + (
+        " · live now" if detail.live else ""
+    )
+    lines = [
+        head,
+        f"Preview link (read-only, no account, valid one hour): {url}",
+        "To read an item's slides in words or its full content, call view with that item's id.",
     ]
-    entries = []
-    for n, entry in enumerate(detail.entries, start=1):
-        item = by_id[entry.item_id]
-        report = _slides_report(ctx.access, item.kind, item.content)
-        head = f'{n}. [{item.kind}] "{item.title}" · id {item.id} · version {item.version}'
-        keys = section_keys(item.content.get("slides") or [])
-        head += f" · section keys {', '.join(keys) or 'none'}"
-        if entry.arrangement:
-            head += f" · arrangement {', '.join(entry.arrangement)}"
-        if entry.hidden_sections:
-            head += f" · hidden {', '.join(entry.hidden_sections)}"
-        parts.append(head)
-        parts.append(_report_text(report))
-        entries.append({**entry.model_dump(mode="json"), "section_keys": keys, "slides": report})
+    entries: list[dict[str, Any]] = []
+    used = 0
+    n = start
+    for entry in detail.entries[start - 1 :]:
+        line, data = _entry(ctx, n, entry, by_id[entry.item_id])
+        size = len(line) + len(json.dumps(data, ensure_ascii=False))
+        if entries and used + size > SET_VIEW_CHARS:
+            break
+        used += size
+        lines.append(line)
+        entries.append(data)
+        n += 1
+    last = start + len(entries) - 1
+    more = last < total
+    if not entries:
+        lines.append(f"This set has {total} items: start {start} is past the end.")
+    elif more:
+        lines.append(
+            f"Items {start}-{last} of {total} are listed: call view with this id and start "
+            f"{last + 1} for the next ones."
+        )
     note = layout.note()
-    parts.append(note)
-    parts.append(f"Preview link (read-only, no account, valid one hour): {url}")
-    full = detail.model_dump(mode="json")
-    order = {str(e.item_id): i for i, e in enumerate(detail.entries)}
-    full["items"].sort(key=lambda i: order.get(i["id"], len(order)))
-    parts.append(f"The set in full:\n{json.dumps(full, ensure_ascii=False)}")
-    data = {"set": full, "entries": entries, "warnings_note": note, "preview_url": url}
-    return Reply("\n".join(parts), data)
+    lines.append(note)
+    data = {
+        "set": {
+            "id": str(detail.id),
+            "title": detail.title,
+            "version": detail.version,
+            "items": total,
+            "live": detail.live is not None,
+        },
+        "preview_url": url,
+        "entries": entries,
+        "next_start": last + 1 if more else None,
+        "warnings_note": note,
+    }
+    return Reply("\n".join(lines), data)
 
 
 def run_view(ctx: Context, args: ViewArgs) -> Reply:
@@ -594,7 +727,10 @@ def run_view(ctx: Context, args: ViewArgs) -> Reply:
         and item.workspace_id == ctx.access.workspace.id
     ):
         return _view_item(ctx, item)
-    return _view_set(ctx, _set_in_workspace(ctx, args.id))
+    s = ctx.db.get(Set, args.id)
+    if s is None or s.deleted_at is not None or s.workspace_id != ctx.access.workspace.id:
+        raise ToolError("No item or set with this id in this workspace", "not_found", "id")
+    return _view_set(ctx, s, args.start or 1)
 
 
 def _writable(kind: str) -> None:
@@ -607,6 +743,78 @@ def _writable(kind: str) -> None:
         )
 
 
+def _lines_in_turn(runs: dict[str, list[str]], shown: list[str]) -> tuple[list[str], list[str]]:
+    lines: list[str] = []
+    langs: list[str] = []
+    for lang in shown:
+        for text in runs.get(lang, []):
+            if text:
+                lines.append(text)
+                langs.append(lang)
+    return lines, langs
+
+
+def _languages(content: dict[str, Any]) -> dict[str, Any]:
+    if content.get("songLayout") != "multilang":
+        return content
+    langs = content.get("langs")
+    if (
+        not isinstance(langs, list)
+        or not langs
+        or any(lang not in guide.LANGS for lang in langs)
+        or len(set(langs)) != len(langs)
+    ):
+        raise ToolError(
+            'langs: give each language once, as codes from guide topic song (such as ["en", "es"])',
+            field="content.langs",
+        )
+    asked = content.get("langsShown")
+    picked = [lang for lang in asked if lang in langs] if isinstance(asked, list) else []
+    shown = (picked or langs)[:MAX_SHOWN_LANGS]
+    slides = content.get("slides")
+    if not isinstance(slides, list):
+        return content
+    out: list[Any] = []
+    for i, slide in enumerate(slides):
+        if not isinstance(slide, dict) or slide.get("kind") != "lyric":
+            out.append(slide)
+            continue
+        where = f"content.slides.{i}.linesByLang"
+        by_lang = slide.get("linesByLang")
+        if (
+            not isinstance(by_lang, dict)
+            or not by_lang
+            or not all(isinstance(v, str) for v in by_lang.values())
+        ):
+            raise ToolError(
+                "A lyric slide of a song in several languages needs linesByLang: one string per "
+                'language, its lines joined by "\\n"',
+                field=where,
+            )
+        unknown = [lang for lang in by_lang if lang not in langs]
+        if unknown:
+            raise ToolError(f"linesByLang has {unknown[0]!r}, which isn't in langs", field=where)
+        runs = {lang: [t.strip() for t in text.split("\n")] for lang, text in by_lang.items()}
+        if len({len(run) for run in runs.values()}) > 1:
+            raise ToolError(
+                "Every language on a slide needs the same number of lines, line N matching line "
+                "N: leave a line empty where a language has no words",
+                field=where,
+            )
+        present = {lang: "\n".join(run) for lang, run in runs.items() if any(run)}
+        lines, line_langs = _lines_in_turn({k: runs[k] for k in present}, shown)
+        rest = {k: v for k, v in slide.items() if k not in ("lines", "lineLangs", "linesByLang")}
+        out.append(
+            {
+                **rest,
+                "lines": lines,
+                "linesByLang": present,
+                **({"lineLangs": line_langs} if line_langs else {}),
+            }
+        )
+    return {**content, "slides": out}
+
+
 def _new_content(
     ctx: Context,
     kind: str,
@@ -614,6 +822,12 @@ def _new_content(
     scripture: ScriptureArgs | None,
     current: dict[str, Any] | None,
 ) -> tuple[dict[str, Any], str | None]:
+    if content is not None and content.get("template") is not None:
+        look = "song" if kind == "song" else "scripture"
+        ctx.notes.append(
+            f"content.template is kept but not used: the app, Present and the Preview page draw "
+            f"every {kind} with the Workspace's {look} template, which your person sets in the app."
+        )
     if kind == "scripture" and scripture is not None:
         built = _scripture_content(ctx, scripture)
         base = _without(current, "slides", "versions", "scriptureImports", "format")
@@ -630,6 +844,8 @@ def _new_content(
         raise ToolError(f"{hint} (see guide topic {kind!r})", field="content")
     if kind == "message":
         content = _expand_message(ctx, content, scripture)
+    if kind == "song":
+        content = _languages(content)
     return content, None
 
 
@@ -646,16 +862,17 @@ def run_create_item(ctx: Context, args: CreateItemArgs) -> Reply:
         shown = items.create(ctx.db, ctx.access, args.kind, title, content)
     except HTTPException as exc:
         raise _http(exc, "content") from exc
+    changes.note(ctx.db, ctx.access, ctx.key, "item", shown.id, shown.title, shown.version, "made")
     return _item_reply(ctx, shown, "Created")
 
 
-def _not_live_item(ctx: Context, item: Item) -> list[Set]:
+def _not_live_item(ctx: Context, item: Item, doing: str) -> list[Set]:
     used = sets.sets_using(ctx.db, item.id)
     live = [s for s in used if sets.active_session(ctx.db, s.id) is not None]
     if live:
         raise ToolError(
             f'This item is in "{live[0].title}", which is being presented right now. '
-            "It can be changed once that Live session ends.",
+            f"It can be {doing} once that Live session ends.",
             "conflict",
             "id",
             log_message="The item is in a live set",
@@ -666,7 +883,7 @@ def _not_live_item(ctx: Context, item: Item) -> list[Set]:
 def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
     item = _item_in_workspace(ctx, args.id)
     _writable(item.kind)
-    _not_live_item(ctx, item)
+    _not_live_item(ctx, item, "changed")
     if args.content is None and args.scripture is None and args.title is None:
         raise ToolError("Give a new title, content or scripture", field="content")
     before = links.plain(item.content)
@@ -697,9 +914,11 @@ def run_delete_item(ctx: Context, args: IdArgs) -> Reply:
     item = _item_in_workspace(ctx, args.id)
     _writable(item.kind)
     title = item.title
-    used = _not_live_item(ctx, item)
+    used = _not_live_item(ctx, item, "deleted")
+    version = item.version
     items.delete(ctx.db, ctx.access.user, item.id)
-    text = f'Moved "{title}" to Recently deleted. Your person can restore it there for 30 days.'
+    changes.note(ctx.db, ctx.access, ctx.key, "item", args.id, title, version, "deleted")
+    text = f'Moved "{title}" to Recently deleted. {RESTORE}'
     if used:
         text += f" It was in {len(used)} sets, which no longer show it: " + ", ".join(
             f'"{s.title}" ({s.id})' for s in used
@@ -751,6 +970,7 @@ def run_create_set(ctx: Context, args: CreateSetArgs) -> Reply:
     title = _title(args.title, "set")
     entries = _entries(ctx, args.items)
     shown = sets.create(ctx.db, ctx.access, title, entries, None)
+    changes.note(ctx.db, ctx.access, ctx.key, "set", shown.id, shown.title, shown.version, "made")
     return _set_reply(shown, "Created")
 
 
@@ -802,10 +1022,11 @@ def run_delete_set(ctx: Context, args: IdArgs) -> Reply:
     s = _set_in_workspace(ctx, args.id)
     _not_live_set(ctx, s, "deleted")
     title = s.title
+    version = s.version
     sets.delete(ctx.db, ctx.access.user, s.id)
+    changes.note(ctx.db, ctx.access, ctx.key, "set", args.id, title, version, "deleted")
     return Reply(
-        f'Moved set "{title}" to Recently deleted. Its items stay. Your person can restore the '
-        "set there for 30 days.",
+        f'Moved set "{title}" to Recently deleted. Its items stay. {RESTORE}',
         {"id": str(args.id), "deleted": True},
     )
 
@@ -873,7 +1094,15 @@ ENTRIES_FIELD = {
 SCHEMAS: dict[str, dict[str, Any]] = {
     "guide": {
         "type": "object",
-        "properties": {"topic": {"type": "string", "enum": list(guide.TOPICS)}},
+        "properties": {
+            "topic": {"type": "string", "enum": list(guide.TOPICS)},
+            "language": {
+                "type": "string",
+                "maxLength": 20,
+                "description": "With topic scripture: list the versions in this language "
+                "(such as es or zh) instead of English.",
+            },
+        },
         "additionalProperties": False,
     },
     "view": {
@@ -884,6 +1113,13 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "string",
                 "maxLength": 200,
                 "description": "Words to look for when listing.",
+            },
+            "start": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "For a long Set: the item number to list from, as the last "
+                "answer said.",
             },
         },
         "additionalProperties": False,
@@ -959,9 +1195,11 @@ TOOLS: dict[str, Tool] = {
             "view",
             "View",
             "With no id, list the Workspace's Sets and Items (optionally searched). With an "
-            "Item's or Set's id, return it in full, each Slide in words, each Item's section "
-            "keys, estimated layout warnings and a Preview link that shows the real Slides for "
-            "one hour.",
+            "Item's id, return it in full with each Slide in words, its section keys, estimated "
+            "layout warnings and a Preview link that shows the real Slides for one hour. With a "
+            "Set's id, return the Preview link and each Item's id, version, section keys, "
+            "arrangement and warnings, without the Items' content; a long Set comes in parts "
+            "(give start for the next).",
             ViewArgs,
             run_view,
             read_only=True,

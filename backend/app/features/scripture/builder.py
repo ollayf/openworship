@@ -72,6 +72,25 @@ def split_ref_label(label: str) -> tuple[str, str | None]:
     return s, None
 
 
+TITLE_REF = re.compile(r"^(.*\S)\s+(\d+)[:：](\S+)$")
+
+
+def passages_title(labels: list[str], names: str) -> str:
+    parts: list[str] = []
+    last: tuple[str, str] | None = None
+    for label in labels:
+        bare = split_ref_label(label)[0]
+        m = TITLE_REF.match(bare)
+        here = (m.group(1), m.group(2)) if m else None
+        if m and parts and last and here[0] == last[0]:
+            parts[-1] += f", {m.group(3)}" if here == last else f"; {m.group(2)}:{m.group(3)}"
+        else:
+            parts.append(bare)
+        last = here
+    joined = "; ".join(parts)
+    return f"{joined} {names}" if names and joined else joined
+
+
 def with_version_code(ref: str, code: str, on: bool) -> str:
     bare = split_ref_label(ref)[0]
     return f"{bare} {versions.abbr(code)}" if on and bare and code else bare
@@ -365,26 +384,26 @@ def scripture_item(
     v2 = keys[1] if len(keys) > 1 else ""
     if not v2:
         text = ""
-        title = ""
+        labels: list[str] = []
         for query in references:
             block, labelled = legacy_block(fetch, query, v1, verses_per_slide, keep_line_breaks)
-            if not trim(text):
-                title = labelled
+            labels.append(labelled)
             text = f"{text}\n\n---\n\n{block}" if trim(text) else block
+        title = passages_title(labels, versions.abbr(v1))
         return Built(title, {"slides": parse_scripture_from_text(text, verses_per_slide)})
     per = min(verses_per_slide, 2)
-    box1 = box2 = title = ""
+    box1 = box2 = ""
     unmatched = 0
     imports: list[str] = []
+    labels: list[str] = []
     for query in references:
         b = import_blocks(fetch, query, v1, v2, per, keep_line_breaks)
-        had_text = trim(box1) != "" or trim(box2) != ""
         box1 = join_blocks(box1, b.box1)
         box2 = join_blocks(box2, b.box2)
         imports.append(query)
+        labels.append(b.ref1)
         unmatched += b.unmatched
-        if not had_text:
-            title = f"{b.ref1} {version_names(v1, v2)}"
+    title = passages_title(labels, version_names(v1, v2))
     slides = version_text_to_slides({v1: box1, v2: box2}, [v1, v2])
     content = {"slides": slides, "versions": [v1, v2], "scriptureImports": imports}
     return Built(title, content, unmatched)

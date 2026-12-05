@@ -36,6 +36,14 @@ class Call:
     name: str
     key_id: uuid.UUID | None = None
     workspace_id: uuid.UUID | None = None
+    among: tuple[str, ...] = ()
+
+
+def wait_words(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds} second{'' if seconds == 1 else 's'}"
+    minutes = math.ceil(seconds / 60)
+    return f"{minutes} minute{'' if minutes == 1 else 's'}"
 
 
 def check(call: Call) -> None:
@@ -47,6 +55,7 @@ def check(call: Call) -> None:
         UsageLine.user_id == call.user_id,
         UsageLine.kind == call.kind,
         UsageLine.outcome != "refused",
+        *((UsageLine.name.in_(call.among),) if call.among else ()),
     )
     since = {w: func.now() - literal(span) for w, span in WINDOWS.items()}
     with Session(get_engine()) as db:
@@ -64,12 +73,10 @@ def check(call: Call) -> None:
         return
     retry_after = max(waits)
     record(call, "refused", round((time.perf_counter() - started) * 1000))
-    minutes = math.ceil(retry_after / 60)
     raise HTTPException(
         429,
         {
-            "message": f"Too many calls. Please try again in {minutes} "
-            f"minute{'' if minutes == 1 else 's'}",
+            "message": f"Too many calls. Please try again in {wait_words(retry_after)}",
             "retry_after": retry_after,
         },
         headers={"Retry-After": str(retry_after)},

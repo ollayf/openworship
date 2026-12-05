@@ -19,6 +19,7 @@ import {
   importBlocks,
   joinBlocks,
   legacyImportBlock,
+  passagesTitle,
   versionNames,
   type ImportBlocks,
 } from "@/lib/scripture-import";
@@ -385,7 +386,11 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
         };
         // The pickers define the versions.
         patch.versions = versions;
-        if (!hadText) patch.name = `${blocks[0].ref1} ${versionNames(v1, v2)}`;
+        if (!hadText)
+          patch.name = passagesTitle(
+            blocks.map((b) => b.ref1),
+            versionNames(v1, v2),
+          );
         updateSet(setId, patch);
         noteUnmatched(
           blocks.reduce((n, b) => n + b.unmatched, 0),
@@ -404,7 +409,13 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
       const newBlock = imported.map((b) => b.block).join("\n\n---\n\n");
       setManualText((prev) => (prev.trim() ? `${prev}\n\n---\n\n${newBlock}` : newBlock));
       // Title stays as the first passage imported.
-      if (!manualText.trim()) updateSet(setId, { name: imported[0].labelled });
+      if (!manualText.trim())
+        updateSet(setId, {
+          name: passagesTitle(
+            imported.map((b) => b.labelled),
+            versionRefs ? versionAbbr(v1) : "",
+          ),
+        });
     } catch (e) {
       setErr((e as Error).message);
     } finally {

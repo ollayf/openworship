@@ -38,6 +38,7 @@ HEADER_MISMATCH = -32020
 UNSUPPORTED_VERSION = -32022
 UNAUTHORIZED = -32001
 TOO_MANY_CALLS = -32029
+HANDSHAKE = ("initialize", "tools/list")
 
 log = logging.getLogger(__name__)
 
@@ -162,7 +163,12 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
     tool = tools.TOOLS.get(name) if isinstance(name, str) else None
     if tool is None:
         return None
-    key, access = keys.authenticate(db, key_auth)
+    try:
+        key, access = keys.authenticate(db, key_auth)
+    except keys.KeyRefused as exc:
+        if exc.told is None:
+            raise
+        return _tool_error(exc.told, {"kind": "switched_off", "message": exc.told})
     call = usage.Call(
         user_id=access.user.id,
         kind="agent",
@@ -170,7 +176,12 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
         key_id=key.id,
         workspace_id=access.workspace.id,
     )
-    usage.check(call)
+    try:
+        usage.check(call)
+    except HTTPException as exc:
+        if exc.status_code != 429:
+            raise
+        return _limited(exc)
     started = time.monotonic()
     ctx = tools.Context(db=db, access=access, key=key)
     try:
@@ -197,17 +208,29 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
     return result
 
 
-def _held(db: Session, key_auth: str | None, method: str) -> None:
-    key, access = keys.authenticate(db, key_auth)
-    usage.check(
-        usage.Call(
-            user_id=access.user.id,
-            kind="agent",
-            name=method,
-            key_id=key.id,
-            workspace_id=access.workspace.id,
-        )
+def _limited(exc: HTTPException) -> dict[str, Any]:
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    retry = int(detail.get("retry_after") or 60)
+    message = (
+        f"Too many calls, so nothing was done. Wait {retry} seconds, then try again: "
+        "calling again sooner is refused too."
     )
+    return _tool_error(message, {"kind": "limited", "message": message, "retry_after": retry})
+
+
+def _held(db: Session, key_auth: str | None, method: str, size: int) -> None:
+    started = time.monotonic()
+    key, access = keys.authenticate(db, key_auth)
+    call = usage.Call(
+        user_id=access.user.id,
+        kind="agent",
+        name=method,
+        key_id=key.id,
+        workspace_id=access.workspace.id,
+        among=HANDSHAKE,
+    )
+    usage.check(call)
+    _record(call, started, size, "ok")
 
 
 def _refused(msg_id: Any, exc: HTTPException) -> Answer:
@@ -281,7 +304,7 @@ def handle(
     version = headers.get("mcp-protocol-version")
     if method == "initialize":
         try:
-            _held(db, headers.get("authorization"), method)
+            _held(db, headers.get("authorization"), method, len(raw))
         except HTTPException as exc:
             return _refused(msg_id, exc)
         wanted = params.get("protocolVersion")
@@ -330,7 +353,7 @@ def handle(
         return _error(404 if modern else 200, msg_id, METHOD_NOT_FOUND, f"Unknown method {method}")
     try:
         if method == "tools/list":
-            _held(db, headers.get("authorization"), method)
+            _held(db, headers.get("authorization"), method, len(raw))
             return _result(
                 msg_id, {"tools": [tools.describe(t) for t in tools.TOOLS.values()]}, modern
             )
