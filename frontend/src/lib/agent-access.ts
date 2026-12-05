@@ -81,9 +81,10 @@ export const listAgentChanges = (after?: { created_at: string; id: string }) =>
     }`,
   );
 
-export function changeName(c: { name: string; name_before: string }): string {
+export function changeName(c: Pick<AgentChangeOut, "action" | "name" | "name_before">): string {
   const name = c.name || "(untitled)";
-  return c.name_before && c.name_before !== c.name ? `${name} (was ${c.name_before})` : name;
+  const renamed = c.action === "changed" && c.name_before && c.name_before !== c.name;
+  return renamed ? `${name} (was ${c.name_before})` : name;
 }
 
 export interface ChangeShown {
@@ -132,7 +133,7 @@ export async function undoAgentChange(id: string, force = false): Promise<AgentC
   const change = await post<AgentChangeOut>(
     `/agent-changes/${id}/undo${force ? "?force=true" : ""}`,
   );
-  await useLibrary
+  void useLibrary
     .getState()
     .refreshLibrary()
     .catch(() => {});
