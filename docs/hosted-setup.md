@@ -423,7 +423,7 @@ means it was set in a dashboard and cannot be read back with the keys the app ho
 | Authentication → Attack Protection | Enable Captcha protection | Off | by hand |
 | Authentication → URL Configuration | Site URL | The environment's address | by hand |
 | Authentication → URL Configuration | Redirect URLs | `<address>/auth/callback` | by hand |
-| Realtime → Settings | Allow public access | Off | by hand |
+| Realtime → Settings | Allow public access | Off | by hand, last seen On on 2026-11-29; the read-only check now fails while it is On |
 | Storage → bucket | Public bucket | Off | checked |
 | Storage → bucket | Restrict file size | On, 50 MB | checked |
 | Storage → bucket | Restrict MIME types | On, the list in 1.6 | checked |
