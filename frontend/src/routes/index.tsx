@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogTitle, DialogClose } from "@/components/ui/dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { hadSession } from "@/adapters/signin";
 import { markGatheringEditReturn, takeGatheringEditReturn } from "@/lib/gathering-edit-return";
 import type { Set as PhytoSet, SetKind } from "@/lib/types";
 import { Footer } from "@/components/Footer";
@@ -192,11 +193,14 @@ function Home() {
   const pulling = isSignedIn && !!accountPull && (isEmpty || !!accountPull.fresh);
   const authLoading = useAuthStore((s) => s.isLoading);
   const libraryLoaded = useLibrary((s) => s.libraryLoaded);
+  const [signedInBefore] = useState(hadSession);
+  const expectSignedIn = isSignedIn || (authLoading && signedInBefore);
+  const waiting = expectSignedIn && !libraryLoaded && !intro;
   // The server renders the SEO title; once signed in, the tab reads like the
   // other app pages (lib/home-title.ts).
   const phoneTab =
     phone && canUseLibrary && !landing && !pulling ? phoneHomeTab(tab, isEmpty) : null;
-  const title = homeTitle({ signedIn: isSignedIn, landing, phoneTab });
+  const title = waiting ? APP_NAME : homeTitle({ signedIn: isSignedIn, landing, phoneTab });
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -205,7 +209,7 @@ function Home() {
   const appIntro = isNativeApp();
   // Phone, signed out: only the intro, with Sign in. No library to browse.
   // (In the app, the intro also offers "Use without an account".)
-  if (phone && authLoading) return <div className="min-h-screen bg-background" />;
+  if (waiting) return <div className="min-h-screen bg-background" />;
   if (phone && !canUseLibrary)
     return appIntro ? (
       <PhoneIntro signedIn={false} signInOnly emptyLibrary={isEmpty} />
