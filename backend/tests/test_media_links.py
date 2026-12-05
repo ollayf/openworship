@@ -178,3 +178,9 @@ def test_a_link_stops_once_its_file_has_no_row(ada, client):
     with get_engine().begin() as conn:
         conn.execute(delete(MediaFile).where(MediaFile.storage_key == links.key_of(file["url"])))
     assert client.get(file["url"]).status_code == 404
+
+
+def test_a_picture_is_kept_only_in_the_viewers_own_browser(ada, client):
+    file = upload(ada, ada.personal)
+    kept = client.get(file["url"]).headers["cache-control"]
+    assert kept.startswith("private, max-age=") and "public" not in kept
