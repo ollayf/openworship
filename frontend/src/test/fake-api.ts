@@ -12,6 +12,8 @@ export type FakeApi = {
   groupSettings: Record<string, unknown>;
   failNext: (status: number, detail?: unknown) => void;
   bumpItem: (id: string, patch: Record<string, unknown>) => void;
+  hold: (method: string, path: RegExp) => () => void;
+  holdAfterRead: (path: RegExp) => () => void;
 };
 
 const now = () => new Date().toISOString();
@@ -36,6 +38,21 @@ export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
     owner_id: userId,
   });
   let fail: { status: number; detail?: unknown } | null = null;
+  type Hold = { method: string; path: RegExp; gate: Promise<void> };
+  const holds: Hold[] = [];
+  const readHolds: Hold[] = [];
+  const wait = async (list: Hold[], method: string, path: string) => {
+    for (const h of [...list]) if (h.method === method && h.path.test(path)) await h.gate;
+  };
+  const holder = (list: Hold[]) => (method: string, path: RegExp) => {
+    let release = () => {};
+    const entry = { method, path, gate: new Promise<void>((r) => (release = r)) };
+    list.push(entry);
+    return () => {
+      list.splice(list.indexOf(entry), 1);
+      release();
+    };
+  };
 
   const json = (status: number, body: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), {
@@ -54,6 +71,7 @@ export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
     const path = url.pathname.replace(/^\/api/, "");
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
     calls.push({ method, path, body, keepalive: init?.keepalive });
+    await wait(holds, method, path);
     if (fail) {
       const f = fail;
       fail = null;
@@ -104,7 +122,11 @@ export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
       });
     }
     let m = path.match(/^\/workspaces\/([^/]+)\/items$/);
-    if (m && method === "GET") return json(200, [...items.values()]);
+    if (m && method === "GET") {
+      const listed = [...items.values()];
+      await wait(readHolds, method, path);
+      return json(200, listed);
+    }
     if (m && method === "POST") {
       const row: Row = {
         id: body.id,
@@ -144,7 +166,11 @@ export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
       return json(204, undefined);
     }
     m = path.match(/^\/workspaces\/([^/]+)\/sets$/);
-    if (m && method === "GET") return json(200, [...sets.values()].map(setOut));
+    if (m && method === "GET") {
+      const listed = [...sets.values()].map(setOut);
+      await wait(readHolds, method, path);
+      return json(200, listed);
+    }
     if (m && method === "POST") {
       const missing = (body.entries as Row[]).some((e) => !items.has(e.item_id as string));
       if (missing) return json(400, { detail: "An item in this set isn't in this workspace" });
@@ -214,5 +240,7 @@ export function installFakeApi(opts: { group?: boolean } = {}): FakeApi {
       const row = items.get(id)!;
       items.set(id, { ...row, ...patch, version: row.version + 1 });
     },
+    hold: holder(holds),
+    holdAfterRead: (path) => holder(readHolds)("GET", path),
   };
 }
