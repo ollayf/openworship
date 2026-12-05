@@ -823,6 +823,7 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
           userEmail={userEmail}
           syncStatus={syncStatus}
           onSignOut={() => setShowSignOutDialog(true)}
+          onSettings={() => setShowSettings(true)}
           signInOnly={signInOnly}
         />
       ) : (

@@ -25,6 +25,11 @@ INSTRUCTIONS = (
     "exact shapes the server accepts. Use `view` to see what exists and to check your work."
 )
 
+NO_SIGN_IN = (
+    "OpenWorship has no OAuth sign-in for agents: an Agent connects with an Agent key from "
+    "Settings, Agent access, sent as 'Authorization: Bearer <key>'."
+)
+
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
@@ -104,6 +109,34 @@ def _is_id(value: Any) -> bool:
     return value is None or (isinstance(value, str | int | float) and not isinstance(value, bool))
 
 
+def refused_origin() -> Answer:
+    return _error(403, None, INVALID_REQUEST, "This origin may not call the agent endpoint")
+
+
+def too_big() -> Answer:
+    return _error(413, None, INVALID_REQUEST, "The request is over 1 MB. Send less in one call.")
+
+
+def no_sign_in() -> Answer:
+    return Answer(404, {"error": "not_found", "error_description": NO_SIGN_IN})
+
+
+def no_registration(db: Session, authorization: str | None) -> Answer:
+    try:
+        keys.check(db, authorization)
+    except keys.KeyRefused as exc:
+        reason = f"{exc.detail}. {NO_SIGN_IN}"
+    else:
+        reason = NO_SIGN_IN
+    return Answer(403, {"error": "access_denied", "error_description": reason})
+
+
+def _challenge(exc: keys.KeyRefused) -> str:
+    if exc.missing:
+        return 'Bearer realm="OpenWorship"'
+    return f'Bearer realm="OpenWorship", error="invalid_token", error_description="{exc.detail}"'
+
+
 def _capabilities() -> dict[str, Any]:
     return {"tools": {"listChanged": False}}
 
@@ -179,7 +212,9 @@ def _held(db: Session, key_auth: str | None, method: str) -> None:
 
 def _refused(msg_id: Any, exc: HTTPException) -> Answer:
     if isinstance(exc, keys.KeyRefused):
-        return _error(401, msg_id, UNAUTHORIZED, str(exc.detail))
+        return _error(
+            401, msg_id, UNAUTHORIZED, str(exc.detail), **{"WWW-Authenticate": _challenge(exc)}
+        )
     if exc.status_code != 429:
         raise exc
     detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
@@ -220,7 +255,7 @@ def handle(
     headers: dict[str, str],
 ) -> Answer:
     if not origin_allowed(headers.get("origin")):
-        return Answer(403, {"error": "This origin may not call the agent endpoint"})
+        return refused_origin()
     try:
         message = json.loads(raw, parse_constant=_no_constant, parse_float=_finite)
     except (ValueError, RecursionError):
@@ -232,11 +267,13 @@ def handle(
     method = message.get("method")
     msg_id = message.get("id")
     if not _is_id(msg_id):
-        return _error(400, None, INVALID_REQUEST, "id must be a string, a number or null")
+        return _error(400, None, INVALID_REQUEST, "id must be a string or a number")
     if not isinstance(method, str):
         return Answer(202)
     if "id" not in message:
         return Answer(202)
+    if msg_id is None:
+        return _error(400, None, INVALID_REQUEST, "A request's id must be a string or a number")
     params = message.get("params") or {}
     if not isinstance(params, dict):
         return _error(400, msg_id, INVALID_PARAMS, "params must be an object")

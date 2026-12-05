@@ -120,9 +120,50 @@ def test_only_owner_and_admins_make_keys_in_a_group(ada, ben):
 def test_the_sixth_live_key_is_refused(ada):
     made = [make_key(ada, ada.personal).json() for _ in range(5)]
     r = make_key(ada, ada.personal)
-    assert r.status_code == 400 and "5 Agent keys" in r.json()["detail"]
+    assert r.status_code == 400 and "5 keys of your own" in r.json()["detail"]
     assert ada.delete(f"/api/agent-keys/{made[0]['id']}").status_code == 204
     assert make_key(ada, ada.personal).status_code == 201
+
+
+def test_hidden_marks_are_taken_out_of_a_key_name(ada, ben, client, lines):
+    from sqlalchemy import text
+
+    from app.db import get_engine
+
+    hebrew = "\u05e7\u05dc\u05d5\u05d3"
+    arabic = "\u0643\u0644\u0648\u062f 2"
+    persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+    family = "Bot \U0001f468\u200d\U0001f469\u200d\U0001f467"
+    names = {
+        "Claude\u202eedoC\u202c": "ClaudeedoC",
+        "\u2067Bot\u2069 \u200b\u200e\u200f\u061c\ufeff1\u0007\n": "Bot 1",
+        hebrew: hebrew,
+        arabic: arabic,
+        persian: persian,
+        family: family,
+    }
+    g = group_with(ada, ben, "admin")
+    for n, (given, kept) in enumerate(names.items()):
+        r = make_key(ben, g if n < 3 else ben.personal, given)
+        assert r.status_code == 201 and r.json()["name"] == kept, given
+    shown = {k["name"] for k in ben.get("/api/agent-keys").json()}
+    assert shown == set(names.values())
+    shown = {k["name"] for k in ada.get(f"/api/workspaces/{g}/agent-keys").json()}
+    assert shown == set(list(names.values())[:3])
+    with get_engine().begin() as conn:
+        conn.execute(text("update agent_keys set name = 'Old\u202eKey'"))
+    assert {k["name"] for k in ben.get("/api/agent-keys").json()} == {"OldKey"}
+    agent = Agent(client, make_key(ada, ada.personal, "A\u202eB").json()["secret"])
+    made = agent.ok(
+        "create_item",
+        kind="song",
+        title="S",
+        content={"slides": [{"id": "a", "kind": "lyric", "lines": ["x"]}]},
+    )
+    agent.ok("update_item", id=made["id"], version=made["version"], title="T")
+    with get_engine().begin() as conn:
+        conn.execute(text("update agent_keys set name = 'A\u202eB'"))
+    assert [c["key_name"] for c in ada.get("/api/agent-changes").json()] == ["AB"]
 
 
 def test_only_a_hash_is_stored(ada):
@@ -175,6 +216,42 @@ def test_a_bad_or_missing_key_is_refused(client):
         headers={"MCP-Protocol-Version": MODERN, "Mcp-Method": "tools/list"},
     )
     assert r.status_code == 401 and "Authorization: Bearer" in r.json()["error"]["message"]
+    assert r.headers["WWW-Authenticate"] == 'Bearer realm="OpenWorship"'
+
+
+def test_a_refused_key_is_answered_in_words_an_oauth_client_can_show(ada, client, lines):
+    made = make_key(ada, ada.personal).json()
+    ada.delete(f"/api/agent-keys/{made['id']}")
+    sent = {"Authorization": f"Bearer {made['secret']}"}
+    r = Agent(client, made["secret"], version="2025-06-18").rpc("initialize")
+    assert r.status_code == 401
+    assert r.headers["WWW-Authenticate"] == (
+        'Bearer realm="OpenWorship", error="invalid_token", '
+        'error_description="This Agent key isn\'t valid or has been switched off"'
+    )
+    for path in (
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/api/mcp",
+        "/.well-known/oauth-authorization-server",
+        "/.well-known/oauth-authorization-server/api/mcp",
+        "/.well-known/openid-configuration",
+        "/.well-known/openid-configuration/api/mcp",
+    ):
+        r = client.get(path, headers={**sent, "Accept": "*/*"})
+        assert r.status_code == 404 and r.headers["content-type"] == "application/json", path
+        assert "no OAuth sign-in" in r.json()["error_description"], path
+    registration = {"client_name": "MCP CLI Proxy", "redirect_uris": ["http://localhost/cb"]}
+    r = client.post("/register", json=registration, headers=sent)
+    assert r.status_code == 403 and r.json()["error_description"].startswith(
+        "This Agent key isn't valid or has been switched off. OpenWorship has no OAuth sign-in"
+    )
+    r = client.post("/register", json=registration)
+    assert r.status_code == 403
+    assert r.json()["error_description"].startswith("Send your Agent key as 'Authorization: Bearer")
+    live = make_key(ada, ada.personal).json()["secret"]
+    r = client.post("/register", json=registration, headers={"Authorization": f"Bearer {live}"})
+    assert r.status_code == 403 and r.json()["error_description"].startswith("OpenWorship has no")
+    assert ada.get("/api/agent-keys").json()[0]["last_used_at"] is None
 
 
 def test_a_key_cannot_reach_another_workspace(ada, ben, client, lines):
@@ -815,7 +892,11 @@ def test_protocol_modern_and_legacy(ada, client, lines):
 def test_origin_is_checked(ada, client, lines):
     agent = agent_for(ada, client)
     r = agent.rpc("tools/list", headers={"Origin": "https://evil.example"})
-    assert r.status_code == 403
+    assert r.status_code == 403 and "id" not in r.json()
+    assert r.json()["error"] == {
+        "code": -32600,
+        "message": "This origin may not call the agent endpoint",
+    }
     assert (
         agent.rpc("tools/list", headers={"Origin": get_settings().public_origin}).status_code == 200
     )
@@ -1056,7 +1137,11 @@ def test_bad_input_before_the_key_check_is_answered_not_crashed(ada, client, lin
     assert r.status_code == 403
     huge = b'{"jsonrpc": "2.0", "pad": "' + b"x" * (1024 * 1024) + b'"}'
     r = client.post("/api/mcp", content=huge, headers={"Content-Type": "application/json"})
-    assert r.status_code == 413
+    assert r.status_code == 413 and r.json()["jsonrpc"] == "2.0"
+    assert r.json()["error"] == {
+        "code": -32600,
+        "message": "The request is over 1 MB. Send less in one call.",
+    }
     r = Agent(client, "x" * 5000).rpc("tools/list")
     assert r.status_code == 401
     r = Agent(client, agent.secret[:-1] + "!").rpc("tools/list")
@@ -1164,7 +1249,7 @@ def test_numbers_that_are_not_json_are_refused_at_the_door(ada, client, lines):
     assert lines == [] and ada.get(f"/api/workspaces/{ada.personal}/items").json() == []
 
 
-def test_a_request_id_must_be_a_string_a_number_or_null(ada, client, lines):
+def test_a_request_id_must_be_a_string_or_a_number(ada, client, lines):
     deep = "[" * 400 + "]" * 400
     for bad in (deep, "[1]", '{"a": 1}', "true"):
         body = '{"jsonrpc": "2.0", "id": ' + bad + ', "method": "ping"}'
@@ -1173,13 +1258,36 @@ def test_a_request_id_must_be_a_string_a_number_or_null(ada, client, lines):
         )
         assert r.status_code == 400, bad[:20]
         assert r.json()["error"]["code"] == -32600 and "id" not in r.json()
-    for good in ('"abc"', "7", "1.5", "null"):
+    for good in ('"abc"', "7", "1.5"):
         body = '{"jsonrpc": "2.0", "id": ' + good + ', "method": "ping"}'
         r = client.post(
             "/api/mcp", content=body.encode(), headers={"Content-Type": "application/json"}
         )
         assert r.status_code == 200, good
     agent = agent_for(ada, client)
+    for version, method in (
+        ("2025-06-18", "initialize"),
+        ("2025-06-18", "tools/list"),
+        (MODERN, "tools/list"),
+        (MODERN, "server/discover"),
+    ):
+        r = client.post(
+            "/api/mcp",
+            json={"jsonrpc": "2.0", "id": None, "method": method, "params": {}},
+            headers={
+                "Authorization": f"Bearer {agent.secret}",
+                "MCP-Protocol-Version": version,
+                "Mcp-Method": method,
+            },
+        )
+        assert r.status_code == 400 and "id" not in r.json(), (version, method)
+        assert r.json()["error"]["code"] == -32600, (version, method)
+    note = client.post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+        headers={"Authorization": f"Bearer {agent.secret}"},
+    )
+    assert note.status_code == 202
     body = '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": ' + deep + "}}"
     r = client.post(
         "/api/mcp",
@@ -1294,3 +1402,179 @@ def test_a_list_of_references_is_every_passage_in_order(ada, client, lines):
         ("John 3:16 ESV", 0),
         ("John 3:17 ESV", 1),
     ]
+
+
+def test_a_title_of_only_spaces_is_refused(ada, client, lines):
+    agent = agent_for(ada, client)
+    refused = agent.refused("create_set", title="   ")
+    assert refused["field"] == "title" and refused["message"] == "Give the set a title"
+    assert ada.get(f"/api/workspaces/{ada.personal}/sets").json() == []
+    made = agent.ok("create_set", title="Sunday")
+    refused = agent.refused("update_set", id=made["id"], version=made["version"], title=" \t ")
+    assert refused["field"] == "title"
+    assert agent.ok("view", id=made["id"])["set"]["title"] == "Sunday"
+    slides = {"slides": [{"id": "a", "kind": "lyric", "lines": ["x"]}]}
+    assert agent.refused("create_item", kind="song", title="  ", content=slides)["field"] == "title"
+    item = agent.ok("create_item", kind="song", title="Song", content=slides)
+    refused = agent.refused("update_item", id=item["id"], version=item["version"], title="  ")
+    assert refused["field"] == "title"
+
+
+def test_an_agent_cannot_make_an_item_with_no_slides(ada, client, lines):
+    agent = agent_for(ada, client)
+    for kind in ("song", "message"):
+        refused = agent.refused("create_item", kind=kind, title="Empty", content={"slides": []})
+        assert refused["message"] == "An item needs at least one slide", kind
+        assert refused["field"] == "content.slides"
+        refused = agent.refused("create_item", kind=kind, title="Empty", content={})
+        assert refused["message"] == "An item needs at least one slide", kind
+    assert ada.get(f"/api/workspaces/{ada.personal}/items").json() == []
+    slides = {"slides": [{"id": "a", "kind": "lyric", "lines": ["x"]}]}
+    item = agent.ok("create_item", kind="song", title="Song", content=slides)
+    refused = agent.refused(
+        "update_item", id=item["id"], version=item["version"], content={"slides": []}
+    )
+    assert refused["field"] == "content.slides"
+    made = ada.post(
+        f"/api/workspaces/{ada.personal}/items", json={"kind": "song", "title": "", "content": {}}
+    )
+    assert made.status_code == 201
+    renamed = agent.ok("update_item", id=made.json()["id"], version=1, title="Named")
+    assert renamed["slides"] == 0
+
+
+def test_two_versions_say_when_verses_per_slide_is_lowered(ada, client, lines):
+    agent = agent_for(ada, client)
+    two = {"references": ["John 3:16-18"], "versions": ["ESV", "KJV"], "verses_per_slide": 3}
+    result = agent.call("create_item", kind="scripture", scripture=two)
+    made = result["structuredContent"]
+    assert made["notes"] == [
+        "verses_per_slide 3 was made 2: with two versions a slide holds at most 2 verses."
+    ]
+    assert "Note: verses_per_slide 3 was made 2" in result["content"][0]["text"]
+    assert made["slides"] == 2
+    one = agent.ok(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 3:16-18"], "versions": ["ESV"], "verses_per_slide": 3},
+    )
+    assert "notes" not in one and one["slides"] == 1
+    fine = agent.ok("create_item", kind="scripture", scripture={**two, "verses_per_slide": 2})
+    assert "notes" not in fine
+    message = agent.ok(
+        "create_item",
+        kind="message",
+        title="M",
+        content={"slides": [{"passage": "John 3:16-18"}]},
+        scripture={"versions": ["ESV", "KJV"], "verses_per_slide": 5},
+    )
+    assert message["notes"] == [
+        "verses_per_slide 5 was made 2: with two versions a slide holds at most 2 verses."
+    ]
+    updated = agent.ok("update_item", id=made["id"], version=made["version"], scripture=two)
+    assert len(updated["notes"]) == 1
+
+
+def test_each_tool_says_truly_what_it_touches(ada, client, lines):
+    listed = {
+        t["name"]: t["annotations"]
+        for t in agent_for(ada, client).rpc("tools/list").json()["result"]["tools"]
+    }
+    hints = {
+        name: (a["readOnlyHint"], a["destructiveHint"], a["idempotentHint"], a["openWorldHint"])
+        for name, a in listed.items()
+    }
+    assert hints == {
+        "guide": (True, False, True, False),
+        "view": (True, False, True, False),
+        "create_item": (False, False, False, True),
+        "update_item": (False, True, False, True),
+        "delete_item": (False, True, True, False),
+        "create_set": (False, False, False, False),
+        "update_set": (False, True, False, False),
+        "delete_set": (False, True, True, False),
+    }
+
+
+CONSTRAINTS = ("minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum", "pattern")
+
+
+def _resolved(node, defs):
+    if "$ref" in node:
+        return _resolved(defs[node["$ref"].rsplit("/", 1)[-1]], defs)
+    kept = [n for n in node.get("anyOf", []) if n.get("type") != "null"]
+    return _resolved(kept[0], defs) if len(kept) == 1 else node
+
+
+def _unstated(model_node, stated, defs, path, misses):
+    model_node = _resolved(model_node, defs)
+    for word in CONSTRAINTS:
+        if word not in model_node:
+            continue
+        want, have = model_node[word], stated.get(word)
+        if have is None:
+            misses.append(f"{path}: {word} {want} is not stated")
+        elif word.startswith("min") and have < want or word.startswith("max") and have > want:
+            misses.append(f"{path}: {word} is {have}, the tool enforces {want}")
+        elif word == "pattern" and have != want:
+            misses.append(f"{path}: pattern is {have}, the tool enforces {want}")
+    if "enum" in model_node and not set(stated.get("enum", [])) <= set(model_node["enum"]):
+        misses.append(f"{path}: enum states values the tool refuses")
+    if model_node.get("additionalProperties") is False and stated.get("additionalProperties"):
+        misses.append(f"{path}: the tool refuses unknown fields")
+    for name in model_node.get("required", []):
+        if name not in stated.get("required", []):
+            misses.append(f"{path}.{name}: the tool requires it")
+    for name, inner in model_node.get("properties", {}).items():
+        if name not in stated.get("properties", {}):
+            misses.append(f"{path}.{name}: not in the schema")
+            continue
+        _unstated(inner, stated["properties"][name], defs, f"{path}.{name}", misses)
+    if "items" in model_node:
+        _unstated(model_node["items"], stated.get("items", {}), defs, f"{path}[]", misses)
+
+
+def test_the_input_schema_states_every_limit_the_tools_enforce(ada, client, lines):
+    from app.features.agents import tools
+
+    misses = []
+    for name, tool in tools.TOOLS.items():
+        model = tool.args.model_json_schema()
+        _unstated(model, tools.SCHEMAS[name], model.get("$defs", {}), name, misses)
+    agent = agent_for(ada, client)
+    slides = {"slides": [{"id": "a", "kind": "lyric", "lines": ["x"]}]}
+    item = agent.ok("create_item", kind="song", title="Song", content=slides)
+    made = agent.ok("create_set", title="Sunday")
+    in_code = [
+        ("create_set", {"title": " "}, ["title"], "pattern", "\\S"),
+        ("update_set", {"id": made["id"], "version": 1, "title": " "}, ["title"], "pattern", "\\S"),
+        (
+            "update_item",
+            {"id": item["id"], "version": 1, "title": " "},
+            ["title"],
+            "pattern",
+            "\\S",
+        ),
+        (
+            "create_item",
+            {"kind": "song", "title": "S", "content": {"slides": []}},
+            ["content", "slides"],
+            "minItems",
+            1,
+        ),
+        (
+            "update_item",
+            {"id": item["id"], "version": 1, "content": {"slides": []}},
+            ["content", "slides"],
+            "minItems",
+            1,
+        ),
+    ]
+    for name, arguments, path, word, value in in_code:
+        assert agent.call(name, **arguments)["isError"] is True, (name, path)
+        stated = tools.SCHEMAS[name]
+        for part in path:
+            stated = stated["properties"][part]
+        if stated.get(word) != value:
+            misses.append(f"{name}.{'.'.join(path)}: {word} {value} is not stated")
+    assert misses == []

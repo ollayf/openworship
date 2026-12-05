@@ -1,6 +1,7 @@
 import hashlib
 import re
 import secrets
+import unicodedata
 import uuid
 from datetime import timedelta
 
@@ -21,6 +22,20 @@ TOUCH_EVERY = timedelta(minutes=1)
 SHAPE = re.compile(r"owk_[A-Za-z0-9_-]{43}")
 
 
+HIDDEN = ("Cc", "Cf", "Zl", "Zp")
+JOINERS = ("\u200c", "\u200d")
+
+
+def _shown(c: str) -> bool:
+    if c in JOINERS or "\U000e0020" <= c <= "\U000e007f":
+        return True
+    return unicodedata.category(c) not in HIDDEN
+
+
+def clean_name(name: str) -> str:
+    return "".join(c for c in name if _shown(c)).strip()
+
+
 def hash_of(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
@@ -35,7 +50,7 @@ def _out(key: AgentKey, ws: Workspace) -> AgentKeyOut:
         workspace_id=ws.id,
         workspace_name=ws.name,
         workspace_kind=ws.kind,
-        name=key.name,
+        name=clean_name(key.name),
         hint=key.hint,
         created_at=key.created_at,
         last_used_at=key.last_used_at,
@@ -84,13 +99,14 @@ def make(db: Session, user: User, workspace_id: uuid.UUID, name: str) -> AgentKe
     )
     if (live or 0) >= LIVE_LIMIT:
         raise bad_request(
-            f"You already have {LIVE_LIMIT} Agent keys for this workspace. Switch one off first."
+            f"You already have {LIVE_LIMIT} keys of your own for this workspace. "
+            "Switch one off first."
         )
     secret = PREFIX + secrets.token_urlsafe(32)
     key = AgentKey(
         user_id=user.id,
         workspace_id=workspace_id,
-        name=name.strip(),
+        name=clean_name(name),
         hint=f"{secret[: len(PREFIX) + 4]}…{secret[-4:]}",
         key_hash=hash_of(secret),
     )
@@ -160,13 +176,14 @@ def switch_off_all(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> 
 
 
 class KeyRefused(HTTPException):
-    def __init__(self, message: str):
+    def __init__(self, message: str, missing: bool = False):
         super().__init__(401, message)
+        self.missing = missing
 
 
-def authenticate(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
+def check(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise KeyRefused("Send your Agent key as 'Authorization: Bearer <key>'")
+        raise KeyRefused("Send your Agent key as 'Authorization: Bearer <key>'", missing=True)
     secret = authorization[7:].strip()
     if not SHAPE.fullmatch(secret):
         raise KeyRefused("This Agent key isn't valid or has been switched off")
@@ -189,6 +206,11 @@ def authenticate(db: Session, authorization: str | None) -> tuple[AgentKey, Acce
     access = Access(user=user, workspace=ws, role=m.role)
     if not may_make(access):
         raise KeyRefused("This Agent key's person is no longer an Owner or Admin of the group")
+    return key, access
+
+
+def authenticate(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
+    key, access = check(db, authorization)
     now = utcnow()
     if key.last_used_at is None or key.last_used_at < now - TOUCH_EVERY:
         key.last_used_at = now

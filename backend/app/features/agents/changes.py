@@ -155,7 +155,7 @@ def _out(
         target_state=_state(target),
         name=target.title if target is not None else change.name_before,
         name_before=change.name_before,
-        key_name=key_name or "",
+        key_name=keys.clean_name(key_name or ""),
         person_name=keys.person_name(person) if person is not None else GONE_PERSON,
         mine=change.user_id == viewer.id,
         created_at=change.created_at,

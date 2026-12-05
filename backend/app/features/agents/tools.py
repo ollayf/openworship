@@ -31,6 +31,7 @@ LIST_LIMIT = 200
 CHAPTERS_PER_PASSAGE = 5
 CHAPTERS_PER_CALL = 20
 MAX_REFERENCE = 100
+MAX_VERSES_STACKED = 2
 Reference = Annotated[str, Field(min_length=1, max_length=MAX_REFERENCE)]
 
 
@@ -61,6 +62,7 @@ class Context:
     fetch: passages.Fetcher = field(
         default_factory=lambda: passages.Fetcher(scripture_service.live_get)
     )
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -83,7 +85,7 @@ class ViewArgs(Args):
 
 
 class ScriptureArgs(Args):
-    references: list[Reference] = Field(default_factory=list, max_length=20)
+    references: list[Reference] = Field(default_factory=list, min_length=1, max_length=20)
     versions: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=2)
     verses_per_slide: int = Field(default=1, ge=1, le=10)
     keep_line_breaks: bool = False
@@ -289,6 +291,14 @@ def _fetching(where: str) -> Callable[[passages.PassageError], ToolError]:
     return lambda exc: ToolError(str(exc), "invalid", where)
 
 
+def _note_verses_per_slide(ctx: Context, args: ScriptureArgs) -> None:
+    if len(args.versions) > 1 and args.verses_per_slide > MAX_VERSES_STACKED:
+        ctx.notes.append(
+            f"verses_per_slide {args.verses_per_slide} was made {MAX_VERSES_STACKED}: with two "
+            f"versions a slide holds at most {MAX_VERSES_STACKED} verses."
+        )
+
+
 def _scripture_content(ctx: Context, args: ScriptureArgs) -> builder.Built:
     if not args.references:
         raise ToolError("Give at least one reference", field="scripture.references")
@@ -300,6 +310,7 @@ def _scripture_content(ctx: Context, args: ScriptureArgs) -> builder.Built:
             refs.append(ref)
     _check_chapters(total, "scripture.references")
     keys = _keys(args)
+    _note_verses_per_slide(ctx, args)
     try:
         return builder.scripture_item(
             ctx.fetch, refs, keys, args.verses_per_slide, args.keep_line_breaks
@@ -337,6 +348,7 @@ def _expand_message(
     checked = _checked("message", {**content, "slides": held})
     others = [s for i, s in enumerate(checked["slides"]) if i not in wanted]
     keys = _keys(args)
+    _note_verses_per_slide(ctx, args)
     total = 0
     out: list[Any] = []
     fetched: list[dict[str, Any]] = []
@@ -422,6 +434,18 @@ def _checked(kind: str, content: dict[str, Any]) -> dict[str, Any]:
         ) from exc
 
 
+def _has_slides(content: dict[str, Any]) -> None:
+    if not content.get("slides"):
+        raise ToolError("An item needs at least one slide", field="content.slides")
+
+
+def _title(given: str, what: str) -> str:
+    title = given.strip()
+    if not title:
+        raise ToolError(f"Give the {what} a title", field="title")
+    return title
+
+
 def _without(content: dict[str, Any] | None, *names: str) -> dict[str, Any]:
     return {k: v for k, v in (content or {}).items() if k not in names}
 
@@ -437,18 +461,19 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
         text += f" {flagged} slides have warnings (estimates):\n" + _report_text(
             [s for s in report if s["warnings"]]
         )
+    text += "".join(f"\nNote: {n}" for n in ctx.notes)
     text += "\nCall view with this id to read every slide and get a Preview link."
-    return Reply(
-        text,
-        {
-            "id": str(shown.id),
-            "kind": shown.kind,
-            "title": shown.title,
-            "version": shown.version,
-            "slides": len(report),
-            "warnings": [{"n": s["n"], "warnings": s["warnings"]} for s in report if s["warnings"]],
-        },
-    )
+    data = {
+        "id": str(shown.id),
+        "kind": shown.kind,
+        "title": shown.title,
+        "version": shown.version,
+        "slides": len(report),
+        "warnings": [{"n": s["n"], "warnings": s["warnings"]} for s in report if s["warnings"]],
+    }
+    if ctx.notes:
+        data["notes"] = list(ctx.notes)
+    return Reply(text, data)
 
 
 def run_guide(ctx: Context, args: GuideArgs) -> Reply:
@@ -615,6 +640,7 @@ def run_create_item(ctx: Context, args: CreateItemArgs) -> Reply:
     if not title:
         raise ToolError("Give the item a title", field="title")
     _checked(args.kind, content)
+    _has_slides(content)
     _no_new_pictures(content, None)
     try:
         shown = items.create(ctx.db, ctx.access, args.kind, title, content)
@@ -645,10 +671,10 @@ def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
         raise ToolError("Give a new title, content or scripture", field="content")
     before = links.plain(item.content)
     content, _ = _new_content(ctx, item.kind, args.content, args.scripture, before)
-    title = item.title if args.title is None else args.title.strip()
-    if not title:
-        raise ToolError("Give the item a title", field="title")
+    title = item.title if args.title is None else _title(args.title, "item")
     _checked(item.kind, content)
+    if args.content is not None:
+        _has_slides(content)
     _no_new_pictures(content, before)
     kept = changes.keep_item(ctx.db, ctx.access, ctx.key, item)
     try:
@@ -722,8 +748,9 @@ def _set_reply(shown: SetOut, verb: str) -> Reply:
 
 
 def run_create_set(ctx: Context, args: CreateSetArgs) -> Reply:
+    title = _title(args.title, "set")
     entries = _entries(ctx, args.items)
-    shown = sets.create(ctx.db, ctx.access, args.title.strip(), entries, None)
+    shown = sets.create(ctx.db, ctx.access, title, entries, None)
     return _set_reply(shown, "Created")
 
 
@@ -753,7 +780,7 @@ def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
         ]
     else:
         entries = _entries(ctx, args.items)
-    title = current.title if args.title is None else args.title.strip()
+    title = current.title if args.title is None else _title(args.title, "set")
     kept = changes.keep_set(ctx.db, ctx.access, ctx.key, s)
     try:
         shown = sets.save(ctx.db, ctx.access.user, s.id, title, entries, args.version)
@@ -793,6 +820,7 @@ class Tool:
     read_only: bool = False
     destructive: bool = False
     idempotent: bool = False
+    open_world: bool = False
 
 
 ID_FIELD = {"type": "string", "format": "uuid"}
@@ -801,14 +829,26 @@ CONTENT_FIELD = {
     "description": "The item's document in OpenWorship's shape: {slides: [...], ...}. "
     "Call guide with the kind for the exact shape. In a message, a slide may instead be the "
     'placeholder {"passage": "John 3:16"}, which the server replaces with fetched verse slides.',
+    "properties": {"slides": {"type": "array", "minItems": 1, "maxItems": MAX_SLIDES}},
 }
+TITLE_FIELD = {"type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S"}
 SCRIPTURE_FIELD = {
     "type": "object",
     "description": "For scripture: the references and versions; the server fetches the words. "
     "For a message: the versions its {passage} slides are fetched in.",
     "properties": {
-        "references": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
-        "versions": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2},
+        "references": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": MAX_REFERENCE},
+            "minItems": 1,
+            "maxItems": 20,
+        },
+        "versions": {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 40},
+            "minItems": 1,
+            "maxItems": 2,
+        },
         "verses_per_slide": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1},
         "keep_line_breaks": {"type": "boolean", "default": False},
     },
@@ -822,8 +862,8 @@ ENTRIES_FIELD = {
         "type": "object",
         "properties": {
             "item_id": ID_FIELD,
-            "arrangement": {"type": "array", "items": {"type": "string"}},
-            "hidden_sections": {"type": "array", "items": {"type": "string"}},
+            "arrangement": {"type": "array", "items": {"type": "string"}, "maxItems": 500},
+            "hidden_sections": {"type": "array", "items": {"type": "string"}, "maxItems": 500},
         },
         "required": ["item_id"],
         "additionalProperties": False,
@@ -840,7 +880,11 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "type": "object",
         "properties": {
             "id": {**ID_FIELD, "description": "An Item's or a Set's id. Leave out to list."},
-            "search": {"type": "string", "description": "Words to look for when listing."},
+            "search": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "Words to look for when listing.",
+            },
         },
         "additionalProperties": False,
     },
@@ -860,7 +904,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "properties": {
             "id": ID_FIELD,
             "version": {"type": "integer", "description": "The version you last read."},
-            "title": {"type": "string", "maxLength": 300},
+            "title": TITLE_FIELD,
             "content": CONTENT_FIELD,
             "scripture": SCRIPTURE_FIELD,
         },
@@ -875,7 +919,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     },
     "create_set": {
         "type": "object",
-        "properties": {"title": {"type": "string", "maxLength": 300}, "items": ENTRIES_FIELD},
+        "properties": {"title": TITLE_FIELD, "items": ENTRIES_FIELD},
         "required": ["title"],
         "additionalProperties": False,
     },
@@ -884,7 +928,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "properties": {
             "id": ID_FIELD,
             "version": {"type": "integer", "description": "The version you last read."},
-            "title": {"type": "string", "maxLength": 300},
+            "title": TITLE_FIELD,
             "items": {**ENTRIES_FIELD, "description": "The whole new list, in order."},
         },
         "required": ["id", "version"],
@@ -930,6 +974,7 @@ TOOLS: dict[str, Tool] = {
             "(references and versions) and the server fetches the words.",
             CreateItemArgs,
             run_create_item,
+            open_world=True,
         ),
         Tool(
             "update_item",
@@ -939,6 +984,7 @@ TOOLS: dict[str, Tool] = {
             UpdateItemArgs,
             run_update_item,
             destructive=True,
+            open_world=True,
         ),
         Tool(
             "delete_item",
@@ -989,7 +1035,7 @@ def describe(tool: Tool) -> dict[str, Any]:
             "readOnlyHint": tool.read_only,
             "destructiveHint": tool.destructive,
             "idempotentHint": tool.idempotent,
-            "openWorldHint": False,
+            "openWorldHint": tool.open_world,
         },
     }
 
