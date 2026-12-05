@@ -24,6 +24,8 @@ import { setUnauthorizedHandler } from "@/api/client";
 import { isViewerPath } from "@/lib/share-origin";
 import { useAuthStore } from "@/lib/authStore";
 import { useLibrary } from "@/lib/store";
+import { forgetDeletedAccount } from "@/lib/account";
+import { notify } from "@/lib/notice";
 import { startLiveReporting } from "@/lib/live-report";
 import { readLocalPersonalSettings } from "@/lib/workspace-settings";
 import { Button } from "@/components/ui/button";
@@ -143,8 +145,17 @@ function RootComponent() {
     let stopped = false;
     let lost = false;
 
-    setUnauthorizedHandler(async () => {
+    setUnauthorizedHandler(async (accountDeleted) => {
       if (lost) return false;
+      if (accountDeleted) {
+        const here = window.location.pathname;
+        if (isViewerPath(here) || here === "/output") return false;
+        lost = true;
+        await forgetDeletedAccount();
+        notify("This account was deleted.");
+        navigate({ to: "/" });
+        return false;
+      }
       try {
         const adapter = await getSignIn();
         if (await adapter.renew()) {
@@ -200,7 +211,7 @@ function RootComponent() {
       unsubscribe?.();
       setUnauthorizedHandler(null);
     };
-  }, [setSession]);
+  }, [setSession, navigate]);
 
   const profile = useProfile((st) => st.profile);
   useEffect(() => {

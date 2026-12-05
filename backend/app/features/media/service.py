@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import uuid
 from typing import Any
 
@@ -14,6 +15,8 @@ from app.features.media.models import MediaFile
 from app.features.media.schemas import MediaOut, UsageOut
 from app.models_common import utcnow
 from app.settings import get_settings
+
+log = logging.getLogger(__name__)
 
 ALLOWED = {
     "image/jpeg": "jpg",
@@ -177,3 +180,24 @@ def serve(key: str, expires: int, signature: str) -> tuple[str, Any, int]:
     if found is None:
         raise not_found("File not found")
     return "bytes", found, remaining
+
+
+def stored_keys(db: Session, workspace_ids: list[uuid.UUID]) -> list[str]:
+    if not workspace_ids:
+        return []
+    return list(
+        db.scalars(select(MediaFile.storage_key).where(MediaFile.workspace_id.in_(workspace_ids)))
+    )
+
+
+def remove_stored(db: Session, keys: list[str]) -> None:
+    if not keys:
+        return
+    try:
+        kept = set(db.scalars(select(MediaFile.storage_key).where(MediaFile.storage_key.in_(keys))))
+        failed = get_storage().delete_many([key for key in keys if key not in kept])
+    except Exception:
+        log.exception("Could not remove stored files")
+        failed = keys
+    for key in failed:
+        log.error("Could not remove the stored file %s", key)

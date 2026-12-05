@@ -8,9 +8,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters import get_signin
-from app.adapters.signin.base import Identity, SignInError
+from app.adapters.signin.base import Identity, SignInError, SignInUnavailable
 from app.db import get_db
-from app.errors import forbidden, not_found
+from app.errors import forbidden, not_found, unavailable
 from app.features.workspaces.models import Membership, User, Workspace
 
 ROLE_RANK = {"member": 1, "admin": 2, "owner": 3}
@@ -27,9 +27,23 @@ def _identity(authorization: str | None) -> Identity:
         raise HTTPException(401, "Your sign-in has expired. Sign in again.") from exc
 
 
+def _refuse_deleted(ident: Identity) -> None:
+    try:
+        exists = get_signin().exists(ident.id)
+    except SignInUnavailable as exc:
+        raise unavailable(
+            "We could not check your sign-in just now. Try again in a moment."
+        ) from exc
+    if not exists:
+        raise HTTPException(
+            401, {"message": "This account was deleted.", "code": "account_deleted"}
+        )
+
+
 def ensure_user(db: Session, ident: Identity) -> User:
     user = db.get(User, ident.id)
     if user is None:
+        _refuse_deleted(ident)
         db.execute(
             insert(User)
             .values(id=ident.id, email=ident.email, display_name=ident.name or "")

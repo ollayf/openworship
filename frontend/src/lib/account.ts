@@ -1,6 +1,7 @@
 import { del, get } from "@/api/client";
 import type { UsageOut } from "@/api/types";
 import { signOut } from "./auth";
+import { noteUserSignOut } from "./session-lost";
 import { flushPushes, useLibrary } from "./store";
 import { loadMe, personalWorkspace } from "./workspaces";
 
@@ -24,12 +25,17 @@ export async function deleteAccount(_confirmText: string): Promise<string | null
   } catch (e) {
     return e instanceof Error ? e.message : "Could not delete the account.";
   }
+  await forgetDeletedAccount();
+  return null;
+}
+
+export async function forgetDeletedAccount(): Promise<void> {
   await signOut();
   try {
     localStorage.clear();
+    noteUserSignOut(localStorage, Date.now());
   } catch {}
   useLibrary.getState().resetLibrary();
-  return null;
 }
 
 export function clearLibrary(): Promise<unknown> {

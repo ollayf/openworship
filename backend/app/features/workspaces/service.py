@@ -1,15 +1,21 @@
+import logging
 import uuid
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.access import Access, membership
-from app.errors import bad_request, forbidden, not_found
+from app.adapters import get_signin
+from app.adapters.signin.base import SignInUnavailable
+from app.errors import bad_request, forbidden, not_found, unavailable
 from app.features.media import links
+from app.features.media import service as media
 from app.features.workspaces.models import Membership, User, Workspace
 from app.features.workspaces.schemas import MemberOut, MeOut, UserOut, WorkspaceOut
 from app.models_common import utcnow
+
+log = logging.getLogger(__name__)
 
 SETTINGS_KEYS = {
     "multiLanguage": bool,
@@ -208,12 +214,41 @@ def delete_account(db: Session, user: User) -> None:
                 f"You own the group {name!r}. "
                 "Hand it to another member or remove its members first."
             )
+    other = aliased(Membership)
+    owned = [
+        *owned,
+        *db.scalars(
+            select(Membership.workspace_id)
+            .join(Workspace, Workspace.id == Membership.workspace_id)
+            .where(
+                Membership.user_id == user.id,
+                Workspace.kind == "group",
+                Workspace.deleted_at.is_not(None),
+                ~select(other.user_id)
+                .where(other.workspace_id == Workspace.id, other.user_id != user.id)
+                .exists(),
+            )
+        ),
+    ]
+    personal = db.scalar(select(Workspace).where(Workspace.personal_user_id == user.id))
+    going = [*owned, *([personal.id] if personal is not None else [])]
+    files = media.stored_keys(db, going)
     for ws_id in owned:
         ws = db.get(Workspace, ws_id)
         if ws is not None:
             db.delete(ws)
-    personal = db.scalar(select(Workspace).where(Workspace.personal_user_id == user.id))
     if personal is not None:
         db.delete(personal)
+    person = user.id
     db.delete(user)
+    db.flush()
+    try:
+        get_signin().remove(person)
+    except SignInUnavailable as exc:
+        db.rollback()
+        log.exception("Could not remove the sign-in of %s; the account was kept", person)
+        raise unavailable(
+            "We could not delete your account just now. Nothing was removed. Try again."
+        ) from exc
     db.commit()
+    media.remove_stored(db, files)

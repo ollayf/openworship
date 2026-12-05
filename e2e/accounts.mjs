@@ -16,7 +16,15 @@ export async function sessionFor(ctx, email) {
   return r.ok ? r.json() : null;
 }
 
+export async function signInExists(ctx, id) {
+  const r = await ctx.fetch(`${ctx.supabaseUrl}/auth/v1/admin/users/${id}`, { headers: ctx.adminHeaders() });
+  if (r.status === 404) return false;
+  if (!r.ok) throw new Error(`looking up the sign-in answered ${r.status}`);
+  return true;
+}
+
 async function removeAccount(ctx, { id, email }) {
+  if (!(await signInExists(ctx, id))) return null;
   const session = await sessionFor(ctx, email);
   if (!session?.access_token) return "it could not be signed in";
   const app = (method, path) =>
@@ -34,6 +42,8 @@ async function removeAccount(ctx, { id, email }) {
     }
   }
 
+  const feedback = await app("DELETE", "/feedback");
+  if (!feedback.ok) return `deleting its feedback answered ${feedback.status}`;
   const deleted = await app("DELETE", "/me");
   if (!deleted.ok) return `DELETE /me answered ${deleted.status}`;
   const signIn = await ctx.fetch(`${ctx.supabaseUrl}/auth/v1/admin/users/${id}`, {
