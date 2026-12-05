@@ -833,7 +833,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "made" | "changed" | "deleted";
+            action: "made" | "changed" | "deleted" | "link_on" | "link_off";
             /**
              * Target Id
              * Format: uuid
@@ -861,6 +861,11 @@ export interface components {
             created_at: string;
             /** Undone At */
             undone_at: string | null;
+            /**
+             * Set Link On
+             * @default false
+             */
+            set_link_on: boolean;
         };
         /** AgentKeyCreate */
         AgentKeyCreate: {

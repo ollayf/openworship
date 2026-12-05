@@ -103,7 +103,15 @@ A Set has a title and its Items in order:
 - hidden_sections hides a section every time it comes round; to skip it only once (such as the
   last chorus), give an arrangement without that one instead.
 - update_set replaces the title and the whole list: send every entry you want to keep.
-- Every Item must be in this Workspace and not deleted.""",
+- Every Item must be in this Workspace and not deleted.
+- set_link "on" (in create_set or update_set) switches on the Set's Set link and answers with its
+  address. Anyone holding that address can read the whole Set without an account until it is
+  switched off, so tell your person before you share it. set_link "off" switches it off; your
+  person can also switch it off in the app or in Settings, Agent access. update_set with only
+  set_link still needs the version you read but leaves the version as it is. view of a Set says
+  whether its Set link is on.
+- While a Set is live on a Screen, set_link "off" is refused and nothing is changed; your person
+  can switch it off in the app.""",
 }
 
 EXAMPLES: dict[str, dict[str, Any]] = {
@@ -193,6 +201,7 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             {"item_id": "<message id>"},
         ],
     },
+    "set_link": {"id": "<set id>", "version": 1, "set_link": "on"},
 }
 
 
@@ -339,6 +348,8 @@ def topic(name: str, readable: Readable = None, language: str | None = None) -> 
         out["example"] = EXAMPLES[name]
     if name == "song":
         out["example_languages"] = EXAMPLES["song_languages"]
+    if name == "set":
+        out["example_set_link"] = EXAMPLES["set_link"]
     return out
 
 
@@ -353,7 +364,7 @@ def render(
         }
         text = overview() + "\nSlide kinds of each Item kind:\n"
         text += "".join(f"  {k}: {', '.join(v['slide_kinds'])}\n" for k, v in data["kinds"].items())
-        text += "Examples (arguments to create_item / create_set):\n"
+        text += "Examples (arguments to create_item, create_set and update_set):\n"
         text += json.dumps(EXAMPLES, indent=1, ensure_ascii=False)
         return text, data
     data = topic(name, readable, language)
@@ -363,6 +374,11 @@ def render(
     if "example_languages" in data:
         text += "\nExample in two languages:\n" + json.dumps(
             data["example_languages"], indent=1, ensure_ascii=False
+        )
+        text += "\n"
+    if "example_set_link" in data:
+        text += "\nSwitching its Set link on (arguments to update_set):\n" + json.dumps(
+            data["example_set_link"], indent=1, ensure_ascii=False
         )
         text += "\n"
     if "passage_entry" in data:

@@ -23,8 +23,8 @@ from app.features.public import preview
 from app.features.scripture import builder, passages, versions
 from app.features.scripture import service as scripture_service
 from app.features.sets import service as sets
-from app.features.sets.models import Set
-from app.features.sets.schemas import EntryIn, SetOut
+from app.features.sets.models import Set, SetLink
+from app.features.sets.schemas import EntryIn, SetLinkOut, SetOut
 
 WRITABLE = ("song", "scripture", "message")
 LIST_LIMIT = 200
@@ -42,6 +42,19 @@ VIEW_ITEM = "Call view with this id to read every slide and get a Preview link."
 VIEW_SET = "Call view with this id to check every item and get a Preview link."
 READ_ITEM = "To read an item's slides in words or its full content, call view with that item's id."
 WARNED_LISTED = 10
+SET_LINK_READS = (
+    "Anyone holding this Set link can read the whole Set without an account until it is "
+    "switched off: here with set_link off, or by your person in the app."
+)
+SET_LINK_ENDED = "Followers who open it now are told the Set link is switched off."
+LIVE_LINK = (
+    "This set is live on a Screen right now, so nothing was changed: its Set link can be "
+    "switched off once that Live session ends, or by your person in the app."
+)
+STALE_SET = (
+    "Someone else changed this set since you opened it. It is now version {now}: view it again "
+    "and redo your change on that version."
+)
 WORDS_CHARS = 200
 LIST_CHARS = 14_000
 CHAPTERS_PER_PASSAGE = 5
@@ -142,6 +155,7 @@ class EntryArgs(Args):
 class CreateSetArgs(Args):
     title: str = Field(min_length=1, max_length=300)
     items: list[EntryArgs] = Field(default_factory=list, max_length=500)
+    set_link: Literal["on", "off"] | None = None
 
 
 class UpdateSetArgs(Args):
@@ -149,6 +163,7 @@ class UpdateSetArgs(Args):
     version: int
     title: str | None = Field(default=None, min_length=1, max_length=300)
     items: list[EntryArgs] | None = Field(default=None, max_length=500)
+    set_link: Literal["on", "off"] | None = None
 
 
 def _now(exc: HTTPException) -> object:
@@ -562,12 +577,15 @@ def _view_list(ctx: Context, search: str | None) -> Reply:
         line = f"- {title or '(untitled)'} · id {s.id} · version {s.version} · {s.items} items" + (
             " · live now" if s.live else ""
         )
+        if s.linked:
+            line += " · Set link on"
         row = {
             "id": str(s.id),
             "title": title,
             "version": s.version,
             "items": s.items,
             "live": bool(s.live),
+            "set_link": bool(s.linked),
         }
         if not fits(line, row):
             break
@@ -725,9 +743,11 @@ def _view_set(ctx: Context, s: Set, start: int = 1) -> Reply:
     head = f'Set "{detail.title}" · id {detail.id} · version {detail.version} · {total} items' + (
         " · live now" if detail.live else ""
     )
+    link_text, link_data = _link_said(detail.link)
     lines = [
         head,
         f"Preview link (read-only, no account, valid one hour): {url}",
+        link_text,
         READ_ITEM,
     ]
     entries: list[dict[str, Any]] = []
@@ -765,6 +785,7 @@ def _view_set(ctx: Context, s: Set, start: int = 1) -> Reply:
             "live": detail.live is not None,
         },
         "preview_url": url,
+        "set_link": link_data,
         "entries": entries,
         "next_start": last + 1 if more else None,
         "warnings_note": note,
@@ -1018,6 +1039,63 @@ def _entries(ctx: Context, wanted: list[EntryArgs]) -> list[EntryIn]:
     ]
 
 
+def _link_out(ctx: Context, set_id: uuid.UUID) -> SetLinkOut | None:
+    link = ctx.db.get(SetLink, set_id)
+    return SetLinkOut(code=link.code, url=sets.follow_url(link.code)) if link else None
+
+
+def _link_said(link: SetLinkOut | None) -> tuple[str, dict[str, Any]]:
+    if link is None:
+        return "Set link off.", {"on": False, "url": None}
+    return (
+        f"Set link on: {link.url} {SET_LINK_READS}",
+        {"on": True, "url": link.url, "reads": SET_LINK_READS},
+    )
+
+
+def _switch_link(ctx: Context, s: Set, wanted: str | None) -> tuple[str, dict[str, Any]] | None:
+    if wanted is None:
+        return None
+    had = _link_out(ctx, s.id)
+    if wanted == "on" and had is None:
+        made = sets.link_on(ctx.db, ctx.access.user, s.id, replace=False)
+        changes.note(
+            ctx.db,
+            ctx.access,
+            ctx.key,
+            "set",
+            s.id,
+            s.title,
+            s.version,
+            "link_on",
+            {"code": made.code},
+        )
+        return (
+            f"Switched the Set link on: {made.url} {SET_LINK_READS}",
+            {"on": True, "url": made.url, "switched": True, "reads": SET_LINK_READS},
+        )
+    if wanted == "on" and had is not None:
+        return (
+            f"The Set link was already on and is kept: {had.url} {SET_LINK_READS}",
+            {"on": True, "url": had.url, "switched": False, "reads": SET_LINK_READS},
+        )
+    if had is None:
+        return "The Set link was already off.", {"on": False, "url": None, "switched": False}
+    sets.link_off(ctx.db, ctx.access.user, s.id)
+    changes.note(ctx.db, ctx.access, ctx.key, "set", s.id, s.title, s.version, "link_off")
+    return (
+        f"Switched the Set link off. {SET_LINK_ENDED}",
+        {"on": False, "url": None, "switched": True, "ended": SET_LINK_ENDED},
+    )
+
+
+def _with_link(reply: Reply, told: tuple[str, dict[str, Any]] | None) -> Reply:
+    if told is not None:
+        reply.text += f" {told[0]}"
+        reply.data["set_link"] = told[1]
+    return reply
+
+
 def _set_reply(shown: SetOut, verb: str) -> Reply:
     ids = [str(e.item_id) for e in shown.entries]
     more = len(ids) - IDS_SHOWN
@@ -1043,7 +1121,8 @@ def run_create_set(ctx: Context, args: CreateSetArgs) -> Reply:
     entries = _entries(ctx, args.items)
     shown = sets.create(ctx.db, ctx.access, title, entries, None)
     changes.note(ctx.db, ctx.access, ctx.key, "set", shown.id, shown.title, shown.version, "made")
-    return _set_reply(shown, "Created")
+    s = _set_in_workspace(ctx, shown.id)
+    return _with_link(_set_reply(shown, "Created"), _switch_link(ctx, s, args.set_link))
 
 
 def _not_live_set(ctx: Context, s: Set, doing: str) -> None:
@@ -1058,6 +1137,13 @@ def _not_live_set(ctx: Context, s: Set, doing: str) -> None:
 
 def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
     s = _set_in_workspace(ctx, args.id)
+    if args.set_link == "off" and sets.active_session(ctx.db, s.id) is not None:
+        raise ToolError(LIVE_LINK, "conflict", "set_link", log_message="The set is live")
+    if args.title is None and args.items is None and args.set_link is not None:
+        if args.version != s.version:
+            raise ToolError(STALE_SET.format(now=s.version), "conflict", "version")
+        told = _switch_link(ctx, s, args.set_link)
+        return _with_link(_set_reply(sets.out(ctx.db, s), "Kept"), told)
     _not_live_set(ctx, s, "changed")
     current = sets.out(ctx.db, s)
     if args.items is None:
@@ -1088,7 +1174,7 @@ def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
     reply = _set_reply(shown, "Saved")
     reply.text += f" {changes.said(kept)}"
     reply.data["undo"] = changes.said(kept)
-    return reply
+    return _with_link(reply, _switch_link(ctx, s, args.set_link))
 
 
 def run_delete_set(ctx: Context, args: IdArgs) -> Reply:
@@ -1169,6 +1255,13 @@ ENTRIES_FIELD = {
         "additionalProperties": False,
     },
 }
+SET_LINK_FIELD = {
+    "type": "string",
+    "enum": ["on", "off"],
+    "description": "Switch the Set's Set link on or off. While it is on, anyone holding its "
+    "address can read the whole Set without an account. On keeps a link that is already on. "
+    "Leave out to leave the Set link as it is.",
+}
 
 SCHEMAS: dict[str, dict[str, Any]] = {
     "guide": {
@@ -1234,7 +1327,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     },
     "create_set": {
         "type": "object",
-        "properties": {"title": TITLE_FIELD, "items": ENTRIES_FIELD},
+        "properties": {"title": TITLE_FIELD, "items": ENTRIES_FIELD, "set_link": SET_LINK_FIELD},
         "required": ["title"],
         "additionalProperties": False,
     },
@@ -1245,6 +1338,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "version": {"type": "integer", "description": "The version you last read."},
             "title": TITLE_FIELD,
             "items": {**ENTRIES_FIELD, "description": "The whole new list, in order."},
+            "set_link": SET_LINK_FIELD,
         },
         "required": ["id", "version"],
         "additionalProperties": False,
@@ -1316,14 +1410,17 @@ TOOLS: dict[str, Tool] = {
             "create_set",
             "Create set",
             "Create a Set: its title and its Items in order, each optionally with an "
-            "arrangement or hidden sections.",
+            'arrangement or hidden sections. set_link "on" also switches on its Set link, '
+            "which lets anyone holding it read the whole Set without an account.",
             CreateSetArgs,
             run_create_set,
         ),
         Tool(
             "update_set",
             "Update set",
-            "Change a Set's title or its whole list of Items, carrying the version you read.",
+            "Change a Set's title or its whole list of Items, carrying the version you read. "
+            'set_link "on" or "off" switches its Set link, which lets anyone holding it '
+            "read the whole Set without an account; on its own it leaves the version as it is.",
             UpdateSetArgs,
             run_update_set,
             destructive=True,

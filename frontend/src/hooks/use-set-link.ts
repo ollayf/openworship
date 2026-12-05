@@ -31,6 +31,11 @@ function provision(gatheringId: string, replace = false): Promise<void> {
   return p;
 }
 
+export async function switchOffLink(setId: string): Promise<void> {
+  await switchOffSetLink(setId);
+  adoptCode(setId, "", null);
+}
+
 export function useSetLink({
   gatheringId,
   enabled,

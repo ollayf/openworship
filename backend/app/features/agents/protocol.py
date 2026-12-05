@@ -168,7 +168,15 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
     except keys.KeyRefused as exc:
         if exc.told is None:
             raise
-        return _tool_error(exc.told, {"kind": "switched_off", "message": exc.told})
+        return _tool_error(
+            exc.told,
+            {
+                "kind": "switched_off",
+                "status": 401,
+                "code": "key_switched_off",
+                "message": exc.told,
+            },
+        )
     call = usage.Call(
         user_id=access.user.id,
         kind="agent",
@@ -214,7 +222,16 @@ def _limited(exc: HTTPException) -> dict[str, Any]:
         f"Too many calls, so nothing was done. Wait {retry} seconds, then try again: "
         "calling again sooner is refused too."
     )
-    return _tool_error(message, {"kind": "limited", "message": message, "retry_after": retry})
+    return _tool_error(
+        message,
+        {
+            "kind": "limited",
+            "status": 429,
+            "code": "rate_limited",
+            "message": message,
+            "retry_after": retry,
+        },
+    )
 
 
 def _held(db: Session, key_auth: str | None, method: str, size: int) -> None:
