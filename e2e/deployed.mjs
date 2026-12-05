@@ -1,5 +1,6 @@
 import { launch, check, base, root, target, untilBody } from "./lib.mjs";
 import { loadEnv } from "./target.mjs";
+import { createClient } from "../frontend/node_modules/@supabase/supabase-js/dist/index.mjs";
 
 const env = loadEnv(target, root);
 
@@ -22,6 +23,25 @@ check(config.providers.includes("google"), `Google sign-in is offered (${config.
 check((await get("/api/dev/people")).status === 404, "the test sign-in is switched off");
 check((await get("/api/me")).status === 401, "the API refuses a caller without an account");
 check((await get("/api/maintenance/purge")).status === 401, "the nightly cleanup refuses a caller without the secret");
+
+const stranger = createClient(env.OW_SUPABASE_URL, env.OW_SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: false },
+});
+const publicChannel = await new Promise((done) => {
+  const timer = setTimeout(() => done("no answer in 10s"), 10000);
+  stranger
+    .channel(`deployed-check-${Date.now()}`, { config: { private: false } })
+    .subscribe((status, err) => {
+      if (!["SUBSCRIBED", "CHANNEL_ERROR", "TIMED_OUT"].includes(status)) return;
+      clearTimeout(timer);
+      done(`${status}${err ? `: ${String(err.message || err).slice(0, 120)}` : ""}`);
+    });
+});
+await stranger.removeAllChannels();
+check(
+  publicChannel.startsWith("CHANNEL_ERROR") && /private/i.test(publicChannel),
+  `Realtime refuses a public channel to a stranger (${publicChannel})`,
+);
 
 const browser = await launch();
 try {
