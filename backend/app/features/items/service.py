@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Row, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.access import Access, membership
@@ -57,6 +57,33 @@ def list_items(
     return [out(i) for i in db.scalars(stmt)]
 
 
+def summaries(db: Session, access: Access, q: str | None, limit: int) -> tuple[Sequence[Row], int]:
+    where = [Item.workspace_id == access.workspace.id, Item.deleted_at.is_(None)]
+    if q and q.strip():
+        terms = q.strip()
+        where.append(
+            or_(
+                Item.search_text.op("@@")(func.plainto_tsquery("simple", terms)),
+                Item.search_plain.contains(terms.lower()),
+            )
+        )
+    slides = case(
+        (
+            func.jsonb_typeof(Item.content["slides"]) == "array",
+            func.jsonb_array_length(Item.content["slides"]),
+        ),
+        else_=0,
+    )
+    rows = db.execute(
+        select(Item.id, Item.kind, Item.title, Item.version, slides.label("slides"))
+        .where(*where)
+        .order_by(Item.created_at.desc())
+        .limit(limit)
+    ).all()
+    total = db.scalar(select(func.count()).select_from(Item).where(*where)) or 0
+    return rows, total
+
+
 def create(
     db: Session,
     access: Access,
@@ -67,6 +94,7 @@ def create(
 ) -> ItemOut:
     if item_id is not None and db.get(Item, item_id) is not None:
         raise conflict("An item with this id already exists")
+    now = utcnow()
     item = Item(
         id=item_id or uuid.uuid4(),
         workspace_id=access.workspace.id,
@@ -77,7 +105,8 @@ def create(
         version=1,
         created_by=access.user.id,
         updated_by=access.user.id,
-        updated_at=utcnow(),
+        created_at=now,
+        updated_at=now,
     )
     _index(item)
     db.add(item)

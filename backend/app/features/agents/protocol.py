@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -88,6 +89,21 @@ def _decoded(value: str | None) -> str | None:
     return value
 
 
+def _no_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not JSON")
+
+
+def _finite(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is not a finite number")
+    return value
+
+
+def _is_id(value: Any) -> bool:
+    return value is None or (isinstance(value, str | int | float) and not isinstance(value, bool))
+
+
 def _capabilities() -> dict[str, Any]:
     return {"tools": {"listChanged": False}}
 
@@ -148,6 +164,36 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
     return result
 
 
+def _held(db: Session, key_auth: str | None, method: str) -> None:
+    key, access = keys.authenticate(db, key_auth)
+    usage.check(
+        usage.Call(
+            user_id=access.user.id,
+            kind="agent",
+            name=method,
+            key_id=key.id,
+            workspace_id=access.workspace.id,
+        )
+    )
+
+
+def _refused(msg_id: Any, exc: HTTPException) -> Answer:
+    if isinstance(exc, keys.KeyRefused):
+        return _error(401, msg_id, UNAUTHORIZED, str(exc.detail))
+    if exc.status_code != 429:
+        raise exc
+    detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+    retry = str(detail.get("retry_after", ""))
+    return _error(
+        429,
+        msg_id,
+        TOO_MANY_CALLS,
+        str(detail.get("message", "Too many calls. Try again later.")),
+        {"retry_after": detail.get("retry_after")},
+        **({"Retry-After": retry} if retry else {}),
+    )
+
+
 def _record(
     call: usage.Call,
     started: float,
@@ -176,7 +222,7 @@ def handle(
     if not origin_allowed(headers.get("origin")):
         return Answer(403, {"error": "This origin may not call the agent endpoint"})
     try:
-        message = json.loads(raw)
+        message = json.loads(raw, parse_constant=_no_constant, parse_float=_finite)
     except (ValueError, RecursionError):
         return _error(400, None, PARSE_ERROR, "The body isn't valid JSON")
     if isinstance(message, list):
@@ -185,6 +231,8 @@ def handle(
         return _error(400, None, INVALID_REQUEST, "Not a JSON-RPC 2.0 message")
     method = message.get("method")
     msg_id = message.get("id")
+    if not _is_id(msg_id):
+        return _error(400, None, INVALID_REQUEST, "id must be a string, a number or null")
     if not isinstance(method, str):
         return Answer(202)
     if "id" not in message:
@@ -196,9 +244,9 @@ def handle(
     version = headers.get("mcp-protocol-version")
     if method == "initialize":
         try:
-            keys.authenticate(db, headers.get("authorization"))
-        except keys.KeyRefused as exc:
-            return _error(401, msg_id, UNAUTHORIZED, str(exc.detail))
+            _held(db, headers.get("authorization"), method)
+        except HTTPException as exc:
+            return _refused(msg_id, exc)
         wanted = params.get("protocolVersion")
         chosen = wanted if wanted in LEGACY else LEGACY[0]
         return _result(
@@ -245,26 +293,15 @@ def handle(
         return _error(404 if modern else 200, msg_id, METHOD_NOT_FOUND, f"Unknown method {method}")
     try:
         if method == "tools/list":
-            keys.authenticate(db, headers.get("authorization"))
+            _held(db, headers.get("authorization"), method)
             return _result(
                 msg_id, {"tools": [tools.describe(t) for t in tools.TOOLS.values()]}, modern
             )
         result = _call_tool(db, headers.get("authorization"), params, len(raw))
-    except keys.KeyRefused as exc:
-        return _error(401, msg_id, UNAUTHORIZED, str(exc.detail))
     except HTTPException as exc:
-        if exc.status_code != 429:
-            raise
-        detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
-        retry = str(detail.get("retry_after", ""))
-        return _error(
-            429,
-            msg_id,
-            TOO_MANY_CALLS,
-            str(detail.get("message", "Too many calls. Try again later.")),
-            {"retry_after": detail.get("retry_after")},
-            **({"Retry-After": retry} if retry else {}),
-        )
+        return _refused(msg_id, exc)
     if result is None:
-        return _error(200, msg_id, INVALID_PARAMS, f"Unknown tool: {params.get('name')}")
+        name = params.get("name")
+        shown = name if isinstance(name, str) else "(not a name)"
+        return _error(200, msg_id, INVALID_PARAMS, f"Unknown tool: {shown}")
     return _result(msg_id, result, modern)

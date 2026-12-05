@@ -5,10 +5,11 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.access import Access, membership
+from app.access import ROLE_RANK, Access, membership
 from app.adapters import get_signin
 from app.adapters.signin.base import SignInUnavailable
 from app.errors import bad_request, forbidden, not_found, unavailable
+from app.features.agents import keys as agent_keys
 from app.features.media import links
 from app.features.media import service as media
 from app.features.workspaces.models import Membership, User, Workspace
@@ -153,6 +154,8 @@ def set_role(db: Session, access: Access, user_id: uuid.UUID, role: str) -> list
     if m.role == "owner":
         raise bad_request("The Owner's role can only change by handing the group to someone else")
     m.role = role
+    if ROLE_RANK[role] < ROLE_RANK["admin"]:
+        agent_keys.switch_off_all(db, access.workspace.id, user_id)
     db.commit()
     return members(db, access)
 
@@ -171,6 +174,7 @@ def remove_member(db: Session, access: Access, user_id: uuid.UUID) -> None:
     if not leaving and m.role == "admin" and access.role != "owner":
         raise forbidden("Only the Owner can remove an Admin")
     db.delete(m)
+    agent_keys.switch_off_all(db, access.workspace.id, user_id)
     db.commit()
 
 

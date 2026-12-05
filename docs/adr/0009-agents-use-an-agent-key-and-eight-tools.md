@@ -4,7 +4,7 @@ status: accepted
 
 # Agents reach a Workspace with an Agent key and eight tools
 
-A person can let an Agent build content for them. The backend serves the Model Context Protocol at `/api/mcp` over stateless HTTP. The Agent presents an Agent key: made in Settings, shown once, stored only as a hash, tied to one person and one Workspace, and valid until switched off. Anyone may make a key for their Personal workspace; in a Group only the Owner and Admins may. A key acts as its person with their current rights in that Workspace, so losing the role stops the key.
+A person can let an Agent build content for them. The backend serves the Model Context Protocol at `/api/mcp` over stateless HTTP. The Agent presents an Agent key: made in Settings, shown once, stored only as a hash, tied to one person and one Workspace, and valid until switched off. Anyone may make a key for their Personal workspace; in a Group only the Owner and Admins may. A key acts as its person with their current rights in that Workspace, and losing the role, leaving or being removed switches the key off for good: someone who is made an Admin again or rejoins makes a new key. A Group's Owner sees every live key in the Group, with its person's name, and can switch any of them off.
 
 There are eight tools: `guide`, `view`, `create_item`, `update_item`, `delete_item`, `create_set`, `update_set`, `delete_set`. They call the same services the app's own routes call, so an Agent's content passes the same checks. For scripture the Agent gives a reference and a version and the backend fetches the words. Every call is counted against a per-person limit and logged without its content.
 
@@ -17,6 +17,7 @@ We serve the protocol ourselves rather than through the official Python SDK. The
 - An Agent cannot upload pictures, so it can read a media Item but not create one.
 - An Agent cannot go live, or change Members or settings.
 - Delete means "move to Recently deleted", so an Agent's mistake can be undone for 30 days.
+- `update_item` and `update_set` keep the version before the change for 30 days: for one Item or Set the earliest and the newest 19, and no copy over 2 MB, in which case the Agent is told the change cannot be undone. The key's person, or the Group's Owner, can undo it in Settings, Agent access; the undo is an ordinary save, asks first if the content was changed again since or is live on a Screen, and cannot itself be undone. An Agent cannot undo.
 - An Agent without a browser never sees the real look of a Slide; the warnings are estimates.
 - A Preview link shows its content to anyone holding it for an hour.
 - The usage log holds who, which key, which Workspace, which tool, when, how long, how big, and the outcome; for an error, its kind, our message and the field at fault. It never holds what was sent.

@@ -1,5 +1,6 @@
 import { del, get, post } from "@/api/client";
-import type { AgentKeyMade, AgentKeyOut } from "@/api/types";
+import type { AgentChangeOut, AgentKeyMade, AgentKeyOut, GroupAgentKeyOut } from "@/api/types";
+import { useLibrary } from "./store";
 
 export const SERVER_NAME = "openworship";
 export const MCP_REMOTE = "mcp-remote@0.17.2";
@@ -65,6 +66,62 @@ export const makeAgentKey = (workspaceId: string, name: string) =>
   post<AgentKeyMade>("/agent-keys", { workspace_id: workspaceId, name });
 
 export const switchOffAgentKey = (id: string) => del(`/agent-keys/${id}`);
+
+export const listGroupAgentKeys = (workspaceId: string) =>
+  get<GroupAgentKeyOut[]>(`/workspaces/${workspaceId}/agent-keys`);
+
+export const CHANGES_PAGE = 50;
+
+export const listAgentChanges = (before?: string) =>
+  get<AgentChangeOut[]>(
+    `/agent-changes?limit=${CHANGES_PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+  );
+
+export function changeName(c: { name: string; name_before: string }): string {
+  const name = c.name || "(untitled)";
+  return c.name_before && c.name_before !== c.name ? `${name} (was ${c.name_before})` : name;
+}
+
+export function undoQuestion(detail: unknown): string {
+  const d = (detail && typeof detail === "object" ? detail : {}) as {
+    live?: unknown;
+    changed?: unknown;
+  };
+  if (d.live === true && d.changed === true) {
+    return "This is live on a Screen right now, and it was changed again after the Agent's change. Undo anyway?";
+  }
+  if (d.live === true) return "This is live on a Screen right now. Undo anyway?";
+  return "This was changed again after the Agent's change. Undo anyway?";
+}
+
+export async function undoAgentChange(id: string, force = false): Promise<AgentChangeOut> {
+  const change = await post<AgentChangeOut>(
+    `/agent-changes/${id}/undo${force ? "?force=true" : ""}`,
+  );
+  await useLibrary
+    .getState()
+    .refreshLibrary()
+    .catch(() => {});
+  return change;
+}
+
+export function ownsGroup(ws: { kind: string; role?: string | null }): boolean {
+  return ws.kind === "group" && ws.role === "owner";
+}
+
+export function agoLabel(iso: string, now = Date.now()): string {
+  const minutes = Math.floor((now - Date.parse(iso)) / 60000);
+  if (minutes < 2) return "Just now";
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+export function madeLabel(iso: string): string {
+  return `Made ${new Date(iso).toLocaleDateString()}`;
+}
 
 export function lastUsedLabel(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return "Never used";

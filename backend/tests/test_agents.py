@@ -158,12 +158,12 @@ def test_a_key_stops_when_its_person_loses_the_role(ada, ben, client, lines):
     assert agent.ok("view")["workspace"]["id"] == g
     ada.patch(f"/api/workspaces/{g}/members/{ben.id}", json={"role": "member"})
     r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    assert r.status_code == 401 and "Owner or Admin" in r.json()["error"]["message"]
+    assert r.status_code == 401 and "switched off" in r.json()["error"]["message"]
     ada.patch(f"/api/workspaces/{g}/members/{ben.id}", json={"role": "admin"})
-    assert agent.ok("view")["workspace"]["id"] == g
-    ada.delete(f"/api/workspaces/{g}/members/{ben.id}")
     r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    assert r.status_code == 401 and "no longer in its workspace" in r.json()["error"]["message"]
+    assert r.status_code == 401 and "switched off" in r.json()["error"]["message"]
+    assert agent.rpc("tools/list").status_code == 401
+    assert agent.rpc("initialize", {"protocolVersion": "2025-06-18"}).status_code == 401
 
 
 def test_a_bad_or_missing_key_is_refused(client):
@@ -216,6 +216,7 @@ def test_guide_is_built_from_the_checked_shapes(ada, client, lines):
 
 def test_the_guides_examples_are_accepted(ada, client, lines):
     from app.features.agents import guide
+    from app.features.items import content
 
     agent = agent_for(ada, client)
     made = [agent.ok("create_item", **guide.EXAMPLES[k]) for k in ("song", "scripture", "message")]
@@ -225,6 +226,155 @@ def test_the_guides_examples_are_accepted(ada, client, lines):
         {**e, "item_id": m["id"]} for e, m in zip(example["items"], made, strict=True)
     ]
     assert agent.ok("create_set", **example)["items"] == [m["id"] for m in made]
+    for kind, m in zip(("song", "scripture", "message"), made, strict=True):
+        content.check(kind, ada.get(f"/api/items/{m['id']}").json()["content"])
+
+
+def test_a_passage_entry_is_a_placeholder_the_server_replaces(ada, client, lines):
+    from app.features.agents import guide
+    from app.features.items import content
+
+    agent = agent_for(ada, client)
+    example = guide.EXAMPLES["message"]
+    sent = example["content"]["slides"]
+    assert sent[1] == {"passage": "John 4:13-14"}
+    made = agent.ok("create_item", **example)
+    stored = agent.ok("view", id=made["id"])["item"]["content"]
+    kinds = [s["kind"] for s in stored["slides"]]
+    assert kinds[0] == "point" and kinds[-2:] == ["point", "point"]
+    verses = stored["slides"][1:-2]
+    assert verses and all(s["kind"] == "scripture" for s in verses)
+    assert all(s["id"] and s["lines"] and s["reference"] == "John 4:13-14 ESV" for s in verses)
+    assert all("passage" not in s for s in stored["slides"])
+    assert len({s["id"] for s in stored["slides"]}) == len(stored["slides"])
+    content.check("message", stored)
+
+    told = agent.call("guide", topic="message")
+    text, data = told["content"][0]["text"], told["structuredContent"]
+    assert "The placeholder is not a Slide" in data["rules"] and "no id" in data["rules"]
+    assert "the server replaces each placeholder" in data["rules"]
+    assert 'after its {"passage"} placeholders are replaced' in text
+    assert data["passage_entry"]["send"] == {"passage": "John 3:16-17"}
+    assert "passage" not in json.dumps(data["content_shape"]["json_schema"])
+    assert '{"passage": "John 3:16"} placeholder' in agent.ok("guide")["overview"]
+    listed = agent.rpc("tools/list").json()["result"]["tools"]
+    described = {t["name"]: t["inputSchema"]["properties"] for t in listed}
+    assert "placeholder" in described["create_item"]["content"]["description"]
+
+    stored["slides"].append({"passage": "John 3:16"})
+    again = agent.ok(
+        "update_item",
+        id=made["id"],
+        version=1,
+        content=stored,
+        scripture={"versions": ["ESV"]},
+    )
+    assert again["slides"] == len(kinds) + 1
+    bad = {"slides": [{"passage": "John 3:16", "id": "p"}]}
+    error = agent.refused(
+        "create_item", kind="message", title="M", content=bad, scripture={"versions": ["ESV"]}
+    )
+    assert error["field"] == "content.slides.0.passage"
+    error = agent.refused(
+        "create_item", kind="song", title="S", content={"slides": [{"passage": "John 3:16"}]}
+    )
+    assert error["kind"] == "invalid"
+
+
+def test_the_scripture_guide_lists_only_versions_that_work_here(ada, client, lines, monkeypatch):
+    from app.features.agents import tools
+    from app.features.scripture import versions
+
+    agent = agent_for(ada, client)
+    without = agent.ok("guide", topic="scripture")
+    assert without["youversion"] is False and "no\n  YouVersion key" in without["rules"]
+    assert without["versions"] == versions.without_youversion()
+    assert "ESV" in without["versions"] and "NIV" not in without["versions"]
+    assert all(versions.resolve(v).yv_id is None for v in without["versions"])
+    assert ", ".join(without["versions"]) in without["rules"]
+    assert '"NIV", "CUNP"' not in without["rules"] and "<versions>" not in without["rules"]
+    for version in without["versions"]:
+        assert len(tools._keys(tools.ScriptureArgs(versions=[version]))) == 1
+    for version in ("ESV", "KJV"):
+        assert version in without["versions"]
+        made = agent.ok(
+            "create_item",
+            kind="scripture",
+            scripture={"references": ["John 3:16"], "versions": [version]},
+        )
+        assert made["title"] == f"John 3:16 {version}"
+    error = agent.refused(
+        "create_item", kind="scripture", scripture={"references": ["John 3:16"], "versions": ["X"]}
+    )
+    assert "NIV" not in error["message"] and "yv:" not in error["message"]
+    error = agent.refused(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 3:16"], "versions": ["NIV"]},
+    )
+    assert "isn't set up on this server" in error["message"]
+
+    monkeypatch.setattr(scripture_service, "youversion_ready", lambda: True)
+    ready = agent.ok("guide", topic="scripture")
+    assert ready["youversion"] is True and "versions" not in ready
+    assert '"ESV", "KJV", "NKJV", "NLT", "NIV", "CUNP" or a key like "yv:111"' in ready["rules"]
+    assert "need the server's YouVersion key" in ready["rules"]
+    error = agent.refused(
+        "create_item", kind="scripture", scripture={"references": ["John 3:16"], "versions": ["X"]}
+    )
+    assert "NIV or a YouVersion key such as yv:111" in error["message"]
+
+
+def test_view_of_a_set_gives_each_items_section_keys(ada, client, lines):
+    agent = agent_for(ada, client)
+    slides = [
+        {"id": "a", "kind": "lyric", "section": "Verse 1", "lines": ["One"]},
+        {"id": "b", "kind": "lyric", "section": "Chorus", "lines": ["Two"]},
+        {"id": "c", "kind": "lyric", "section": "Verse 1", "lines": ["Three"]},
+    ]
+    hymn = agent.ok("create_item", kind="song", title="Hymn", content={"slides": slides})
+    other = agent.ok("create_item", kind="song", title="Other", content=song()["content"])
+    made = agent.ok(
+        "create_set", title="Sunday", items=[{"item_id": hymn["id"]}, {"item_id": other["id"]}]
+    )
+    result = agent.call("view", id=made["id"])
+    entries = result["structuredContent"]["entries"]
+    keys = ["Verse 1#0", "Chorus#0", "Verse 1#1"]
+    assert entries[0]["section_keys"] == keys and entries[1]["section_keys"] == ["Verse 1#0"]
+    assert entries[0]["section_keys"] == agent.ok("view", id=hymn["id"])["section_keys"]
+    text = result["content"][0]["text"]
+    assert f"section keys {', '.join(keys)}" in text and "section keys Verse 1#0\n" in text
+    arranged = agent.ok(
+        "update_set",
+        id=made["id"],
+        version=1,
+        items=[{"item_id": hymn["id"], "arrangement": [keys[1], keys[0], keys[1]]}],
+    )
+    assert arranged["version"] == 2
+
+
+def test_a_new_item_or_set_has_one_time_for_made_and_changed(ada, client, lines):
+    agent = agent_for(ada, client)
+    by_agent = agent.ok("create_item", kind="song", title="Grace", content=song()["content"])
+    by_person = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
+    copied = ada.post(
+        f"/api/items/{by_person['id']}/copy", json={"workspace_id": ada.personal}
+    ).json()
+    for item_id in (by_agent["id"], by_person["id"], copied["id"]):
+        stored = ada.get(f"/api/items/{item_id}").json()
+        assert stored["created_at"] == stored["updated_at"]
+    made = agent.ok("create_set", title="Sunday", items=[{"item_id": by_agent["id"]}])
+    shown = agent.ok("view", id=made["id"])["set"]
+    assert shown["created_at"] == shown["updated_at"]
+    assert all(i["created_at"] == i["updated_at"] for i in shown["items"])
+    posted = ada.post(
+        f"/api/workspaces/{ada.personal}/sets", json={"title": "Monday", "entries": []}
+    ).json()
+    assert posted["created_at"] == posted["updated_at"]
+    saved = ada.put(
+        f"/api/sets/{posted['id']}", json={"title": "Tuesday", "entries": [], "version": 1}
+    ).json()
+    assert saved["updated_at"] > saved["created_at"]
 
 
 def test_build_view_fix_and_delete_a_whole_set(ada, client, lines):
@@ -545,6 +695,38 @@ def test_the_real_usage_limit_answers_429(ada, client, monkeypatch):
         ).all()
     assert [(n, o) for n, o, _ in rows] == [("view", "ok"), ("guide", "ok"), ("view", "refused")]
     assert all(k for _, _, k in rows)
+
+
+def test_listing_tools_and_initialize_stop_at_the_same_limit(ada, client, monkeypatch):
+    from sqlalchemy import text
+
+    from app.db import get_engine
+    from app.settings import UsageLimits
+
+    def rows():
+        with get_engine().connect() as conn:
+            found = conn.execute(text("select name, outcome from usage_lines order by id")).all()
+        return [tuple(r) for r in found]
+
+    monkeypatch.setitem(
+        get_settings().usage_limits, "agent", UsageLimits(minute=1, hour=100, day=100)
+    )
+    agent = agent_for(ada, client)
+    legacy = Agent(client, agent.secret, version="2025-06-18")
+    assert agent.rpc("tools/list").status_code == 200
+    assert legacy.rpc("initialize", {"protocolVersion": "2025-06-18"}).status_code == 200
+    assert rows() == []
+    assert agent.ok("view")["workspace"]["kind"] == "personal"
+
+    r = agent.rpc("tools/list")
+    assert r.status_code == 429 and r.json()["error"]["code"] == -32029
+    retry = int(r.headers["retry-after"])
+    assert 0 < retry <= 60 and r.json()["error"]["data"]["retry_after"] == retry
+    r = legacy.rpc("initialize", {"protocolVersion": "2025-06-18"})
+    assert r.status_code == 429 and "Please try again in 1 minute" in r.json()["error"]["message"]
+    assert rows() == [("view", "ok"), ("tools/list", "refused"), ("initialize", "refused")]
+    assert agent.rpc("ping").status_code == 200
+    assert agent.rpc("server/discover").status_code == 200
 
 
 def test_an_unexpected_failure_is_recorded_without_detail(ada, client, lines, monkeypatch):
@@ -893,3 +1075,197 @@ def test_a_wrong_shape_is_named_before_the_picture_check(ada, client, lines):
     assert error["kind"] == "invalid" and error["field"] == "content.slides.0.imageUrl"
     error = agent.refused("create_item", kind="song", title="S", content={"slides": "nope"})
     assert error["kind"] == "invalid" and error["field"] == "content.slides"
+
+
+def test_a_huge_list_of_passages_is_refused_quickly(ada, client, lines):
+    agent = agent_for(ada, client)
+    for slides in (
+        [0] * 150_000 + [{"passage": 0}] * 30_000,
+        [{"passage": 0}] * 5_001,
+        [{"passage": "John 3:16"}] * 5_001,
+    ):
+        started = time.monotonic()
+        error = agent.refused(
+            "create_item",
+            kind="message",
+            title="M",
+            content={"slides": slides},
+            scripture={"versions": ["ESV"]},
+        )
+        assert time.monotonic() - started < 3
+        assert error["field"] == "content.slides" and "at most 5000 slides" in error["message"]
+    started = time.monotonic()
+    error = agent.refused(
+        "create_item",
+        kind="message",
+        title="M",
+        content={"slides": [{"passage": "John 3:16"}] * 5_000},
+        scripture={"versions": ["ESV"]},
+    )
+    assert time.monotonic() - started < 3
+    assert error["field"] == "content.slides.20.passage" and "20 chapters" in error["message"]
+    assert ada.get(f"/api/workspaces/{ada.personal}/items").json() == []
+
+
+def test_a_message_is_checked_before_its_passages_are_fetched(ada, client, lines, monkeypatch):
+    from app.features.scripture import builder
+
+    fetched = []
+    real = builder.message_passage
+    monkeypatch.setattr(
+        builder, "message_passage", lambda *a, **k: fetched.append(a[2]) or real(*a, **k)
+    )
+    agent = agent_for(ada, client)
+    point = {"id": "p", "kind": "point", "pointType": "statement", "lines": ["Hello"]}
+    for wrong, field in (
+        ({**point, "importIndex": "one"}, "content.slides.1.importIndex"),
+        ({**point, "importIndex": [1]}, "content.slides.1.importIndex"),
+        ({**point, "nope": 1}, "content.slides.1.nope"),
+        (7, "content.slides.1"),
+    ):
+        error = agent.refused(
+            "create_item",
+            kind="message",
+            title="M",
+            content={"slides": [{"passage": "John 3:16"}, wrong]},
+            scripture={"versions": ["ESV"]},
+        )
+        assert error["kind"] == "invalid" and error["field"] == field
+    assert fetched == []
+    made = agent.ok(
+        "create_item",
+        kind="message",
+        title="M",
+        content={"slides": [{"passage": "John 3:16"}, {**point, "importIndex": 4}]},
+        scripture={"versions": ["ESV"]},
+    )
+    stored = agent.ok("view", id=made["id"])["item"]["content"]["slides"]
+    assert [s.get("importIndex") for s in stored] == [5, 4] and fetched == ["John 3:16"]
+
+
+def test_numbers_that_are_not_json_are_refused_at_the_door(ada, client, lines):
+    agent = agent_for(ada, client)
+    sent = {
+        "Authorization": f"Bearer {agent.secret}",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-06-18",
+    }
+    for number in ("NaN", "Infinity", "-Infinity", "1e999"):
+        body = (
+            '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": '
+            '"create_item", "arguments": {"kind": "song", "title": "S", "content": {"slides": '
+            '[{"id": "a", "kind": "lyric", "lines": ["x"]}], "template": {"fontScale": '
+            + number
+            + "}}}}}"
+        )
+        r = client.post("/api/mcp", content=body.encode(), headers=sent)
+        assert r.status_code == 400 and r.json()["error"]["code"] == -32700, number
+    assert lines == [] and ada.get(f"/api/workspaces/{ada.personal}/items").json() == []
+
+
+def test_a_request_id_must_be_a_string_a_number_or_null(ada, client, lines):
+    deep = "[" * 400 + "]" * 400
+    for bad in (deep, "[1]", '{"a": 1}', "true"):
+        body = '{"jsonrpc": "2.0", "id": ' + bad + ', "method": "ping"}'
+        r = client.post(
+            "/api/mcp", content=body.encode(), headers={"Content-Type": "application/json"}
+        )
+        assert r.status_code == 400, bad[:20]
+        assert r.json()["error"]["code"] == -32600 and "id" not in r.json()
+    for good in ('"abc"', "7", "1.5", "null"):
+        body = '{"jsonrpc": "2.0", "id": ' + good + ', "method": "ping"}'
+        r = client.post(
+            "/api/mcp", content=body.encode(), headers={"Content-Type": "application/json"}
+        )
+        assert r.status_code == 200, good
+    agent = agent_for(ada, client)
+    body = '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": ' + deep + "}}"
+    r = client.post(
+        "/api/mcp",
+        content=body.encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {agent.secret}"},
+    )
+    assert r.status_code == 200 and r.json()["error"]["message"] == "Unknown tool: (not a name)"
+
+
+def test_media_links_from_view_last_an_hour(ada, client, lines):
+    file = upload(ada, ada.personal)
+    media = ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()
+    made = ada.post(
+        f"/api/workspaces/{ada.personal}/sets",
+        json={"title": "Pics", "entries": [{"item_id": media["id"]}]},
+    ).json()
+    app_link = ada.get(f"/api/items/{media['id']}").json()["content"]["slides"][0]["imageUrl"]
+    agent = agent_for(ada, client)
+    now = int(time.time())
+    one = agent.ok("view", id=media["id"])["item"]["content"]["slides"][0]["imageUrl"]
+    two = agent.ok("view", id=made["id"])["set"]["items"][0]["content"]["slides"][0]["imageUrl"]
+    for link in (one, two):
+        expires = int(parse_qs(urlsplit(link).query)["e"][0])
+        assert now + 3590 <= expires <= now + 3610
+        assert client.get(link).status_code == 200
+    assert int(parse_qs(urlsplit(app_link).query)["e"][0]) > now + 6 * 3600
+
+
+def test_listing_reads_only_what_it_shows(ada, client, lines, monkeypatch):
+    from sqlalchemy import event
+
+    from app.db import get_engine
+    from app.features.agents import tools
+
+    ws = ada.personal
+    made = [ada.post(f"/api/workspaces/{ws}/items", json=song(f"Song {n}")).json() for n in "abc"]
+    ada.delete(f"/api/items/{made[2]['id']}")
+    gone = ada.post(f"/api/workspaces/{ws}/items", json=song("Deleted")).json()
+    entries = [{"item_id": made[0]["id"]}, {"item_id": gone["id"]}]
+    sets = [
+        ada.post(f"/api/workspaces/{ws}/sets", json={"title": t, "entries": entries}).json()
+        for t in ("Sunday 100%", "Monday", "Tuesday")
+    ]
+    ada.delete(f"/api/items/{gone['id']}")
+    ada.post(f"/api/sets/{sets[1]['id']}/live")
+    agent = agent_for(ada, client)
+
+    everything = agent.call("view")
+    data = everything["structuredContent"]
+    assert [i["title"] for i in data["items"]] == ["Song b", "Song a"]
+    assert data["items"][0] == {
+        "id": made[1]["id"],
+        "kind": "song",
+        "title": "Song b",
+        "version": 1,
+        "slides": 1,
+    }
+    assert [(s["title"], s["items"]) for s in data["sets"]] == [
+        ("Tuesday", 1),
+        ("Monday", 1),
+        ("Sunday 100%", 1),
+    ]
+    said = everything["content"][0]["text"]
+    assert "Sets (3):" in said and "Items (2):" in said
+    assert f"- Monday · id {sets[1]['id']} · version 1 · 1 items · live now" in said
+    assert said.count("live now") == 1 and "Only the first" not in said
+    found = agent.ok("view", search="100%")
+    assert [s["title"] for s in found["sets"]] == ["Sunday 100%"] and found["items"] == []
+    assert [i["title"] for i in agent.ok("view", search="song a")["items"]] == ["Song a"]
+
+    monkeypatch.setattr(tools, "LIST_LIMIT", 1)
+    ran = []
+
+    def note(conn, cursor, statement, parameters, context, executemany):
+        ran.append(statement)
+
+    event.listen(get_engine(), "before_cursor_execute", note)
+    try:
+        cut = agent.call("view")
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", note)
+    assert len(cut["structuredContent"]["items"]) == 1
+    assert len(cut["structuredContent"]["sets"]) == 1
+    said = cut["content"][0]["text"]
+    assert "Sets (3):" in said and "Items (2):" in said
+    assert "Only the first 1 of each are listed" in said
+    assert not any("items.search_plain" in s and "SELECT" in s.split("WHERE")[0] for s in ran)
+    assert not any("set_links" in s or "FROM set_entries WHERE" in s for s in ran)
+    listing = [s for s in ran if "FROM items" in s or "FROM sets" in s]
+    assert sum("LIMIT" in s for s in listing) == 2
