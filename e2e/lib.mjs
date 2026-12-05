@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { randomBytes } from "node:crypto";
 import { chromium } from "../frontend/node_modules/playwright/index.mjs";
 import { checkConfig, loadEnv, mustWrite, resolveTarget } from "./target.mjs";
-import { removeAccounts, sessionFor as signInSession } from "./accounts.mjs";
+import { removeAccounts, sessionFor as signInSession, signInExists as accountSignInExists } from "./accounts.mjs";
 
 export const target = resolveTarget();
 export const base = target.base;
@@ -29,6 +29,7 @@ const adminHeaders = () => {
 };
 const accounts = { fetch: (...a) => fetch(...a), base, supabaseUrl, publishableKey, adminHeaders };
 const sessionFor = (email) => signInSession(accounts, email);
+export const signInExists = (id) => accountSignInExists(accounts, id);
 
 export const api = async (method, path, token, body) => {
   if (method !== "GET") mustWrite(target, `${method} ${path}`);

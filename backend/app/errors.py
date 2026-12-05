@@ -15,3 +15,7 @@ def conflict(message: str, current: object | None = None) -> HTTPException:
 
 def bad_request(message: str) -> HTTPException:
     return HTTPException(400, message)
+
+
+def unavailable(message: str) -> HTTPException:
+    return HTTPException(503, message)
