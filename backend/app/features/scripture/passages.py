@@ -124,8 +124,15 @@ class Passage:
 def book_display_name(book_id: int) -> str:
     for bid, names in BOOKS:
         if bid == book_id:
-            return re.sub(r"\b\w", lambda m: m.group(0).upper(), names[0], flags=re.ASCII)
+            return re.sub(r"\b(?!of\b)\w", lambda m: m.group(0).upper(), names[0], flags=re.ASCII)
     return ""
+
+
+BOLLS_TITLED_BOOKS = frozenset({"NKJV"})
+
+
+def plain_book_name(book_id: int) -> str:
+    return "Psalm" if book_id == 19 else book_display_name(book_id)
 
 
 def lookup_book(raw: str) -> int | None:
@@ -445,7 +452,11 @@ def fetch_passage(
     if not collected:
         raise PassageError("No verses found in that range.")
     if yv is None:
-        book_name = _bolls_book_names(fetch, version_key).get(parsed.book_id, "")
+        book_name = (
+            plain_book_name(parsed.book_id)
+            if version_key in BOLLS_TITLED_BOOKS
+            else _bolls_book_names(fetch, version_key).get(parsed.book_id, "")
+        )
     book_name = book_name or book_display_name(parsed.book_id)
     if parsed.whole_chapter:
         reference = f"{book_name} {parsed.start_chapter}"

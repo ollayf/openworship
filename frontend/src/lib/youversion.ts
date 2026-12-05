@@ -85,16 +85,27 @@ export const USFM_BOOKS = [
   "2PE", "1JN", "2JN", "3JN", "JUD", "REV",
 ] as const;
 
-async function yvGet<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+export function youversionKeyMessage(abbr: string): string {
+  return `${abbr} needs a YouVersion key, which this server doesn't have. Pick another version.`;
+}
+
+async function yvGet<T>(
+  bibleId: number,
+  path: string,
+  params: Record<string, string> = {},
+): Promise<T> {
   const { get, ApiError } = await import("@/api/client");
   const qs = new URLSearchParams(params).toString();
   try {
-    return await get<T>(`/scripture/youversion${path}${qs ? `?${qs}` : ""}`);
+    return await get<T>(`/scripture/youversion/bibles/${bibleId}${path}${qs ? `?${qs}` : ""}`);
   } catch (e) {
     if (e instanceof ApiError) {
       if (e.status === 404) throw new Error("That passage isn't in this version.");
       if (e.status === 429) throw new Error("YouVersion is busy. Try again in a few minutes.");
-      if (e.status === 503) throw new Error("YouVersion isn't set up on this server (no app key).");
+      if (e.status === 503) {
+        const abbr = YV_BIBLES.find((b) => b.id === bibleId)?.abbr ?? "This version";
+        throw new Error(youversionKeyMessage(abbr));
+      }
       if (e.status === 0) throw new Error(e.message);
       throw new Error(`Lookup failed (${e.status}). Try again in a moment.`);
     }
@@ -209,7 +220,8 @@ export async function fetchYvChapter(
   let pending = chapterCache.get(key);
   if (!pending) {
     pending = yvGet<{ content?: string; reference?: string }>(
-      `/bibles/${bibleId}/passages/${usfm}.${chapter}`,
+      bibleId,
+      `/passages/${usfm}.${chapter}`,
       { format: "html" },
     ).then((d) => ({ bookName: bookNameFromReference(d.reference ?? ""), html: d.content ?? "" }));
     chapterCache.set(key, pending);
@@ -238,7 +250,7 @@ export function fetchYvBookNames(bibleId: number): Promise<YvBookNames> {
   if (!pending) {
     pending = yvGet<{
       data?: { id: string; title?: string; full_title?: string; abbreviation?: string }[];
-    }>(`/bibles/${bibleId}/books`)
+    }>(bibleId, "/books")
       .then(({ data }) => {
         const names = new Map<number, string[]>();
         const abbrs = new Map<number, string[]>();

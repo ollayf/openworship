@@ -1,5 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { allTranslationGroups, searchTranslationGroups, versionAbbr } from "@/lib/bible";
+import {
+  allTranslationGroups,
+  keylessTranslationGroups,
+  needsYouversion,
+  searchTranslationGroups,
+  versionAbbr,
+} from "@/lib/bible";
 import { loadYvNames, YV_BIBLES } from "@/lib/youversion";
 
 // Runs first: the titles and language names haven't loaded yet.
@@ -93,9 +99,46 @@ describe("searchTranslationGroups", () => {
     expect(codes("versao internacional")).toContain("yv:129");
   });
 
+  it("lists an exact match on the abbreviation first, so Enter picks it", () => {
+    expect(codes("kjv").slice(0, 2)).toEqual(["KJV", "NKJV"]);
+    expect(codes("KJV")[0]).toBe("KJV");
+    expect(codes("nkjv")[0]).toBe("NKJV");
+    expect(codes("niv")[0]).toBe("yv:111");
+    expect(codes("kjv")).toEqual(expect.arrayContaining(["KJV", "NKJV", "JPKJV"]));
+  });
+
+  it("puts the languages with an exact match first, the exact match leading each", () => {
+    const nvi = searchTranslationGroups(groups, "nvi").map((g) =>
+      g.translations.map((t) => t.abbr === "NVI"),
+    );
+    const withExact = nvi.filter((g) => g.includes(true));
+    expect(withExact.length).toBeGreaterThan(1);
+    expect(nvi.slice(0, withExact.length)).toEqual(withExact);
+    for (const g of withExact) expect(g).toEqual([...g].sort((x, y) => Number(y) - Number(x)));
+  });
+
   it("returns everything for an empty query and nothing for a miss", () => {
     expect(searchTranslationGroups(groups, "  ")).toBe(groups);
     expect(searchTranslationGroups(groups, "qqzzqq")).toEqual([]);
+  });
+});
+
+describe("keylessTranslationGroups", () => {
+  it("keeps only the versions a server without a YouVersion key can fetch", () => {
+    const keyless = keylessTranslationGroups(allTranslationGroups());
+    const codes = keyless.flatMap((g) => g.translations.map((t) => t.code));
+    expect(codes).toHaveLength(29);
+    expect(codes.filter(needsYouversion)).toEqual([]);
+    expect(codes).toEqual(expect.arrayContaining(["ESV", "KJV", "CUNPS", "KRV", "S00"]));
+    expect(keyless.every((g) => g.translations.length > 0)).toBe(true);
+    expect(keyless.map((g) => g.language)).toContain("German");
+    expect(searchTranslationGroups(keyless, "niv")).toEqual([]);
+  });
+
+  it("knows which versions need YouVersion, the old bolls codes included", () => {
+    expect(needsYouversion("yv:111")).toBe(true);
+    expect(needsYouversion("NIV")).toBe(true);
+    expect(needsYouversion("ESV")).toBe(false);
   });
 });
 

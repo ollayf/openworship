@@ -14,6 +14,7 @@ import { useLibrary } from "@/lib/store";
 import { mergeHiddenVersions, useScriptureVersions } from "@/hooks/use-scripture-versions";
 import { resetDb } from "@/test/db-utils";
 import { makeSet } from "@/test/fixtures";
+import { serverHasYouversion } from "@/test/server-config";
 import { shownReference } from "@/lib/verse-ref";
 import type { SetKind, Slide } from "@/lib/types";
 
@@ -42,6 +43,7 @@ let host: HTMLDivElement;
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   await resetDb();
+  serverHasYouversion(true);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
