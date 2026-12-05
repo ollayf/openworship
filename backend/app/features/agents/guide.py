@@ -18,8 +18,9 @@ How to build a whole Set:
 1. view (no id) to see what is already in the Workspace; reuse an Item rather than duplicating it.
 2. create_item for each song, scripture passage and message that is missing.
 3. create_set with the title and the Item ids in order.
-4. view the Set's id: read each Slide in words, fix every warning with update_item, and open the
-   Preview link if you have a browser.
+4. view the Set's id: it gives the Preview link and lists each Item with its warnings (a long
+   Set comes in parts: view it again with start). view an Item's id to read its Slides in words,
+   fix every warning with update_item, and open the Preview link if you have a browser.
 
 Rules:
 - You can create, change and delete songs, scripture passages and messages, and Sets.
@@ -31,8 +32,8 @@ Rules:
   you are told so: view it again and redo your change on the new version.
 - update_item and update_set keep the previous version for 30 days: the person can undo the
   change in Settings, Agent access. You cannot undo it yourself.
-- delete_item and delete_set move things to Recently deleted, where the person can restore them
-  for 30 days.
+- delete_item and delete_set move things to Recently deleted. The person can restore them for 30
+  days in Settings, Recently deleted; you cannot restore them yourself.
 - Every Slide needs an id that is unique within its Item (any short text, such as "v1a"). The
   one exception is a message's {{"passage": "John 3:16"}} placeholder, which the server replaces
   with fetched verse Slides (see topic message).
@@ -52,19 +53,25 @@ A song's slides are of kind "lyric" (and "blank" for an empty screen).
   separate block of that name it is, counting from 0.
 - Chords are optional and go inline in round brackets before the syllable: "Amazing (G)grace".
   Set content.chords to {"key": "G", "display": "letters"} when you use them.
-- Leave out fields you don't need. Don't set songLayout, langs or hiddenLangs.""",
+- A song in several languages: set songLayout "multilang" and langs (the language codes in
+  column order, such as ["en", "es"]), and give each lyric slide linesByLang instead of lines:
+  one string per language, its lines joined by "\n", line N in one language being line N in
+  every other (leave a line empty where a language has no words). The server makes lines and
+  lineLangs from it, and the slide shows each language's lines in turn, as the app does. At most
+  4 languages show at once; langsShown picks which. Codes: <langs>.
+- Leave out fields you don't need. Don't set hiddenLangs.""",
     "scripture": """\
 Don't write a scripture Item's slides yourself. Pass `scripture` to create_item:
   {"references": ["John 3:16-21"], "versions": ["ESV"], "verses_per_slide": 1}
 - references: English book names: "John 3:16", "John 3", "John 3:16-18", "John 3:21-4:2",
   "1 Cor 13:4-7", "Ps 23", "Jude 3" (a lone number in a one-chapter book is a verse). Several
   references make one Item with several passages, in order; "John 3:16, 18" is two.
-- versions: one, or two to show two versions stacked on each slide. <versions>
+- versions: one, or two to show two versions stacked on each slide. Only the versions listed
+  below load here; send what comes before the colon.
 - verses_per_slide: 1 to 10 (at most 2 with two versions). Long verses read better at 1.
 - The title is made from the passage as the app names it ("Psalms 23 KJV", "John 3:16-21 ESV");
   give `title` to choose your own. The words are what the version's source gives, exactly as
   the app would import them.
-- content may add a template such as {"template": {"fontScale": 0.9}}.
 To change the words, call update_item with `scripture` again; to fix one slide by hand,
 send the whole `content` back with your change.""",
     "message": """\
@@ -93,6 +100,8 @@ A Set has a title and its Items in order:
 - An entry may carry arrangement: the Item's section keys in the order they are sung, for this
   Set only (["Verse 1#0", "Chorus#0", "Verse 2#0", "Chorus#0"]), and hidden_sections: section
   keys to skip. view lists each Item's section keys.
+- hidden_sections hides a section every time it comes round; to skip it only once (such as the
+  last chorus), give an arrangement without that one instead.
 - update_set replaces the title and the whole list: send every entry you want to keep.
 - Every Item must be in this Workspace and not deleted.""",
 }
@@ -157,6 +166,25 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             ]
         },
     },
+    "song_languages": {
+        "kind": "song",
+        "title": "Cristo, mi Señor",
+        "content": {
+            "songLayout": "multilang",
+            "langs": ["en", "es"],
+            "slides": [
+                {
+                    "id": "c1",
+                    "kind": "lyric",
+                    "section": "Chorus",
+                    "linesByLang": {
+                        "en": "Christ, my Lord\nYou are my song",
+                        "es": "Cristo, mi Señor\nTú eres mi canción",
+                    },
+                }
+            ],
+        },
+    },
     "set": {
         "title": "Sunday 7 December",
         "items": [
@@ -168,13 +196,68 @@ EXAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
+LANGS = (
+    "en", "ja", "ja-Hira", "ja-Latn", "zh", "zh-Hant-TW", "zh-Latn", "zh-Bopo", "yue-Latn", "ko",
+    "ko-Latn", "ar", "id", "es", "pt", "fr", "de", "hi", "hi-Latn", "vi", "fil", "th", "ta", "ml",
+    "ru", "uk", "pl", "nl", "it", "fa", "he", "sw", "am",
+)  # fmt: skip
+
+CONTENT_FIELDS: dict[str, tuple[str, ...]] = {
+    "song": ("slides", "chords", "songLayout", "langs", "langsShown"),
+    "scripture": ("slides", "versions", "scriptureImports", "versesPerSlide"),
+    "message": ("slides", "versions", "scriptureImports"),
+}
+SLIDE_FIELDS: dict[str, tuple[str, ...]] = {
+    "song": ("id", "kind", "section", "lines", "linesByLang"),
+    "scripture": (
+        "id", "kind", "section", "reference", "lines", "verses", "linesByVersion",
+        "referencesByVersion", "importIndex",
+    ),
+    "message": (
+        "id", "kind", "section", "title", "lines", "pointType", "listStyle", "attribution",
+        "videoSource", "youtubeId", "reference", "verses", "linesByVersion",
+        "referencesByVersion", "importIndex",
+    ),
+}  # fmt: skip
+
+
+def _refs(node: Any) -> set[str]:
+    if isinstance(node, dict):
+        found = {node["$ref"].rsplit("/", 1)[-1]} if "$ref" in node else set()
+        return found.union(*(_refs(v) for v in node.values()))
+    if isinstance(node, list):
+        return set().union(*(_refs(v) for v in node))
+    return set()
+
+
+def used_schema(kind: str) -> dict[str, Any]:
+    model, _ = DEFINITIONS[kind]
+    full = model.model_json_schema()
+    defs = full.get("$defs", {})
+    root = {k: v for k, v in full.items() if k != "$defs"}
+    root["properties"] = {k: v for k, v in full["properties"].items() if k in CONTENT_FIELDS[kind]}
+    slide = dict(defs["Slide"])
+    slide["properties"] = {k: v for k, v in slide["properties"].items() if k in SLIDE_FIELDS[kind]}
+    kept = {**defs, "Slide": slide}
+    wanted: set[str] = set()
+    todo = _refs(root)
+    while todo:
+        name = todo.pop()
+        if name in wanted:
+            continue
+        wanted.add(name)
+        todo |= _refs(kept[name])
+    if wanted:
+        root["$defs"] = {name: kept[name] for name in sorted(wanted)}
+    return root
+
+
 def shape(kind: str) -> dict[str, Any]:
-    model, allowed = DEFINITIONS[kind]
-    return {
-        "format": CURRENT_FORMAT,
-        "slide_kinds": sorted(allowed),
-        "json_schema": model.model_json_schema(),
-    }
+    _, allowed = DEFINITIONS[kind]
+    out: dict[str, Any] = {"format": CURRENT_FORMAT, "slide_kinds": sorted(allowed)}
+    if kind in CONTENT_FIELDS:
+        out["json_schema"] = used_schema(kind)
+    return out
 
 
 def overview() -> str:
@@ -183,14 +266,10 @@ def overview() -> str:
     )
 
 
-VERSIONS_WITH_YOUVERSION = """Use an abbreviation such as
-  {examples}. Versions read from YouVersion work only when this server's YouVersion key may
-  read them; "versions" lists every version that works here (a YouVersion one as its "yv:" key).
-  Any other is refused: pick another."""
-
-VERSIONS_WITHOUT_YOUVERSION = """This server has no
-  YouVersion key, so versions read from YouVersion (such as NIV, NASB and AMP, and every "yv:"
-  key) do not work here. Use only these: {working}."""
+NO_YOUVERSION = (
+    "This server has no YouVersion key, so versions read from YouVersion (such as NIV, NASB and "
+    "AMP, and every yv: key) do not load here."
+)
 
 PASSAGE_ENTRY: dict[str, Any] = {
     "send": {"passage": "John 3:16-17"},
@@ -203,21 +282,37 @@ PASSAGE_ENTRY: dict[str, Any] = {
 Readable = frozenset[int] | None
 
 
-def rules(name: str, readable: Readable = None) -> str:
+def version_list(readable: Readable, language: str | None) -> str:
+    wanted = (language or "en").split("-")[0].lower()
+    pool = versions.working(readable)
+    here = [versions.described(v) for v in pool if versions.language(v).lower() == wanted]
+    counts: dict[str, int] = {}
+    for v in pool:
+        if versions.language(v).lower() != wanted:
+            counts[versions.language(v)] = counts.get(versions.language(v), 0) + 1
+    head = f"Versions that load here in {wanted}" + (":" if here else ": none.")
+    lines = [head, *(f"  {line}" for line in here)]
+    if counts:
+        others = ", ".join(f"{k} ({n})" for k, n in sorted(counts.items()))
+        lines.append(
+            f"Other languages here: {others}. Call guide with topic scripture and language "
+            '(such as "es") to list one.'
+        )
+    if not readable:
+        lines.append(NO_YOUVERSION)
+    return "\n".join(lines)
+
+
+def rules(name: str, readable: Readable = None, language: str | None = None) -> str:
+    if name == "song":
+        return RULES[name].replace("<langs>", ", ".join(LANGS))
     if name != "scripture":
         return RULES[name]
-    said = (
-        VERSIONS_WITH_YOUVERSION.format(
-            examples=", ".join(f'"{v}"' for v in versions.examples(readable))
-        )
-        if readable
-        else VERSIONS_WITHOUT_YOUVERSION.format(working=", ".join(versions.without_youversion()))
-    )
-    return RULES[name].replace("<versions>", said)
+    return f"{RULES[name]}\n{version_list(readable, language)}"
 
 
-def topic(name: str, readable: Readable = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"topic": name, "rules": rules(name, readable)}
+def topic(name: str, readable: Readable = None, language: str | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {"topic": name, "rules": rules(name, readable, language)}
     if name == "scripture":
         out["youversion"] = bool(readable)
         out["versions"] = versions.without_youversion() + [
@@ -229,10 +324,14 @@ def topic(name: str, readable: Readable = None) -> dict[str, Any]:
         out["content_shape"] = shape(name)
     if name in EXAMPLES:
         out["example"] = EXAMPLES[name]
+    if name == "song":
+        out["example_languages"] = EXAMPLES["song_languages"]
     return out
 
 
-def render(name: str | None, readable: Readable = None) -> tuple[str, dict[str, Any]]:
+def render(
+    name: str | None, readable: Readable = None, language: str | None = None
+) -> tuple[str, dict[str, Any]]:
     if name is None:
         data = {
             "overview": overview(),
@@ -242,19 +341,26 @@ def render(name: str | None, readable: Readable = None) -> tuple[str, dict[str, 
         text = overview() + "\nExamples (arguments to create_item / create_set):\n"
         text += json.dumps(EXAMPLES, indent=1, ensure_ascii=False)
         return text, data
-    data = topic(name, readable)
+    data = topic(name, readable, language)
     text = f"{data['rules']}\n"
     if name in EXAMPLES:
         text += "\nExample:\n" + json.dumps(EXAMPLES[name], indent=1, ensure_ascii=False) + "\n"
-    if name in DEFINITIONS:
+    if "example_languages" in data:
+        text += "\nExample in two languages:\n" + json.dumps(
+            data["example_languages"], indent=1, ensure_ascii=False
+        )
+        text += "\n"
+    shown = data.get("content_shape", {})
+    if "json_schema" in shown:
         checked = (
             'after its {"passage"} placeholders are replaced, the content'
             if name == "message"
             else "the content"
         )
         text += (
-            f"\nAllowed slide kinds: {', '.join(data['content_shape']['slide_kinds'])}.\n"
-            f"The server checks that {checked} matches this JSON Schema:\n"
-            + json.dumps(data["content_shape"]["json_schema"], ensure_ascii=False)
+            f"\nAllowed slide kinds: {', '.join(shown['slide_kinds'])}.\n"
+            f"The fields a {name} uses, as JSON Schema (the server checks that {checked} has "
+            "the stored shape; other fields view shows may be sent back unchanged):\n"
+            + json.dumps(shown["json_schema"], ensure_ascii=False)
         )
     return text, data

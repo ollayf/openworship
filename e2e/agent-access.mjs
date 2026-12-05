@@ -126,14 +126,16 @@ const extra = await ok(secret, "create_item", {
 
 const set = await ok(secret, "create_set", {
   title: "Agent Sunday",
-  items: [{ item_id: song.id }, { item_id: psalm.id }, { item_id: message.id }],
+  items: [{ item_id: song.id, arrangement: ["Verse 1#0", "Verse 1#0"] }, { item_id: psalm.id }, { item_id: message.id }],
 });
 const viewed = await ok(secret, "view", { id: set.id });
 check(viewed.entries.length === 3 && viewed.preview_url.includes("/preview/s"), "view shows the set and a Preview link");
-check(viewed.entries[2].slides[1].words.startsWith("John 10:11 ESV:"), "view gives each slide in words");
+check(viewed.entries[2].slides === 3 && !JSON.stringify(viewed).includes("John 10:11 ESV:"), "view of a set is compact: each item's slide count, not its words");
+const messageText = (await tool(secret, "view", { id: message.id })).content[0].text;
+check(messageText.includes("] John 10:11 ESV:"), "view of an item gives each slide in words");
 check(viewed.entries[0].section_keys.join() === "Verse 1#0", "view of a set gives each item's section keys");
 
-const shown = (await ok(secret, "view", { id: song.id })).item;
+const shown = JSON.parse((await tool(secret, "view", { id: song.id })).content[0].text.split("The item in full:\n")[1]);
 const all = shown.content.slides[0].lines;
 shown.content.slides = [
   { id: "v1a", kind: "lyric", section: "Verse 1", lines: all.slice(0, 2) },
@@ -153,11 +155,14 @@ await anon.getByTestId("preview-slide").first().waitFor(WAIT);
 await untilBody(anon, "the lord is my shepherd", "the good shepherd", "holy, holy, holy");
 check((await anon.getByTestId("preview-item").count()) === 3, "the Preview link opens without an account");
 check((await anon.locator("body").innerText()).includes("The LORD is my shepherd"), "the Preview page draws the Slides");
+const arranged = (await anon.getByTestId("preview-item").first().innerText()).toLowerCase();
+check(arranged.includes("arrangement: verse 1, verse 1") && !arranged.includes("#0"), "the Preview page names sections as the app does");
 await anon.goto(`${base}/preview/i${"0".repeat(32)}0000000001${"A".repeat(24)}`, { waitUntil: "networkidle" });
 await anon.getByTestId("preview-problem").waitFor(WAIT);
 check((await anon.getByTestId("preview-problem").innerText()).includes("isn't valid"), "an altered Preview link is refused");
 
-await ok(secret, "delete_item", { id: extra.id });
+const deleted = await tool(secret, "delete_item", { id: extra.id });
+check(deleted.content[0].text.includes("in Settings, Recently deleted; you cannot restore it yourself"), "a deletion tells the agent only its person can restore it");
 const trash = await api("GET", `/workspaces/${ada.ws}/trash/items`, ada.token);
 check(trash.some((t) => t.id === extra.id), "a deleted item goes to Recently deleted");
 
@@ -166,9 +171,12 @@ check(renamed.content[0].text.includes("kept for 30 days"), "an update tells the
 const edited = await api("GET", `/items/${song.id}`, ada.token);
 await api("PUT", `/items/${song.id}`, ada.token, { title: "Holy (edited by Ada)", content: edited.content, version: edited.version });
 const recent = await api("GET", `/agent-changes?workspace_id=${ada.ws}`, ada.token);
-const setChange = recent.find((c) => c.target_kind === "set");
-const songChange = recent.find((c) => c.target_kind === "item");
-check(recent.length === 2 && setChange?.name === "Agent Monday" && songChange?.key_name === "e2e", "the agent's two updates are kept as recent changes");
+const updates = recent.filter((c) => c.action === "changed");
+const setChange = updates.find((c) => c.target_kind === "set");
+const songChange = updates.find((c) => c.target_kind === "item");
+check(updates.length === 2 && setChange?.name === "Agent Monday" && songChange?.key_name === "e2e", "the agent's two updates are kept as recent changes");
+const deletion = recent.find((c) => c.action === "deleted");
+check(recent.filter((c) => c.action === "made").length === 5 && deletion?.target_id === extra.id, "what the agent made and deleted is listed too");
 
 const ben = await person(`agent-ben-${Date.now()}@example.test`, "Ben Agent");
 const band = await api("POST", "/workspaces", ada.token, { name: "Agent Band" });
@@ -212,7 +220,7 @@ if (await settings.count()) {
   await confirm.getByRole("button", { name: /switch off/i }).click(WAIT);
   await group.getByText(/no one else has a key/i).waitFor(WAIT);
   const stopped = await rpc(bens.secret, "tools/call", { name: "view", arguments: {} });
-  check(stopped.status === 401, "a key the Owner switches off stops working");
+  check(stopped.status === 200 && stopped.body.result.isError && stopped.body.result.content[0].text.includes("has been switched off, so nothing was done"), "a key the Owner switches off stops working, and the agent is told so");
 
   const setRow = page.locator(`[data-change="${setChange.id}"]`);
   await setRow.waitFor(WAIT);
@@ -230,6 +238,14 @@ if (await settings.count()) {
   await songRow.getByText(/^undone$/i).waitFor(WAIT);
   const back = await api("GET", `/items/${song.id}`, ada.token);
   check(back.title === "Holy, Holy, Holy" && back.content.slides.length === 1 && back.content.slides[0].lines.length === 10, "Undo anyway puts the item back as it was before the agent's change");
+
+  const madeRow = page.locator(`[data-change="${recent.find((c) => c.action === "made").id}"]`);
+  check((await madeRow.innerText()).toLowerCase().includes("made") && (await madeRow.getByRole("button").count()) === 0, "a creation is listed without a button");
+  const deletedRow = page.locator(`[data-change="${deletion.id}"]`);
+  check((await deletedRow.innerText()).toLowerCase().includes("deleted"), "a deletion is listed as deleted");
+  await deletedRow.getByRole("button", { name: /^restore$/i }).click(WAIT);
+  await deletedRow.getByText(/^restored$/i).waitFor(WAIT);
+  check((await api("GET", `/items/${extra.id}`, ada.token)).deleted_at === null, "Restore puts the deleted item back");
 
   const shownBefore = await page.getByTestId("new-key").innerText();
   await page.getByRole("button", { name: /make key/i }).click(WAIT);
@@ -306,7 +322,7 @@ check((await rpc(second.secret, "tools/list")).status === 200, "the Admin's new 
 await api("PATCH", `/workspaces/${band.id}/members/${ben.me.user.id}`, ada.token, { role: "member" });
 check((await rpc(second.secret, "tools/list")).status === 401, "a key stops when its person is no longer an Admin");
 await api("PATCH", `/workspaces/${band.id}/members/${ben.me.user.id}`, ada.token, { role: "admin" });
-check((await rpc(second.secret, "tools/call", { name: "view", arguments: {} })).status === 401, "the old key stays off when its person is an Admin again");
+check((await rpc(second.secret, "tools/call", { name: "view", arguments: {} })).body.result?.structuredContent?.error?.kind === "switched_off", "the old key stays off when its person is an Admin again");
 check((await api("GET", "/agent-keys", ben.token)).length === 0, "the person no longer sees the old key");
 const third = await api("POST", "/agent-keys", ben.token, { workspace_id: band.id, name: "Ben's third" });
 check((await ok(third.secret, "view")).workspace.name === "Agent Band", "a new key works after being made an Admin again");
@@ -314,7 +330,7 @@ await api("DELETE", `/workspaces/${band.id}`, ada.token);
 
 await api("DELETE", `/agent-keys/${made.id}`, ada.token);
 const off = await rpc(secret, "tools/call", { name: "view", arguments: {} });
-check(off.status === 401, "a switched-off key stops working");
+check(off.status === 200 && off.body.result.structuredContent.error.kind === "switched_off" && (await rpc(secret, "tools/list")).status === 401, "a switched-off key stops working: a tool call is told so, other calls get 401");
 
 const offInit = await fetch(`${base}/api/mcp`, {
   method: "POST",

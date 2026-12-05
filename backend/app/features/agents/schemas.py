@@ -36,6 +36,7 @@ class AgentChangeOut(BaseModel):
     workspace_name: str
     workspace_kind: Literal["personal", "group"]
     target_kind: Literal["item", "set"]
+    action: Literal["made", "changed", "deleted"]
     target_id: uuid.UUID
     target_state: Literal["present", "deleted", "gone"]
     name: str

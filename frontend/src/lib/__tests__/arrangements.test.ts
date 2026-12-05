@@ -9,6 +9,7 @@ import {
   isWrittenOrder,
   moveEntry,
   removeEntry,
+  sectionLabels,
   sectionOptions,
   stepArranged,
   type ArrangedPos,
@@ -154,5 +155,13 @@ describe("editing", () => {
       "Bridge",
     ]);
     expect(sectionOptions([{ id: "x", kind: "lyric" }])[0].label).toBe("Untitled");
+  });
+});
+
+describe("sectionLabels", () => {
+  it("names each key as the editor does and drops what is not a section", () => {
+    expect(
+      sectionLabels(slides, ["Verse 1#0", "Chorus#0", "Chorus#1", "Chorus#0", "§seen:x", "Gone#0"]),
+    ).toEqual(["Verse 1", "Chorus (1)", "Chorus (2)", "Chorus (1)"]);
   });
 });

@@ -1,7 +1,9 @@
 import json
 import math
 import re
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -406,6 +408,40 @@ def book_name_from_reference(reference: str) -> str:
 Fetch = Callable[[str, str, dict[str, str], float], tuple[int, bytes]]
 BUDGET_SECONDS = 20.0
 REQUEST_SECONDS = 15.0
+RETRY_PAUSES = (0.5, 1.5)
+KEEP_SECONDS = 600.0
+KEEP_MOST = 300
+
+
+class Kept:
+    def __init__(self) -> None:
+        self.found: OrderedDict[str, tuple[float, object]] = OrderedDict()
+        self.lock = threading.Lock()
+
+    def get(self, key: str) -> object | None:
+        with self.lock:
+            entry = self.found.get(key)
+            if entry is None:
+                return None
+            if time.monotonic() - entry[0] > KEEP_SECONDS:
+                del self.found[key]
+                return None
+            self.found.move_to_end(key)
+            return entry[1]
+
+    def put(self, key: str, value: object) -> None:
+        with self.lock:
+            self.found[key] = (time.monotonic(), value)
+            self.found.move_to_end(key)
+            while len(self.found) > KEEP_MOST:
+                self.found.popitem(last=False)
+
+    def clear(self) -> None:
+        with self.lock:
+            self.found.clear()
+
+
+KEPT = Kept()
 
 
 @dataclass
@@ -414,6 +450,7 @@ class Fetcher:
     budget: float = BUDGET_SECONDS
     chapters: dict[str, object] = field(default_factory=dict)
     started: float = field(default_factory=time.monotonic)
+    kept: Kept = field(default_factory=lambda: KEPT)
 
     def remaining(self) -> float:
         return self.budget - (time.monotonic() - self.started)
@@ -421,25 +458,38 @@ class Fetcher:
     def json(self, source: str, path: str, params: dict[str, str] | None = None) -> object:
         cache_key = f"{source}:{path}:{sorted((params or {}).items())}"
         if cache_key not in self.chapters:
-            left = self.remaining()
-            if left <= 1:
-                raise PassageError(
-                    "Fetching the verses took too long. Ask for fewer or shorter passages."
-                )
-            status, body = self.get(source, path, params or {}, min(left, REQUEST_SECONDS))
+            earlier = self.kept.get(cache_key)
+            if earlier is not None:
+                self.chapters[cache_key] = earlier
+                return earlier
+            status, body = self._fetch(source, path, params or {})
             if status == 404:
                 raise PassageError("That passage isn't in this version.")
             if status == 403 and source == "youversion":
                 raise PassageError(versions.refused_message(path))
             if status == 429:
-                raise PassageError("The Bible service is busy. Try again in a few minutes.")
+                raise PassageError("The Bible service is busy. Try again in a few seconds.")
             if status != 200:
                 raise PassageError(f"Lookup failed ({status}). Try again in a moment.")
             try:
                 self.chapters[cache_key] = json.loads(body)
             except ValueError as exc:
                 raise PassageError("Lookup failed. Try again in a moment.") from exc
+            self.kept.put(cache_key, self.chapters[cache_key])
         return self.chapters[cache_key]
+
+    def _fetch(self, source: str, path: str, params: dict[str, str]) -> tuple[int, bytes]:
+        for pause in (*RETRY_PAUSES, None):
+            left = self.remaining()
+            if left <= 1:
+                raise PassageError(
+                    "Fetching the verses took too long. Ask for fewer or shorter passages."
+                )
+            status, body = self.get(source, path, params, min(left, REQUEST_SECONDS))
+            if status != 429 or pause is None or self.remaining() <= pause + 1:
+                return status, body
+            time.sleep(pause)
+        return status, body
 
 
 def _bolls_book_names(fetch: Fetcher, code: str) -> dict[int, str]:

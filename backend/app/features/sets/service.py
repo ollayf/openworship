@@ -195,6 +195,9 @@ def save(
     db: Session, user: User, set_id: uuid.UUID, title: str, entries: list[EntryIn], version: int
 ) -> SetOut:
     s, access = load(db, user, set_id)
+    db.refresh(s, with_for_update=True)
+    if s.deleted_at is not None:
+        raise not_found("Set not found")
     if version != s.version:
         raise conflict(
             "Someone else changed this set since you opened it. Your copy has been refreshed.",

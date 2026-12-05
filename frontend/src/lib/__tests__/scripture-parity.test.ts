@@ -1,8 +1,20 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { canonicalVersion, parseReference, splitReferences, versionForAbbr } from "@/lib/bible";
-import { importBlocks, joinBlocks, legacyImportBlock, versionNames } from "@/lib/scripture-import";
+import {
+  canonicalVersion,
+  parseReference,
+  splitReferences,
+  versionAbbr,
+  versionForAbbr,
+} from "@/lib/bible";
+import {
+  importBlocks,
+  joinBlocks,
+  legacyImportBlock,
+  passagesTitle,
+  versionNames,
+} from "@/lib/scripture-import";
 import { parseScriptureFromText, versionTextToSlides } from "@/lib/slide-text";
 import type { Slide } from "@/lib/types";
 
@@ -54,27 +66,28 @@ async function scriptureDocument(c: Case) {
   const opts = { keepLineBreaks: !!c.keep_line_breaks, versionRefs: true };
   if (!v2) {
     let text = "";
-    let title = "";
+    const labels: string[] = [];
     for (const q of c.references) {
       const { block, labelled } = await legacyImportBlock(q, v1, versesPer, opts);
-      if (!text.trim()) title = labelled;
+      labels.push(labelled);
       text = text.trim() ? `${text}\n\n---\n\n${block}` : block;
     }
+    const title = passagesTitle(labels, versionAbbr(v1));
     return { title, content: { slides: withoutIds(parseScriptureFromText(text, versesPer, {})) } };
   }
   const vPer = Math.min(versesPer, 2);
   let box1 = "";
   let box2 = "";
-  let title = "";
+  const labels: string[] = [];
   const imports: string[] = [];
   for (const q of c.references) {
     const b = await importBlocks(q, v1, v2, vPer, opts);
-    const hadText = box1.trim() !== "" || box2.trim() !== "";
     box1 = joinBlocks(box1, b.box1);
     box2 = joinBlocks(box2, b.box2);
     imports.push(q);
-    if (!hadText) title = `${b.ref1} ${versionNames(v1, v2)}`;
+    labels.push(b.ref1);
   }
+  const title = passagesTitle(labels, versionNames(v1, v2));
   const slides = versionTextToSlides({ [v1]: box1, [v2]: box2 }, [v1, v2], {});
   return {
     title,
@@ -139,5 +152,18 @@ describe("the references the backend must read the same way", () => {
       ];
       expect(shown, given).toEqual(expected);
     }
+  });
+});
+
+describe("an imported Item's first name", () => {
+  it("names every passage and every version, shortly", () => {
+    expect(passagesTitle(["Philippians 4:4-7 ESV", "Colossians 3:15-17 ESV"], "ESV")).toBe(
+      "Philippians 4:4-7; Colossians 3:15-17 ESV",
+    );
+    expect(passagesTitle(["John 3:16", "John 3:18"], "ESV")).toBe("John 3:16, 18 ESV");
+    expect(passagesTitle(["John 3:16-17", "John 4:1-2"], "ESV")).toBe("John 3:16-17; 4:1-2 ESV");
+    expect(passagesTitle(["约翰福音 3:16-17"], "CUNPS / ESV")).toBe("约翰福音 3:16-17 CUNPS / ESV");
+    expect(passagesTitle(["Psalms 23", "Psalms 24"], "KJV")).toBe("Psalms 23; Psalms 24 KJV");
+    expect(passagesTitle(["John 3:16 ESV"], "")).toBe("John 3:16");
   });
 });

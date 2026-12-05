@@ -34,14 +34,17 @@ def sql(statement, **params):
 
 
 def refusal(agent):
-    r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
+    r = agent.rpc("tools/list")
     assert r.status_code == 401, r.text
+    called = agent.rpc("tools/call", {"name": "view", "arguments": {}})
+    assert called.status_code == 200 and called.json()["result"]["isError"] is True, called.text
+    assert "nothing was done" in called.json()["result"]["content"][0]["text"]
     return r.json()["error"]["message"]
 
 
 def works(agent):
     r = agent.rpc("tools/call", {"name": "view", "arguments": {}})
-    return r.status_code == 200
+    return r.status_code == 200 and r.json()["result"]["isError"] is False
 
 
 def join(owner, other, group, role="member"):
@@ -467,13 +470,21 @@ def test_only_updates_that_happened_are_kept(ada, client):
     )
     agent.ok("delete_set", id=listed["id"])
     agent.ok("delete_item", id=made["id"])
-    assert changes(ada) == []
-    assert sql("select count(*) from agent_changes").scalar() == 0
+    assert [(c["action"], c["target_kind"], c["name"]) for c in changes(ada)] == [
+        ("deleted", "item", "New"),
+        ("deleted", "set", "S"),
+        ("made", "set", "S"),
+        ("made", "item", "New"),
+    ]
+    assert sql("select count(*) from agent_changes where action = 'changed'").scalar() == 0
 
     agent.ok("update_item", id=item["id"], version=1, title="Once")
+    assert changes(ada)[0]["action"] == "changed"
     ada.post(f"/api/agent-changes/{changes(ada)[0]['id']}/undo")
-    assert len(changes(ada)) == 1
-    stored = sql("select version_after, name_before, before from agent_changes").one()
+    assert len(changes(ada)) == 5
+    stored = sql(
+        "select version_after, name_before, before from agent_changes where action = 'changed'"
+    ).one()
     assert stored.version_after == 2 and stored.name_before == "Amazing Grace"
     assert stored.before == {"kind": "song", "title": "Amazing Grace", "content": item["content"]}
 
@@ -722,3 +733,152 @@ def test_a_key_cannot_be_made_while_its_person_is_being_demoted(ada, ben, client
     ada.patch(f"/api/workspaces/{g}/members/{ben.id}", json={"role": "admin"})
     assert ben.get("/api/agent-keys").json() == []
     assert make_key(ben, g).status_code == 201
+
+
+def _at_once(monkeypatch, module, name, *sends):
+    import threading
+
+    gate = threading.Barrier(len(sends))
+    real = getattr(module, name)
+
+    def held(*args, **kwargs):
+        try:
+            gate.wait(1)
+        except threading.BrokenBarrierError:
+            pass
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, held)
+    answers = [None] * len(sends)
+
+    def run(n):
+        answers[n] = sends[n]()
+
+    threads = [threading.Thread(target=run, args=(n,)) for n in range(len(sends))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    monkeypatch.setattr(module, name, real)
+    return answers
+
+
+def _lyrics(line):
+    return {"slides": [{"id": "s1", "kind": "lyric", "lines": [line], "section": "Verse 1"}]}
+
+
+def test_two_saves_of_one_version_at_once_keep_exactly_one(ada, client, monkeypatch):
+    from app.features.items import service as items_service
+    from app.features.media import service as media
+
+    made = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
+
+    def app_save(line):
+        body = {"title": line, "content": _lyrics(line), "version": 1}
+        return lambda: ada.put(f"/api/items/{made['id']}", json=body)
+
+    first, second = _at_once(monkeypatch, media, "adopt", app_save("A"), app_save("B"))
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    winner = first if first.status_code == 200 else second
+    kept = ada.get(f"/api/items/{made['id']}").json()
+    assert kept["version"] == 2 and kept["title"] == winner.json()["title"]
+    loser = second if winner is first else first
+    assert loser.json()["detail"]["message"].startswith("Someone else saved this item")
+
+    one, two = agent_for(ada, client), agent_for(ada, client)
+
+    def agent_save(agent, line):
+        return lambda: agent.call(
+            "update_item", id=made["id"], version=2, title=line, content=_lyrics(line)
+        )
+
+    answers = _at_once(
+        monkeypatch, items_service.media, "adopt", agent_save(one, "C"), agent_save(two, "D")
+    )
+    assert sorted(a["isError"] for a in answers) == [False, True]
+    lost = next(a for a in answers if a["isError"])
+    assert lost["structuredContent"]["error"]["kind"] == "conflict"
+    won = next(a for a in answers if not a["isError"])
+    kept = ada.get(f"/api/items/{made['id']}").json()
+    assert kept["version"] == 3 and kept["title"] == won["structuredContent"]["title"]
+    assert [c["name_before"] for c in changes(ada)] == [winner.json()["title"]]
+
+
+def test_two_set_saves_of_one_version_at_once_keep_exactly_one(ada, client, monkeypatch):
+    from app.features.sets import service as sets_service
+
+    item = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
+    made = ada.post(
+        f"/api/workspaces/{ada.personal}/sets", json={"title": "Sunday", "entries": []}
+    ).json()
+
+    def app_save(title):
+        body = {"title": title, "entries": [{"item_id": item["id"]}], "version": 1}
+        return lambda: ada.put(f"/api/sets/{made['id']}", json=body)
+
+    first, second = _at_once(
+        monkeypatch, sets_service, "_write_entries", app_save("A"), app_save("B")
+    )
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    kept = ada.get(f"/api/sets/{made['id']}").json()
+    assert kept["version"] == 2 and len(kept["entries"]) == 1
+
+    one, two = agent_for(ada, client), agent_for(ada, client)
+
+    def agent_save(agent, title):
+        return lambda: agent.call(
+            "update_set", id=made["id"], version=2, title=title, items=[{"item_id": item["id"]}]
+        )
+
+    answers = _at_once(
+        monkeypatch, sets_service, "_write_entries", agent_save(one, "C"), agent_save(two, "D")
+    )
+    assert sorted(a["isError"] for a in answers) == [False, True]
+    lost = next(a for a in answers if a["isError"])
+    assert lost["structuredContent"]["error"]["kind"] == "conflict", lost
+    won = next(a for a in answers if not a["isError"])
+    kept = ada.get(f"/api/sets/{made['id']}").json()
+    assert kept["version"] == 3 and kept["title"] == won["structuredContent"]["title"]
+    assert len(kept["entries"]) == 1
+    assert len(changes(ada)) == 1
+
+
+def test_what_an_agent_made_or_deleted_is_listed_and_a_deletion_can_be_restored(ada, client):
+    agent = agent_for(ada, client)
+    made = agent.ok("create_item", kind="song", title="New", content=song()["content"])
+    listed = agent.ok("create_set", title="S", items=[{"item_id": made["id"]}])
+    creation = changes(ada)[1]
+    assert (creation["action"], creation["target_state"]) == ("made", "present")
+    refused = ada.post(f"/api/agent-changes/{creation['id']}/undo")
+    assert refused.status_code == 400 and "nothing to undo" in refused.text
+
+    agent.ok("delete_item", id=made["id"])
+    agent.ok("delete_set", id=listed["id"])
+    gone_set, gone_item = changes(ada)[:2]
+    assert (gone_item["action"], gone_item["target_state"]) == ("deleted", "deleted")
+    restored = ada.post(f"/api/agent-changes/{gone_item['id']}/undo")
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["undone_at"] and restored.json()["target_state"] == "present"
+    assert ada.get(f"/api/items/{made['id']}").status_code == 200
+    again = ada.post(f"/api/agent-changes/{gone_item['id']}/undo")
+    assert again.status_code == 400
+
+    ada.post(f"/api/sets/{listed['id']}/restore")
+    twice = ada.post(f"/api/agent-changes/{gone_set['id']}/undo")
+    assert twice.status_code == 400 and "already been restored" in twice.text
+
+
+def test_many_changes_do_not_push_out_what_an_agent_made(ada, client):
+    from app.features.agents import changes as agent_changes
+
+    agent = agent_for(ada, client)
+    made = agent.ok("create_item", kind="song", title="V0", content=song()["content"])
+    for n in range(1, agent_changes.KEEP_PER_TARGET + 5):
+        agent.ok("update_item", id=made["id"], version=n, title=f"V{n}")
+    kept = changes(ada)
+    assert [c["action"] for c in kept].count("changed") == agent_changes.KEEP_PER_TARGET
+    assert [c["action"] for c in kept].count("made") == 1
+    first = sql(
+        "select name_before from agent_changes where action = 'changed' order by created_at"
+    ).first()
+    assert first.name_before == "V0"

@@ -1,4 +1,4 @@
-import { alignVerses, fetchScripture, versionAbbr, withVersionCode } from "./bible";
+import { alignVerses, fetchScripture, splitRefLabel, versionAbbr, withVersionCode } from "./bible";
 import { verseRange, verseTag } from "./verse-ref";
 
 export type ImportOptions = { keepLineBreaks: boolean; versionRefs: boolean; from?: string };
@@ -88,4 +88,22 @@ export function joinBlocks(prev: string, add: string): string {
 
 export function versionNames(v1: string, v2: string): string {
   return `${versionAbbr(v1)}${v2 ? ` / ${versionAbbr(v2)}` : ""}`;
+}
+
+const TITLE_REF = /^(.*\S)\s+(\p{Nd}+)[:：](\S+)$/u;
+
+export function passagesTitle(labels: string[], names: string): string {
+  const parts: string[] = [];
+  let last: [string, string] | null = null;
+  for (const label of labels) {
+    const bare = splitRefLabel(label).ref;
+    const m = TITLE_REF.exec(bare);
+    const here: [string, string] | null = m ? [m[1], m[2]] : null;
+    if (m && here && last && parts.length && here[0] === last[0]) {
+      parts[parts.length - 1] += here[1] === last[1] ? `, ${m[3]}` : `; ${m[2]}:${m[3]}`;
+    } else parts.push(bare);
+    last = here;
+  }
+  const joined = parts.join("; ");
+  return names && joined ? `${joined} ${names}` : joined;
 }

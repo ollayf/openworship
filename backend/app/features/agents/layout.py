@@ -1,7 +1,7 @@
 import math
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 STAGE_W = 1920
@@ -25,6 +25,15 @@ WIDE_EM = 1.0
 SMALL_BELOW = 0.85
 CROWDED_LINES = 6
 LONG_LINE_WRAPS = 2
+UNSURE_FROM = 0x0590
+HARD_TO_READ = (
+    "so many lines fill the screen and are hard to read from the back. 2 to 4 lines a slide "
+    "read best"
+)
+UNSURE = (
+    "This is an estimate: letters in this slide's script vary in width, so open the Preview "
+    "link to see whether it fits"
+)
 
 CHORD = re.compile(r"\(([A-G][#b♯♭]?[^()\s]{0,8})\)")
 INLINE_MARK = re.compile(r"\*\*|__|~~")
@@ -42,6 +51,8 @@ class Estimate:
     lines: int
     scale: float
     long_lines: list[int]
+    cut_lines: list[int] = field(default_factory=list)
+    unsure_lines: list[int] = field(default_factory=list)
 
 
 def _char_em(ch: str) -> float:
@@ -70,8 +81,25 @@ def lines_that_fit(font_scale: float = 1.0) -> int:
     return int(usable_height() // (TEXT_REM * REM * font_scale * TEXT_LEADING))
 
 
+def _clean(text: str) -> str:
+    return INLINE_MARK.sub("", CHORD.sub("", text))
+
+
+def unsure(text: str) -> bool:
+    return any(
+        ord(c) >= UNSURE_FROM
+        and unicodedata.category(c)[0] in "LM"
+        and unicodedata.east_asian_width(c) not in ("W", "F")
+        for c in text
+    )
+
+
+def too_wide(text: str, px: float) -> bool:
+    return any(text_width(word, px) > usable_width() for word in _clean(text).split())
+
+
 def wrapped(text: str, px: float) -> int:
-    clean = INLINE_MARK.sub("", CHORD.sub("", text))
+    clean = _clean(text)
     total = 0
     for line in clean.split("\n"):
         total += max(1, math.ceil(text_width(line.strip(), px) / usable_width()))
@@ -90,6 +118,8 @@ def estimate(
     height = 0.0
     count = 0
     long_lines: list[int] = []
+    cut_lines: list[int] = []
+    unsure_lines: list[int] = []
     if slide.get("title"):
         title_px = TITLE_REM * REM * font_scale
         height += wrapped(slide["title"], title_px) * title_px * TITLE_LEADING + TITLE_GAP
@@ -107,14 +137,20 @@ def estimate(
             n = wrapped(line, text_px)
             count += n
             height += n * line_h
-            if slide.get("kind") in ("lyric", "point") and n >= LONG_LINE_WRAPS:
+            if slide.get("kind") not in ("lyric", "point"):
+                continue
+            if too_wide(line, text_px):
+                cut_lines.append(i + 1)
+            elif n >= LONG_LINE_WRAPS:
                 long_lines.append(i + 1)
+            if unsure(line):
+                unsure_lines.append(i + 1)
         if slide.get("reference") and slide.get("kind") == "scripture":
             height += _ref_height(font_scale) + REF_GAP
         if slide.get("attribution"):
             height += _ref_height(font_scale) + REF_GAP
     scale = 1.0 if height <= usable_height() else usable_height() / height
-    return Estimate(count, scale, long_lines)
+    return Estimate(count, scale, long_lines, cut_lines, unsure_lines)
 
 
 def warnings(
@@ -127,33 +163,50 @@ def warnings(
     if not has_text:
         return ["This slide has no text"]
     found = estimate(slide, font_scale, stacked)
+    guess = bool(found.unsure_lines)
+    will = "may" if guess else "will"
+    crowded = found.lines > CROWDED_LINES
     out: list[str] = []
     if found.scale < FIT_MIN:
         out.append(
             f"{found.lines} lines on this slide: too much to fit even at the smallest size "
-            f"({round(FIT_MIN * 100)}%), so the end will be cut off. Split it into more slides"
-        )
-    elif found.scale < SMALL_BELOW:
-        out.append(
-            f"{found.lines} lines on this slide, the text will be small "
-            f"(about {round(found.scale * 100)}% of the normal size)"
+            f"({round(FIT_MIN * 100)}%), so the end {will} be cut off. Split it into more slides"
         )
     elif found.scale < 1:
-        out.append(
-            f"{found.lines} lines on this slide, the text will shrink a little "
-            f"(about {round(found.scale * 100)}%)"
+        how = "be small" if found.scale < SMALL_BELOW else "shrink a little"
+        shrink = (
+            f"{found.lines} lines on this slide, the text {will} {how} "
+            f"(about {round(found.scale * 100)}% of the normal size)"
         )
-    elif found.lines > CROWDED_LINES:
+        if crowded:
+            shrink += f", and {HARD_TO_READ}"
+        out.append(shrink)
+    elif crowded:
+        out.append(f"{found.lines} lines on this slide: {HARD_TO_READ}")
+    if found.cut_lines:
         out.append(
-            f"{found.lines} lines on this slide: it fills the screen and is hard to read from "
-            "the back. 2 to 4 lines a slide read best"
+            f"{_lines_named(found.cut_lines, 'has', 'have')} a word longer than a whole line "
+            f"(about {chars_per_line(font_scale)} characters). A word can't wrap, so it {will} "
+            "be cut off at the edges: shorten it or break it with a space"
         )
-    for n in found.long_lines:
+    sure = [n for n in found.long_lines if n not in found.unsure_lines]
+    maybe = [n for n in found.long_lines if n in found.unsure_lines]
+    if sure:
         out.append(
-            f"Line {n} is longer than about {chars_per_line(font_scale)} characters "
+            f"{_lines_named(sure)} longer than about {chars_per_line(font_scale)} characters "
             "and will wrap onto two lines"
         )
+    if maybe:
+        out.append(f"{_lines_named(maybe)} long and may wrap onto two lines")
+    if guess:
+        out.append(UNSURE)
     return out
+
+
+def _lines_named(numbers: list[int], one: str = "is", many: str = "are") -> str:
+    if len(numbers) == 1:
+        return f"Line {numbers[0]} {one}"
+    return f"Lines {', '.join(map(str, numbers[:-1]))} and {numbers[-1]} {many}"
 
 
 def note(font_scale: float = 1.0) -> str:

@@ -28,6 +28,7 @@ class AgentChange(Base):
     __tablename__ = "agent_changes"
     __table_args__ = (
         CheckConstraint("target_kind in ('item','set')", name="agent_changes_target_kind"),
+        CheckConstraint("action in ('made','changed','deleted')", name="agent_changes_action"),
         Index("agent_changes_workspace", "workspace_id", "created_at"),
         Index("agent_changes_created", "created_at"),
         Index("agent_changes_target", "target_id", "created_at"),
@@ -41,6 +42,7 @@ class AgentChange(Base):
         ForeignKey("agent_keys.id", ondelete="SET NULL"), nullable=True
     )
     target_kind: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text, default="changed", server_default="changed")
     target_id: Mapped[uuid.UUID] = mapped_column()
     name_before: Mapped[str] = mapped_column(Text, default="")
     before: Mapped[dict[str, Any]] = mapped_column(JSONB)

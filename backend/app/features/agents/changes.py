@@ -44,10 +44,14 @@ def _cutoff() -> datetime:
     return utcnow() - timedelta(days=KEEP_DAYS)
 
 
-def _make_room(db: Session, kind: str, target_id: uuid.UUID) -> None:
+def _make_room(db: Session, kind: str, target_id: uuid.UUID, action: str = "changed") -> None:
     older = db.scalars(
         select(AgentChange.id)
-        .where(AgentChange.target_kind == kind, AgentChange.target_id == target_id)
+        .where(
+            AgentChange.target_kind == kind,
+            AgentChange.target_id == target_id,
+            AgentChange.action == action,
+        )
         .order_by(AgentChange.created_at.desc(), AgentChange.id)
     ).all()
     dropped = older[KEEP_PER_TARGET - 2 : -1]
@@ -101,6 +105,33 @@ def keep_set(db: Session, access: Access, key: AgentKey, s: Set) -> bool:
     return _keep(db, access, key, "set", s, {"title": s.title, "entries": entries})
 
 
+def note(
+    db: Session,
+    access: Access,
+    key: AgentKey,
+    kind: str,
+    target_id: uuid.UUID,
+    title: str,
+    version: int,
+    action: str,
+) -> None:
+    _make_room(db, kind, target_id, action)
+    db.add(
+        AgentChange(
+            workspace_id=access.workspace.id,
+            user_id=access.user.id,
+            agent_key_id=key.id,
+            target_kind=kind,
+            action=action,
+            target_id=target_id,
+            name_before=title,
+            before={},
+            version_after=version,
+        )
+    )
+    db.commit()
+
+
 def said(kept: bool) -> str:
     return KEPT if kept else NOT_KEPT
 
@@ -151,6 +182,7 @@ def _out(
         workspace_name=ws.name,
         workspace_kind=ws.kind,
         target_kind=change.target_kind,
+        action=change.action,
         target_id=change.target_id,
         target_state=_state(target),
         name=target.title if target is not None else change.name_before,
@@ -277,6 +309,34 @@ def _put_back(db: Session, user: User, change: AgentChange, target: Item | Set) 
     sets.save(db, user, target.id, before["title"], entries, target.version)
 
 
+def _restore(
+    db: Session,
+    user: User,
+    change: AgentChange,
+    ws: Workspace,
+    person: User | None,
+    key_name: str | None,
+    state: str,
+    target: Item | Set | None,
+) -> AgentChangeOut:
+    what = change.target_kind
+    if target is None or state == "gone":
+        raise not_found(f"This {what} is no longer in Recently deleted, so it can't be restored")
+    if state == "present":
+        raise bad_request(f"This {what} has already been restored")
+    change.undone_at = utcnow()
+    try:
+        if isinstance(target, Item):
+            items.restore(db, user, target.id)
+        else:
+            sets.restore(db, user, target.id)
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(target)
+    return _out(change, ws, person, key_name, Found(target.title, target.deleted_at), user)
+
+
 def undo(db: Session, user: User, change_id: uuid.UUID, force: bool = False) -> AgentChangeOut:
     row = db.execute(_visible(user).where(AgentChange.id == change_id)).first()
     if row is None:
@@ -285,8 +345,12 @@ def undo(db: Session, user: User, change_id: uuid.UUID, force: bool = False) -> 
     if change.undone_at is not None:
         raise bad_request("This change has already been undone")
     what = change.target_kind
+    if change.action == "made":
+        raise bad_request(f"An Agent making this {what} has nothing to undo")
     state = _state(_found(db, [change]).get((what, change.target_id)))
     target = db.get(Item if what == "item" else Set, change.target_id)
+    if change.action == "deleted":
+        return _restore(db, user, change, ws, person, key_name, state, target)
     if target is None or state == "gone":
         raise not_found(f"This {what} no longer exists, so the change can't be undone")
     if state == "deleted":
