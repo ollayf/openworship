@@ -186,6 +186,8 @@ export const itemVersions = new Map<string, number>();
 export const setMeta = new Map<string, SetMeta>();
 const created = new Set<string>();
 const savedAt = new Map<string, number>();
+const removing = new Set<string>();
+const removedAt = new Map<string, number>();
 let saves = 0;
 
 export function saveMark() {
@@ -194,6 +196,10 @@ export function saveMark() {
 
 export function savedSince(id: string, mark: number) {
   return (savedAt.get(id) ?? 0) > mark;
+}
+
+export function removedSince(id: string, mark: number) {
+  return removing.has(id) || (removedAt.get(id) ?? 0) > mark;
 }
 
 export function markKnown(id: string) {
@@ -271,7 +277,6 @@ export function saveItem(id: string, immediate = false) {
       failures = 0;
       savedAt.set(id, ++saves);
       itemVersions.set(id, out.version);
-      if (!itemQueue.pending(id)) h.adoptItem(out);
     } catch (e) {
       handleError(
         e,
@@ -320,7 +325,6 @@ export function saveSet(id: string, immediate = false) {
       failures = 0;
       savedAt.set(id, ++saves);
       rememberSet(out);
-      if (!setQueue.pending(id)) h.adoptSet(out);
     } catch (e) {
       handleError(
         e,
@@ -347,20 +351,35 @@ export function rememberSet(s: SetOut) {
   });
 }
 
-export async function removeItem(id: string) {
-  itemQueue.cancel(id);
-  await itemQueue.settle(id);
-  if (!created.has(id)) return;
-  await del(`/items/${id}`);
-  itemVersions.delete(id);
+async function whileRemoving(id: string, remove: () => Promise<void>) {
+  removing.add(id);
+  try {
+    await remove();
+  } finally {
+    removing.delete(id);
+  }
 }
 
-export async function removeSet(id: string) {
-  setQueue.cancel(id);
-  await setQueue.settle(id);
-  if (!created.has(id)) return;
-  await del(`/sets/${id}`);
-  setMeta.delete(id);
+export function removeItem(id: string) {
+  return whileRemoving(id, async () => {
+    itemQueue.cancel(id);
+    await itemQueue.settle(id);
+    if (!created.has(id)) return;
+    await del(`/items/${id}`);
+    removedAt.set(id, ++saves);
+    itemVersions.delete(id);
+  });
+}
+
+export function removeSet(id: string) {
+  return whileRemoving(id, async () => {
+    setQueue.cancel(id);
+    await setQueue.settle(id);
+    if (!created.has(id)) return;
+    await del(`/sets/${id}`);
+    removedAt.set(id, ++saves);
+    setMeta.delete(id);
+  });
 }
 
 export async function startLive(setId: string): Promise<LiveOut> {
@@ -412,4 +431,6 @@ export function resetLibraryApi() {
   setMeta.clear();
   created.clear();
   savedAt.clear();
+  removing.clear();
+  removedAt.clear();
 }

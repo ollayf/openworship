@@ -234,3 +234,45 @@ def test_a_save_never_changes_a_song_or_media_kind(ada):
     r = ada.put(f"/api/items/{media['id']}", json={**body, "kind": "message"})
     assert r.status_code == 400
     assert ada.get(f"/api/workspaces/{ws}/items").json()[0]["kind"] == "media"
+
+
+def test_numbers_that_are_not_finite_are_refused_naming_the_field(ada, client):
+    ws = ada.personal
+    made = ada.post(f"/api/workspaces/{ws}/items", json=song()).json()
+    sent = {**ada.headers, "Content-Type": "application/json"}
+    template = '"template": {"fontScale": NUMBER}'
+    slides = '"slides": [{"id": "s1", "kind": "lyric", "lines": ["x"]}]'
+    for number in ("NaN", "Infinity", "-Infinity", "1e999"):
+        content = "{" + slides + ", " + template.replace("NUMBER", number) + "}"
+        for method, url, body in (
+            ("POST", f"/api/workspaces/{ws}/items", '{"kind": "song", "title": "S", "content": '),
+            ("PUT", f"/api/items/{made['id']}", '{"title": "S", "version": 1, "content": '),
+        ):
+            r = client.request(method, url, content=(body + content + "}").encode(), headers=sent)
+            assert r.status_code == 422, (method, number, r.text)
+            assert (
+                r.json()["detail"][0]["msg"] == "content.template.fontScale must be a finite number"
+            )
+        r = client.patch(
+            f"/api/workspaces/{ws}/settings",
+            content=b'{"settings": {"fadeMs": ' + number.encode() + b"}}",
+            headers=sent,
+        )
+        assert r.status_code == 422 and r.json()["detail"][0]["loc"] == [
+            "body",
+            "settings",
+            "fadeMs",
+        ], r.text
+    assert [i["title"] for i in ada.get(f"/api/workspaces/{ws}/items").json()] == ["Amazing Grace"]
+    assert ada.get(f"/api/items/{made['id']}").json()["version"] == 1
+
+
+def test_words_that_look_like_numbers_are_kept(ada):
+    lines = ["NaN and Infinity", "1e999 reasons", "9" * 400]
+    made = ada.post(f"/api/workspaces/{ada.personal}/items", json=song("Infinity", lines))
+    assert made.status_code == 201, made.text
+    item = ada.get(f"/api/items/{made.json()['id']}").json()
+    assert item["content"]["slides"][0]["lines"] == lines
+    big = song("Big")
+    big["content"]["template"]["fontScale"] = 1e300
+    assert ada.post(f"/api/workspaces/{ada.personal}/items", json=big).status_code == 201

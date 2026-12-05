@@ -235,14 +235,13 @@ def delete_account(db: Session, user: User) -> None:
         ),
     ]
     personal = db.scalar(select(Workspace).where(Workspace.personal_user_id == user.id))
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
     going = [*owned, *([personal.id] if personal is not None else [])]
     files = media.stored_keys(db, going)
     for ws_id in owned:
         ws = db.get(Workspace, ws_id)
         if ws is not None:
             db.delete(ws)
-    if personal is not None:
-        db.delete(personal)
     person = user.id
     db.delete(user)
     db.flush()

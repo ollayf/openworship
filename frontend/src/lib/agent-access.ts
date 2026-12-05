@@ -72,9 +72,13 @@ export const listGroupAgentKeys = (workspaceId: string) =>
 
 export const CHANGES_PAGE = 50;
 
-export const listAgentChanges = (before?: string) =>
+export const listAgentChanges = (after?: { created_at: string; id: string }) =>
   get<AgentChangeOut[]>(
-    `/agent-changes?limit=${CHANGES_PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+    `/agent-changes?limit=${CHANGES_PAGE}${
+      after
+        ? `&before=${encodeURIComponent(after.created_at)}&last_id=${encodeURIComponent(after.id)}`
+        : ""
+    }`,
   );
 
 export function changeName(c: { name: string; name_before: string }): string {

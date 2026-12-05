@@ -3535,6 +3535,7 @@ export interface operations {
                 workspace_id?: string | null;
                 before?: string | null;
                 limit?: number;
+                last_id?: string | null;
             };
             header?: {
                 authorization?: string | null;

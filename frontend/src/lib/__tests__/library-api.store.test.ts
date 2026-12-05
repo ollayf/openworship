@@ -49,6 +49,25 @@ describe("library store over the API", () => {
     expect(content.slides).toHaveLength(1);
   });
 
+  it("keeps the record being edited as it is when a save is answered", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const id = useLibrary.getState().createSet(song("A"));
+    const gid = useLibrary.getState().createGathering("Sunday");
+    await flushPushes();
+    useLibrary.getState().updateSet(id, { name: "AB" });
+    useLibrary.getState().renameGathering(gid, "Easter");
+    const item = useLibrary.getState().sets[id];
+    const set = useLibrary.getState().gatherings[gid];
+    await flushPushes();
+    expect(api.items.get(id)?.version).toBe(2);
+    expect(api.sets.get(gid)?.version).toBe(2);
+    expect(useLibrary.getState().sets[id]).toBe(item);
+    expect(useLibrary.getState().gatherings[gid]).toBe(set);
+    useLibrary.getState().updateSet(id, { name: "ABC" });
+    await flushPushes();
+    expect(api.calls.at(-1)?.body).toMatchObject({ title: "ABC", version: 2 });
+  });
+
   it("adopts the newer copy and says so when a save is refused as stale", async () => {
     const { useLibrary, flushPushes } = await boot();
     const { useNotices } = await import("@/lib/notice");
