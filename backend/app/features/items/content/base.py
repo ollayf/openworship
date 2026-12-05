@@ -87,5 +87,7 @@ class ContentBase(Strict):
 class ScriptureFields(Strict):
     versionRefs: bool | None = None
     refPerSlide: bool | None = None
+    versesPerSlide: int | None = Field(default=None, ge=1, le=10)
+    keepLineBreaks: bool | None = None
     versions: list[str] | None = None
     scriptureImports: list[str] | None = None

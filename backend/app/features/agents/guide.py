@@ -57,7 +57,8 @@ A song's slides are of kind "lyric" (and "blank" for an empty screen).
 Don't write a scripture Item's slides yourself. Pass `scripture` to create_item:
   {"references": ["John 3:16-21"], "versions": ["ESV"], "verses_per_slide": 1}
 - references: English book names: "John 3:16", "John 3", "John 3:16-18", "John 3:21-4:2",
-  "1 Cor 13:4-7", "Ps 23". Several references make one Item with several passages.
+  "1 Cor 13:4-7", "Ps 23", "Jude 3" (a lone number in a one-chapter book is a verse). Several
+  references make one Item with several passages, in order; "John 3:16, 18" is two.
 - versions: one, or two to show two versions stacked on each slide. <versions>
 - verses_per_slide: 1 to 10 (at most 2 with two versions). Long verses read better at 1.
 - The title is made from the passage as the app names it ("Psalms 23 KJV", "John 3:16-21 ESV");
@@ -183,8 +184,9 @@ def overview() -> str:
 
 
 VERSIONS_WITH_YOUVERSION = """Use an abbreviation such as
-  "ESV", "KJV", "NKJV", "NLT", "NIV", "CUNP" or a key like "yv:111". Versions read from
-  YouVersion need the server's YouVersion key; if it is missing you are told so: pick another."""
+  {examples}. Versions read from YouVersion work only when this server's YouVersion key may
+  read them; "versions" lists every version that works here (a YouVersion one as its "yv:" key).
+  Any other is refused: pick another."""
 
 VERSIONS_WITHOUT_YOUVERSION = """This server has no
   YouVersion key, so versions read from YouVersion (such as NIV, NASB and AMP, and every "yv:"
@@ -198,23 +200,29 @@ PASSAGE_ENTRY: dict[str, Any] = {
 }
 
 
-def rules(name: str, youversion: bool = True) -> str:
+Readable = frozenset[int] | None
+
+
+def rules(name: str, readable: Readable = None) -> str:
     if name != "scripture":
         return RULES[name]
     said = (
-        VERSIONS_WITH_YOUVERSION
-        if youversion
+        VERSIONS_WITH_YOUVERSION.format(
+            examples=", ".join(f'"{v}"' for v in versions.examples(readable))
+        )
+        if readable
         else VERSIONS_WITHOUT_YOUVERSION.format(working=", ".join(versions.without_youversion()))
     )
     return RULES[name].replace("<versions>", said)
 
 
-def topic(name: str, youversion: bool = True) -> dict[str, Any]:
-    out: dict[str, Any] = {"topic": name, "rules": rules(name, youversion)}
+def topic(name: str, readable: Readable = None) -> dict[str, Any]:
+    out: dict[str, Any] = {"topic": name, "rules": rules(name, readable)}
     if name == "scripture":
-        out["youversion"] = youversion
-        if not youversion:
-            out["versions"] = versions.without_youversion()
+        out["youversion"] = bool(readable)
+        out["versions"] = versions.without_youversion() + [
+            versions.yv_key(i) for i in sorted(readable or ())
+        ]
     if name == "message":
         out["passage_entry"] = PASSAGE_ENTRY
     if name in DEFINITIONS:
@@ -224,7 +232,7 @@ def topic(name: str, youversion: bool = True) -> dict[str, Any]:
     return out
 
 
-def render(name: str | None, youversion: bool = True) -> tuple[str, dict[str, Any]]:
+def render(name: str | None, readable: Readable = None) -> tuple[str, dict[str, Any]]:
     if name is None:
         data = {
             "overview": overview(),
@@ -234,7 +242,7 @@ def render(name: str | None, youversion: bool = True) -> tuple[str, dict[str, An
         text = overview() + "\nExamples (arguments to create_item / create_set):\n"
         text += json.dumps(EXAMPLES, indent=1, ensure_ascii=False)
         return text, data
-    data = topic(name, youversion)
+    data = topic(name, readable)
     text = f"{data['rules']}\n"
     if name in EXAMPLES:
         text += "\nExample:\n" + json.dumps(EXAMPLES[name], indent=1, ensure_ascii=False) + "\n"

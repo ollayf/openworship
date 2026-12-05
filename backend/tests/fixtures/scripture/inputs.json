@@ -1867,6 +1867,10 @@
   "bibles/43/passages/JHN.3": {
    "reference": "约翰福音 3",
    "content": "<div class=\"s1\">耶稣和尼哥底母</div><div class=\"p\"><span class=\"yv-v\" v=\"1\"></span><span class=\"yv-vlbl\">1</span>有 一 个 法 利 赛 人 ， 名 叫 尼 哥 底 母 。 <span class=\"yv-v\" v=\"2\"></span><span class=\"yv-vlbl\">2</span>这 人 夜 里 来 见 耶 稣 &amp; 说 ……</div><div class=\"p\"><span class=\"yv-v\" v=\"16\"></span><span class=\"yv-vlbl\">16</span>神 爱 世 人 ， 甚 至 将 他 的 独 生 子 赐 给 他 们 。</div><div class=\"p\"><span class=\"yv-v\" v=\"17\"></span><span class=\"yv-vlbl\">17</span>因 为 神 差 他 的 儿 子 降 世 。</div>"
+  },
+  "bibles/3034/passages/PSA.23": {
+   "reference": "Psalm 23",
+   "content": "<div class=\"d\"><span class=\"yv-v\" v=\"1\"></span><span class=\"yv-vlbl\">1</span>A Psalm of David.</div><div class=\"q1\">The <span class=\"nd\">LORD</span> is my shepherd;</div><div class=\"q2\">I shall not want.</div><div class=\"q1\"><span class=\"yv-v\" v=\"2\"></span><span class=\"yv-vlbl\">2</span>He makes me lie down in green pastures;</div><div class=\"q2\">He leads me beside quiet waters.</div><div class=\"q1\"><span class=\"yv-v\" v=\"3\"></span><span class=\"yv-vlbl\">3</span>He restores my soul;</div>"
   }
  }
 }

@@ -140,6 +140,43 @@ def lookup_book(raw: str) -> int | None:
     return BOOK_LOOKUP.get(key) or BOOK_LOOKUP.get(re.sub(S, "", key))
 
 
+ONE_CHAPTER_BOOKS = frozenset({31, 57, 63, 64, 65})
+LIST_MARK = "[,;\uff0c\uff1b]"
+BARE = re.compile(
+    rf"^[0-9]+(?:{S}*[:\uff1a]{S}*[0-9]+)?(?:{S}*[-\u2013\u2014~]{S}*[0-9]+(?:[:\uff1a][0-9]+)?)?\Z"
+)
+REF_HEAD = re.compile(
+    rf"^(.*?[^0-9{WS}:\uff1a.,\-\u2013\u2014~]){S}*([0-9]+)(?:{S}*[:\uff1a]{S}*([0-9]+))?"
+)
+RANGE_END_CHAPTER = re.compile(rf"[-\u2013\u2014~]{S}*([0-9]+)[:\uff1a]{S}*[0-9]+{S}*\Z")
+
+
+def split_references(text: str) -> list[str]:
+    parts = [p for p in (trim(p) for p in re.split(LIST_MARK, text)) if p]
+    if len(parts) <= 1:
+        return [trim(text)]
+    out: list[str] = []
+    book: str | None = None
+    chapter = ""
+    had_verse = False
+    for part in parts:
+        if BARE.match(part):
+            if book is None:
+                return [trim(text)]
+            colon = re.search("[:\uff1a]", part)
+            part = f"{book} {part}" if colon or not had_verse else f"{book} {chapter}:{part}"
+        out.append(part)
+        head = REF_HEAD.match(part)
+        if head is None:
+            book = None
+            continue
+        book, chapter, had_verse = trim(head.group(1)), head.group(2), head.group(3) is not None
+        end = RANGE_END_CHAPTER.search(part)
+        if end:
+            chapter = end.group(1)
+    return out
+
+
 def parse_reference(text: str) -> Ref | None:
     m = BOOK_RE.match(trim(text))
     if not m:
@@ -162,6 +199,13 @@ def parse_reference(text: str) -> Ref | None:
         end_verse = int(m.group(8))
     elif m.group(9):
         end_verse = int(m.group(9))
+    if book_id in ONE_CHAPTER_BOOKS and start_verse is None and not m.group(4):
+        if m.group(9):
+            start_verse, end_verse = start_chapter, int(m.group(9))
+        elif start_chapter > 1:
+            start_verse = end_verse = start_chapter
+        if start_verse is not None:
+            start_chapter = end_chapter = 1
     return Ref(
         book_id=book_id,
         book_name=book_display_name(book_id),
@@ -324,7 +368,9 @@ class YvVerse:
 
 
 def parse_yv_html(markup: str, keep_line_breaks: bool) -> list[YvVerse]:
-    body = HEADING_DIV.sub("", markup)
+    body = HEADING_DIV.sub(
+        lambda block: "".join(v.group(0) for v in VERSE_MARK.finditer(block.group(0))), markup
+    )
     body = re.sub(r'<span class="yv-vlbl"[^>]*>[\s\S]*?</span>', "", body)
     body = re.sub(r"</div>|<br\s*/?>", "\n", body)
     found: list[YvVerse] = []
@@ -383,6 +429,8 @@ class Fetcher:
             status, body = self.get(source, path, params or {}, min(left, REQUEST_SECONDS))
             if status == 404:
                 raise PassageError("That passage isn't in this version.")
+            if status == 403 and source == "youversion":
+                raise PassageError(versions.refused_message(path))
             if status == 429:
                 raise PassageError("The Bible service is busy. Try again in a few minutes.")
             if status != 200:

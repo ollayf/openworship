@@ -74,7 +74,7 @@ def lines(monkeypatch):
 @pytest.fixture(autouse=True)
 def scripture(monkeypatch):
     monkeypatch.setattr(scripture_service, "live_get", fixture_get)
-    monkeypatch.setattr(scripture_service, "youversion_ready", lambda: False)
+    monkeypatch.setattr(scripture_service, "readable_youversion", lambda: None)
 
 
 def make_key(person, ws, name="Claude"):
@@ -314,15 +314,16 @@ def test_the_scripture_guide_lists_only_versions_that_work_here(ada, client, lin
     )
     assert "isn't set up on this server" in error["message"]
 
-    monkeypatch.setattr(scripture_service, "youversion_ready", lambda: True)
+    monkeypatch.setattr(scripture_service, "readable_youversion", lambda: frozenset({111, 12}))
     ready = agent.ok("guide", topic="scripture")
-    assert ready["youversion"] is True and "versions" not in ready
-    assert '"ESV", "KJV", "NKJV", "NLT", "NIV", "CUNP" or a key like "yv:111"' in ready["rules"]
-    assert "need the server's YouVersion key" in ready["rules"]
+    assert ready["youversion"] is True
+    assert ready["versions"] == versions.without_youversion() + ["yv:12", "yv:111"]
+    assert '"NIV", "ASV", "NLT", "ESV"' in ready["rules"]
+    assert "work only when this server's YouVersion key may" in ready["rules"]
     error = agent.refused(
         "create_item", kind="scripture", scripture={"references": ["John 3:16"], "versions": ["X"]}
     )
-    assert "NIV or a YouVersion key such as yv:111" in error["message"]
+    assert "NIV, ASV, NLT" in error["message"]
 
 
 def test_view_of_a_set_gives_each_items_section_keys(ada, client, lines):
@@ -521,7 +522,7 @@ def test_scripture_rules(ada, client, lines):
 
 
 def test_youversion_versions_work_when_the_server_has_the_key(ada, client, lines, monkeypatch):
-    monkeypatch.setattr(scripture_service, "youversion_ready", lambda: True)
+    monkeypatch.setattr(scripture_service, "readable_youversion", lambda: frozenset({111}))
     agent = agent_for(ada, client)
     made = agent.ok(
         "create_item",
@@ -1269,3 +1270,27 @@ def test_listing_reads_only_what_it_shows(ada, client, lines, monkeypatch):
     assert not any("set_links" in s or "FROM set_entries WHERE" in s for s in ran)
     listing = [s for s in ran if "FROM items" in s or "FROM sets" in s]
     assert sum("LIMIT" in s for s in listing) == 2
+
+
+def test_a_list_of_references_is_every_passage_in_order(ada, client, lines):
+    agent = agent_for(ada, client)
+    made = agent.ok(
+        "create_item",
+        kind="scripture",
+        scripture={"references": ["John 4:1, John 3:16,18"], "versions": ["ESV"]},
+    )
+    shown = agent.ok("view", id=made["id"])["item"]["content"]["slides"]
+    assert [s["reference"] for s in shown] == ["John 4:1 ESV", "John 3:16 ESV", "John 3:18 ESV"]
+    assert made["title"] == "John 4:1 ESV"
+    message = agent.ok(
+        "create_item",
+        kind="message",
+        title="M",
+        content={"slides": [{"passage": "John 3:16, 17"}]},
+        scripture={"versions": ["ESV"]},
+    )
+    slides = agent.ok("view", id=message["id"])["item"]["content"]["slides"]
+    assert [(s["reference"], s["importIndex"]) for s in slides] == [
+        ("John 3:16 ESV", 0),
+        ("John 3:17 ESV", 1),
+    ]

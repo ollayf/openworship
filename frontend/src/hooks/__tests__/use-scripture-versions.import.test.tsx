@@ -445,3 +445,84 @@ it("a passage that can't be fetched again stays as it was; the rest still change
   ]);
   expect(after.slides[0].linesByVersion?.CUNPS).toBe("CUNPS sixteen");
 });
+
+it("imports every reference typed in one box, in order", async () => {
+  for (const two of [false, true]) {
+    const set = makeSet({ kind: "scripture", slides: [] });
+    await db.sets.put(set);
+    await useLibrary.getState().loadFromDb();
+    await act(async () => root.render(<Harness setId={set.id} />));
+    if (two)
+      await act(async () => {
+        api!.setTwoVersions(true);
+        api!.setTranslation2("CUNPS");
+      });
+    await act(async () => {});
+    fetchCalls.length = 0;
+    await act(async () => {
+      await api!.importScripture("Ruth 1:16, Ruth 2:4; Ruth 3:5,9");
+    });
+    await act(async () => {});
+    expect(api!.err).toBeNull();
+    expect([...new Set(fetchCalls.map((c) => c.q))]).toEqual([
+      "Ruth 1:16",
+      "Ruth 2:4",
+      "Ruth 3:5",
+      "Ruth 3:9",
+    ]);
+    const after = useLibrary.getState().sets[set.id];
+    if (two)
+      expect(after.scriptureImports).toEqual(["Ruth 1:16", "Ruth 2:4", "Ruth 3:5", "Ruth 3:9"]);
+    expect(after.slides.length).toBe(8);
+    await act(async () => root.render(<></>));
+  }
+});
+
+it("imports every reference into a message, each as its own block", async () => {
+  const set = makeSet({ kind: "message", slides: [] });
+  await db.sets.put(set);
+  await useLibrary.getState().loadFromDb();
+  await act(async () => root.render(<Harness setId={set.id} kind="message" />));
+  fetchCalls.length = 0;
+  await act(async () => {
+    await api!.importScripture("Ruth 1:16, 18");
+  });
+  await act(async () => {});
+  expect(fetchCalls.map((c) => c.q)).toEqual(["Ruth 1:16", "Ruth 1:18"]);
+  const slides = useLibrary.getState().sets[set.id].slides;
+  expect(slides.map((s) => s.importIndex)).toEqual([0, 0, 1, 1]);
+});
+
+it("keeps verses per slide and line breaks on the Item, for the next import only", async () => {
+  const set = makeSet({ kind: "scripture", slides: [] });
+  await db.sets.put(set);
+  await useLibrary.getState().loadFromDb();
+  await act(async () => root.render(<Harness setId={set.id} />));
+  await act(async () => {
+    await api!.importScripture("Ruth 1:16-17");
+  });
+  await act(async () => {});
+  expect(useLibrary.getState().sets[set.id].slides).toHaveLength(2);
+
+  await act(async () => {
+    api!.setVersesPer(2);
+    api!.setKeepLineBreaks(true);
+  });
+  await act(async () => {});
+  expect(useLibrary.getState().sets[set.id]).toMatchObject({
+    versesPerSlide: 2,
+    keepLineBreaks: true,
+  });
+  expect(useLibrary.getState().sets[set.id].slides).toHaveLength(2);
+
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<Harness setId={set.id} />));
+  expect(api!.versesPer).toBe(2);
+  expect(api!.keepLineBreaks).toBe(true);
+  await act(async () => {
+    await api!.importScripture("Ruth 2:4");
+  });
+  await act(async () => {});
+  expect(useLibrary.getState().sets[set.id].slides).toHaveLength(3);
+});

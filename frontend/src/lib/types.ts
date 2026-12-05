@@ -209,6 +209,8 @@ export interface Set {
    *  its own verses ("John 1:1", "John 1:1-2") instead of the passage's
    *  reference ("John 1"). Absent = off. */
   refPerSlide?: boolean;
+  versesPerSlide?: number;
+  keepLineBreaks?: boolean;
   /** Scripture/message: the bible versions (translation codes) on each verse
    *  slide, in stacking order; one entry for a single translation, two when a
    *  second was imported alongside. Which of them a workspace shows is decided

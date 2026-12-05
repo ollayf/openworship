@@ -330,8 +330,19 @@ CRON_SECRET=<leave this line out: step 6 makes it and saves it here>
 | `VITE_SITE_URL` | The same address, built into the web app for page titles and link previews |
 | `CRON_SECRET` | Lets only Vercel's nightly job call the cleanup. This file is the only copy |
 
-Optional lines: `OW_YOUVERSION_APP_KEY` (Bible versions such as NIV) and `OW_SENTRY_DSN`
-(error reports). Neither environment has them today.
+Optional lines: `OW_YOUVERSION_APP_KEY` (Bible versions read from YouVersion) and
+`OW_SENTRY_DSN` (error reports).
+
+A YouVersion key reads only the versions its owner was granted in YouVersion's developer portal,
+not every version YouVersion lists. NIV needs its own grant from its publisher, made in that
+portal; until it is granted, NIV is refused like any other version the key may not read. The
+server asks YouVersion which versions the key may read, keeps that list for a day, and the app
+offers only those plus the versions that need no key (ESV, KJV, NKJV, NLT and the others read
+from bolls.life). A new scripture Item starts in NIV only when the key may read it, and in ESV
+otherwise. An Item already saved in a version the key may not read keeps its words; importing in
+that version again says "NIV isn't available with this server's YouVersion key. Pick another
+version." If the list cannot be read, the app behaves as with no key and asks again a few minutes
+later. A version granted later shows up within a day, or at the next deployment.
 
 Agent access and its usage limits need no line of their own: the limits (60 calls a minute, 600
 an hour and 3,000 a day for each person) are defaults in `backend/app/settings.py`.
