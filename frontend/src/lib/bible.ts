@@ -115,6 +115,10 @@ export function yvIdOf(key: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
+export function needsYouversion(key: string): boolean {
+  return yvIdOf(key) !== undefined;
+}
+
 export function versionInfo(key: string): VersionInfo | undefined {
   const v = BY_KEY.get(canonicalVersion(key));
   if (v?.yvId === undefined) return v;
@@ -217,10 +221,23 @@ export function searchTranslationGroups(
     const english = yv ? (yvTitles(yv)?.english ?? "") : "";
     return [t.abbr, t.label, english].some((s) => fold(s).includes(q));
   };
-  return groups
+  const found = groups
     .map((g) =>
       fold(g.language).includes(q) ? g : { ...g, translations: g.translations.filter(matches) },
     )
+    .filter((g) => g.translations.length > 0);
+  const exact = (t: TranslationEntry) => fold(t.abbr) === q;
+  const hasExact = (g: TranslationGroup) => g.translations.some(exact);
+  if (!found.some(hasExact)) return found;
+  return [...found.filter(hasExact), ...found.filter((g) => !hasExact(g))].map((g) => ({
+    ...g,
+    translations: [...g.translations.filter(exact), ...g.translations.filter((t) => !exact(t))],
+  }));
+}
+
+export function keylessTranslationGroups(groups: TranslationGroup[]): TranslationGroup[] {
+  return groups
+    .map((g) => ({ ...g, translations: g.translations.filter((t) => !needsYouversion(t.code)) }))
     .filter((g) => g.translations.length > 0);
 }
 
@@ -372,7 +389,13 @@ for (const b of BOOKS) for (const n of b.names) BOOK_LOOKUP.set(n, b.id);
 function bookDisplayName(id: number) {
   const b = BOOKS.find((x) => x.id === id);
   if (!b) return "";
-  return b.names[0].replace(/\b\w/g, (c) => c.toUpperCase());
+  return b.names[0].replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+}
+
+const BOLLS_TITLED_BOOKS = new Set(["NKJV"]);
+
+function plainBookName(id: number) {
+  return id === 19 ? "Psalm" : bookDisplayName(id);
 }
 
 function lookupBook(raw: string): number | null {
@@ -732,7 +755,10 @@ export async function fetchScripture(
     }
   }
   if (collected.length === 0) throw new Error("No verses found in that range.");
-  if (yv === undefined) bookName = (await loadBooks(translation)).get(parsed.bookId) ?? "";
+  if (yv === undefined)
+    bookName = BOLLS_TITLED_BOOKS.has(translation)
+      ? plainBookName(parsed.bookId)
+      : ((await loadBooks(translation)).get(parsed.bookId) ?? "");
   bookName ||= bookDisplayName(parsed.bookId);
 
   let reference: string;

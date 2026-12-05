@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app.features.scripture import builder, versions
-from app.features.scripture.passages import Fetcher
+from app.features.scripture.passages import Fetcher, fetch_passage
 
 FIXTURES = Path(__file__).parent / "fixtures" / "scripture"
 INPUTS = json.loads((FIXTURES / "inputs.json").read_text())
@@ -62,6 +62,50 @@ def test_slide_ids_are_new_each_time():
     a = builder.scripture_item(fetch, case["references"], ["ESV"]).content["slides"]
     b = builder.scripture_item(fetch, case["references"], ["ESV"]).content["slides"]
     assert a[0]["id"] != b[0]["id"] and len(a[0]["id"]) == 8
+
+
+def test_only_nkjv_swaps_the_titles_bolls_gives_for_the_apps_book_names():
+    asked: list[str] = []
+    titles = {
+        19: "The Book of PSALMS",
+        22: "The SONG OF SOLOMON",
+        43: "The Gospel According to JOHN",
+    }
+    psalm = {"ESV": "Psalm", "NLT": "Psalm", "NRSVCE": "Psalm", "KJV": "Psalms", "MSG": "Psalms"}
+
+    def get(source: str, path: str, params: dict[str, str], timeout: float = 20):
+        asked.append(path)
+        if path.startswith("get-books/"):
+            code = path.split("/")[1]
+            if code == "RNKSV":
+                names = {43: "\uc694\ud55c\ubcf5\uc74c"}
+            elif code == "NKJV":
+                names = titles
+            else:
+                names = {19: psalm[code], 22: "Song of Solomon", 43: "John"}
+            books = [{"bookid": book_id, "name": name} for book_id, name in names.items()]
+            return 200, json.dumps(books).encode()
+        rows = [
+            {"verse": 16, "text": "For God so loved the world."},
+            {"verse": 17, "text": "For God did not send his Son."},
+        ]
+        return 200, json.dumps(rows).encode()
+
+    def reference(ref: str, code: str) -> str:
+        return fetch_passage(Fetcher(get), ref, code).reference
+
+    assert reference("John 3:16-17", "NKJV") == "John 3:16-17"
+    assert reference("Ps 23:16", "NKJV") == "Psalm 23:16"
+    assert reference("Song 2:16", "NKJV") == "Song of Solomon 2:16"
+    assert reference("1 Cor 13:16", "NKJV") == "1 Corinthians 13:16"
+    assert not [path for path in asked if path.startswith("get-books/")]
+
+    for code, name in psalm.items():
+        assert reference("Psalm 23:16", code) == f"{name} 23:16"
+        assert reference("John 3:16-17", code) == "John 3:16-17"
+        assert reference("Song 2:16", code) == "Song of Solomon 2:16"
+    assert reference("1 Cor 13:16", "ESV") == "1 Corinthians 13:16"
+    assert reference("John 3:16-17", "RNKSV") == "\uc694\ud55c\ubcf5\uc74c 3:16-17"
 
 
 def test_backend_catalogue_matches_the_apps():

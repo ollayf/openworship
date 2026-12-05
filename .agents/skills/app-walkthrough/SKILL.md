@@ -91,7 +91,7 @@ it says so, after a reload.
 | 3 | Home | Sign in | Sets and Catalogue; New item and New set |
 | 4 | Song | New item → song; type sections and lines; rename | Saved after reload |
 | 5 | Song tools | Chords on, numbers, letters; lines per slide; table and text view; call and response; multi-language; template serif, caps, top | Each changes the slides; kept after reload |
-| 6 | Scripture | New passage, e.g. John 3:16 KJV; add a second version | Verses load; NIV explains when no key is set |
+| 6 | Scripture | New passage, e.g. John 3:16 KJV; add a second version | Verses load; with no key set a new Item starts in ESV and NIV is not offered |
 | 7 | Media | Upload a picture; import a PDF; add a YouTube slide; auto-advance | Picture shows, and its link carries `?e=…&s=…`; PDF pages become slides |
 | 8 | Message | Points, quote, bullets | Slides render |
 | 9 | Set | New set; add items; reorder; arrangement; hide a section; rename | Saved after reload |

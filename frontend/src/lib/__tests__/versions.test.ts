@@ -190,4 +190,20 @@ describe("version history", () => {
     expect(pairedVersion([set(2, ["NLT"]), set(1, ["ESV"])], "NLT")).toBe("ESV");
     expect(pairedVersion([set(1, ["NIV"])], "NIV")).toBeUndefined();
   });
+
+  it("leaves out versions that aren't offered, before counting to the limit", () => {
+    const keyless = (code: string) => !code.startsWith("yv:");
+    const sets = [
+      set(5, ["NIV", "CUNPS"], true),
+      set(4, ["yv:1588"]),
+      set(3, ["ESV", "KRV"], true),
+      set(2, ["NLT"]),
+    ];
+    expect(recentVersions(sets, 3, keyless)).toEqual(["CUNPS", "ESV", "KRV"]);
+    expect(recentVersions([set(1, ["NIV"])], 5, keyless)).toEqual([]);
+    expect(pairedVersion(sets, "CUNPS", keyless)).toBe("KRV");
+    expect(pairedVersion(sets, "CUNPS")).toBe("yv:111");
+    expect(pairedVersion([set(2, ["NIV"]), set(1, ["ESV"])], "KJV", keyless)).toBe("ESV");
+    expect(pairedVersion([set(1, ["NIV"])], "ESV", keyless)).toBeUndefined();
+  });
 });

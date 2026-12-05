@@ -35,6 +35,7 @@ import { useLibrary } from "@/lib/store";
 import { useScriptureVersions } from "@/hooks/use-scripture-versions";
 import { resetDb } from "@/test/db-utils";
 import { makeSet } from "@/test/fixtures";
+import { serverHasYouversion } from "@/test/server-config";
 
 let api: ReturnType<typeof useScriptureVersions> | null = null;
 function Harness({ setId, kind = "scripture" }: { setId: string; kind?: "scripture" | "message" }) {
@@ -47,6 +48,7 @@ let host: HTMLDivElement;
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   await resetDb();
+  serverHasYouversion(true);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);

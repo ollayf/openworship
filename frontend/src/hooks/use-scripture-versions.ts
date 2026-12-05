@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clientConfig } from "@/api/client";
 import { useLibrary } from "@/lib/store";
+import { useServerConfig } from "@/lib/server-config";
 import {
   allTranslationGroups,
   fetchScripture,
+  keylessTranslationGroups,
+  needsYouversion,
   splitRefLabel,
   versionAbbr,
   versionForAbbr,
@@ -31,6 +35,7 @@ import {
 } from "@/lib/versions";
 import type { Set as PhytoSet, SetKind, Slide } from "@/lib/types";
 import { useYvNames } from "@/hooks/use-yv-names";
+import { youversionKeyMessage } from "@/lib/youversion";
 import {
   type FetchedPassage,
   fillRowVerses,
@@ -63,11 +68,23 @@ import {
  */
 /** A new set's version when no set has one yet: YouVersion's NIV. */
 const DEFAULT_VERSION = yvKey(111);
+const KEYLESS_DEFAULT_VERSION = "ESV";
+
+const offeredWith = (youversion: boolean | undefined) => (code: string) =>
+  youversion === true || !needsYouversion(code);
 
 /** The 1st version a set opens with: its own, else the most recent one used
  *  in previous sets, else NIV. */
-function initialVersion(set: PhytoSet | undefined, recents: string[]): string {
-  return (set && inferredVersions(set)?.[0]) ?? recents[0] ?? DEFAULT_VERSION;
+function initialVersion(
+  set: PhytoSet | undefined,
+  sets: PhytoSet[],
+  youversion: boolean | undefined,
+): string {
+  const own = set && inferredVersions(set)?.[0];
+  if (own) return own;
+  if (youversion === undefined) return "";
+  const recent = recentVersions(sets, 1, offeredWith(youversion))[0];
+  return recent ?? (youversion ? DEFAULT_VERSION : KEYLESS_DEFAULT_VERSION);
 }
 
 const allSets = () => Object.values(useLibrary.getState().sets);
@@ -86,20 +103,33 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
   const parseOpts = useMemo(() => ({ refPerSlide }), [refPerSlide]);
   const storedImports = useLibrary((st) => st.sets[setId]?.scriptureImports);
   const storeSlides = useLibrary((s) => s.sets[setId]?.slides);
+  const youversion = useServerConfig((s) => s.config?.youversion);
+  useEffect(() => {
+    if (youversion === undefined) void clientConfig().catch(() => {});
+  }, [youversion]);
+  const offered = useMemo(() => offeredWith(youversion), [youversion]);
   // The versions used in previous sets, newest first: listed on top of both
   // pickers. Joined so the selector's result compares by value.
-  const recentKey = useLibrary((s) => recentVersions(Object.values(s.sets)).join("|"));
+  const recentKey = useLibrary((s) => recentVersions(Object.values(s.sets), 5, offered).join("|"));
   const recents = useMemo(() => (recentKey ? recentKey.split("|") : []), [recentKey]);
   // Cached in lib/bible (the same array each render), and built again once
   // the version titles and language names have loaded, which re-renders.
   useYvNames();
-  const versionGroups = allTranslationGroups();
+  const everyVersionGroup = allTranslationGroups();
+  const versionGroups = useMemo(
+    () => (youversion === true ? everyVersionGroup : keylessTranslationGroups(everyVersionGroup)),
+    [everyVersionGroup, youversion],
+  );
 
   const readSet = useCallback(() => useLibrary.getState().sets[setId], [setId]);
 
   const [translation, setTranslation] = useState(() =>
-    initialVersion(readSet(), recentVersions(allSets())),
+    initialVersion(readSet(), allSets(), youversion),
   );
+  useEffect(() => {
+    if (translation || youversion === undefined) return;
+    setTranslation(initialVersion(readSet(), allSets(), youversion));
+  }, [translation, youversion, readSet]);
   // A stored set keeps the 2nd version it has (kept while two versions are
   // switched off, so switching back on restores it).
   const [translation2, setTranslation2] = useState<string>(() => readSet()?.versions?.[1] ?? "");
@@ -119,7 +149,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     if (versionsHydrated.current || !setLoaded) return;
     versionsHydrated.current = true;
     const set = readSet();
-    const v1 = initialVersion(set, recentVersions(allSets()));
+    const v1 = initialVersion(set, allSets(), useServerConfig.getState().config?.youversion);
     const v2 = set?.versions?.[1] ?? "";
     const two = hasStackedVersions(set);
     prevPickerKey.current = two && v2 ? `${v1}|${v2}` : "";
@@ -277,7 +307,8 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     setErr(null);
     setAlignNote(null);
     try {
-      const v1 = translation;
+      const v1 =
+        translation || initialVersion(readSet(), allSets(), (await clientConfig()).youversion);
       const v2 = bilingual ? translation2 : "";
       const versions = v2 ? [v1, v2] : [v1];
       // Two stacked versions: at most two verses per slide.
@@ -398,11 +429,15 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     return { box1, box2, unmatched, failed };
   };
 
-  const noteFailed = (failed: string[]) => {
-    if (failed.length)
-      setErr(
-        `Couldn't fetch ${failed.join(", ")} again. ${failed.length === 1 ? "It stays" : "They stay"} as before.`,
-      );
+  const noteFailed = (failed: string[], versions: string[]) => {
+    if (!failed.length) return;
+    const keyless =
+      youversion === false ? versions.find((v) => v && needsYouversion(v)) : undefined;
+    setErr(
+      keyless
+        ? youversionKeyMessage(versionAbbr(keyless))
+        : `Couldn't fetch ${failed.join(", ")} again. ${failed.length === 1 ? "It stays" : "They stay"} as before.`,
+    );
   };
 
   // Multi-language: changing a version after importing re-fetches the passages
@@ -418,7 +453,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
       setManualText(box1);
       setManualText2(v2 ? box2 : "");
       noteUnmatched(unmatched, v1, v2);
-      noteFailed(failed);
+      noteFailed(failed, [v1, v2]);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -527,7 +562,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
       const { slides, unmatched, failed } = await buildMessageSlides(cur, v1, v2);
       updateSet(setId, { slides, versions: newVersions });
       noteUnmatched(unmatched, v1, v2);
-      noteFailed(failed);
+      noteFailed(failed, [v1, v2]);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -584,7 +619,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     if (busy) return;
     if (on) {
       if (!translation2 || translation2 === translation) {
-        setTranslation2(pairedVersion(allSets(), translation) ?? "");
+        setTranslation2(pairedVersion(allSets(), translation, offered) ?? "");
       }
       setTwoVersionsOn(true);
       return;
@@ -741,7 +776,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
         scriptureImports: refs,
       });
       noteUnmatched(unmatched, v1, v2);
-      noteFailed(failed);
+      noteFailed(failed, [v1, v2]);
       return id;
     } catch (e) {
       setErr((e as Error).message);
@@ -827,7 +862,10 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     });
     // Worded like a version change's re-fetch: the passage keeps showing its
     // own reference.
-    noteFailed(failed);
+    noteFailed(
+      failed,
+      failed.map((label) => splitRefLabel(label).code ?? fallback),
+    );
     return fetched;
   };
 
@@ -913,6 +951,16 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     if (versions) updateSet(setId, { versions });
   };
 
+  const clearError = useCallback(() => setErr(null), []);
+  const pickTranslation = useCallback((code: string) => {
+    setErr(null);
+    setTranslation(code);
+  }, []);
+  const pickTranslation2 = useCallback((code: string) => {
+    setErr(null);
+    setTranslation2(code);
+  }, []);
+
   const clearBoxes = () => {
     setManualText("");
     setManualText2("");
@@ -928,9 +976,9 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     editVersions,
     primaryVersion,
     translation,
-    setTranslation,
+    setTranslation: pickTranslation,
     translation2,
-    setTranslation2,
+    setTranslation2: pickTranslation2,
     versionGroups,
     recentVersions: recents,
     manualText,
@@ -943,6 +991,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     setKeepLineBreaks,
     busy,
     err,
+    clearError,
     alignNote,
     importScripture,
     swapVersions,
