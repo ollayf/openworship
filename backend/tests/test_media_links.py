@@ -1,9 +1,12 @@
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from sqlalchemy import delete
 from test_other import PNG
 
+from app.db import get_engine
 from app.features.media import links
+from app.features.media.models import MediaFile
 
 
 def upload(person, ws, data=PNG):
@@ -167,3 +170,11 @@ def test_a_malformed_media_path_in_settings_cannot_break_me(ada, ben):
     made = ada.post(f"/api/workspaces/{g['id']}/items", json=item)
     assert made.status_code == 201 and image_url(made.json()) == bad
     assert ada.get(f"/api/workspaces/{g['id']}/items").status_code == 200
+
+
+def test_a_link_stops_once_its_file_has_no_row(ada, client):
+    file = upload(ada, ada.personal)
+    assert client.get(file["url"]).status_code == 200
+    with get_engine().begin() as conn:
+        conn.execute(delete(MediaFile).where(MediaFile.storage_key == links.key_of(file["url"])))
+    assert client.get(file["url"]).status_code == 404

@@ -37,8 +37,8 @@ files_router = APIRouter(tags=["media"], include_in_schema=False)
 
 
 @files_router.get("/media/files/{key:path}")
-def serve(key: str, e: int = 0, s: str = "") -> Response:
-    kind, found, remaining = service.serve(key, e, s)
+def serve(key: str, db: Db, e: int = 0, s: str = "") -> Response:
+    kind, found, remaining = service.serve(db, key, e, s)
     cache = {"Cache-Control": f"public, max-age={remaining}"}
     if kind == "redirect":
         return RedirectResponse(found, status_code=302, headers=cache)

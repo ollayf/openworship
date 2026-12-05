@@ -168,9 +168,11 @@ def adopt(db: Session, access: Access, content: Any) -> Any:
     return links.renamed(content, names) if names else content
 
 
-def serve(key: str, expires: int, signature: str) -> tuple[str, Any, int]:
+def serve(db: Session, key: str, expires: int, signature: str) -> tuple[str, Any, int]:
     if not links.KEY.match(key) or not links.verify(key, expires, signature):
         raise not_found("This link has expired")
+    if db.scalar(select(MediaFile.id).where(MediaFile.storage_key == key)) is None:
+        raise not_found("File not found")
     remaining = max(60, expires - int(utcnow().timestamp()))
     storage = get_storage()
     direct = storage.direct_url(key, remaining)
