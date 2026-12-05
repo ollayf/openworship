@@ -3398,7 +3398,10 @@ function Importers({
                   <PillInput
                     small={!!phone}
                     value={ref}
-                    onChange={setRef}
+                    onChange={(value) => {
+                      setRef(value);
+                      scripture.clearError();
+                    }}
                     placeholder={
                       phone ? "e.g. John 3:16-18" : "e.g. John 3, John 3:16-18, John 3:21-John 4:2"
                     }

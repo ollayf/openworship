@@ -1,4 +1,5 @@
 import { getSignIn } from "@/adapters/signin";
+import { useServerConfig } from "@/lib/server-config";
 import type { ClientConfig } from "./types";
 
 export class ApiError extends Error {
@@ -92,9 +93,15 @@ export const del = <T>(path: string, opts?: Options) => api<T>("DELETE", path, o
 let config: Promise<ClientConfig> | null = null;
 
 export function clientConfig(): Promise<ClientConfig> {
-  config ??= api<ClientConfig>("GET", "/config", { auth: false }).catch((e) => {
-    config = null;
-    throw e;
-  });
+  config ??= api<ClientConfig>("GET", "/config", { auth: false }).then(
+    (loaded) => {
+      useServerConfig.setState({ config: loaded });
+      return loaded;
+    },
+    (e) => {
+      config = null;
+      throw e;
+    },
+  );
   return config;
 }

@@ -27,7 +27,7 @@ check(c.slides.length === 3 && c.slides.every((s) => s.kind === "image" && s.ima
 
 const scr = await api("POST", `/workspaces/${p.ws}/items`, p.token, { kind: "scripture", title: "New Scripture", content: { slides: [] } });
 await page.goto(`${base}/set/${scr.id}`, { waitUntil: "networkidle" });
-await page.locator('div.pill[tabindex="0"]', { hasText: "NIV" }).first().click();
+await page.locator('div.pill[tabindex="0"]', { hasText: /^(NIV|ESV)$/ }).first().click();
 await page.locator("input:visible").last().fill("KJV");
 await page.getByText(/^KJV/).first().click();
 await page.getByPlaceholder(/john 3/i).first().fill("John 3:16-17");
