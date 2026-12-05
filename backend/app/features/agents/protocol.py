@@ -168,13 +168,14 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
     except keys.KeyRefused as exc:
         if exc.told is None:
             raise
+        said = f"Refused (401, Agent key switched off). {exc.told}"
         return _tool_error(
-            exc.told,
+            said,
             {
                 "kind": "switched_off",
                 "status": 401,
                 "code": "key_switched_off",
-                "message": exc.told,
+                "message": said,
             },
         )
     call = usage.Call(
@@ -219,8 +220,8 @@ def _limited(exc: HTTPException) -> dict[str, Any]:
     detail = exc.detail if isinstance(exc.detail, dict) else {}
     retry = int(detail.get("retry_after") or 60)
     message = (
-        f"Too many calls, so nothing was done. Wait {retry} seconds, then try again: "
-        "calling again sooner is refused too."
+        f"Too many calls (429, rate limited), so nothing was done. Wait {retry} seconds, then "
+        "try again: calling again sooner is refused too."
     )
     return _tool_error(
         message,

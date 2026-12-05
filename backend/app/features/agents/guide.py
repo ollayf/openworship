@@ -1,4 +1,5 @@
 import json
+import textwrap
 from typing import Any
 
 from app.features.agents import layout
@@ -6,6 +7,24 @@ from app.features.items.content import CURRENT_FORMAT, DEFINITIONS
 from app.features.scripture import versions
 
 TOPICS = ("song", "scripture", "message", "media", "set")
+
+TWO_LINKS = (
+    "The Preview link (from view) is for your person's own look at the work: private to whoever "
+    "holds it, gone after an hour. The Set link (set_link) is for sharing the Set with other "
+    "people, such as the band or the congregation: anyone holding it reads the whole Set with no "
+    "account until it is switched off. Switch the Set link on only when your person asks to share "
+    "the Set with others; when it is not clear which link they mean, give the Preview link and say "
+    "the Set link can be switched on if they want to share the Set."
+)
+FOLLOWERS = (
+    "A Follower (anyone who opens the Set link) sees the whole Set and, while the Set is live on a "
+    "Screen, which Slide is current, following along as it changes."
+)
+
+
+def _wrapped(text: str, first: str, rest: str) -> str:
+    return textwrap.fill(text, 99, initial_indent=first, subsequent_indent=rest)
+
 
 OVERVIEW = """\
 OpenWorship holds a Workspace's Items and Sets.
@@ -21,6 +40,7 @@ How to build a whole Set:
 4. view the Set's id: it gives the Preview link and lists each Item with its warnings (a long
    Set comes in parts: view it again with start). view an Item's id to read its Slides in words,
    fix every warning with update_item, and open the Preview link if you have a browser.
+{two_links}
 
 Rules:
 - You can create, change and delete songs, scripture passages and messages, and Sets.
@@ -104,15 +124,20 @@ A Set has a title and its Items in order:
   last chorus), give an arrangement without that one instead.
 - update_set replaces the title and the whole list: send every entry you want to keep.
 - Every Item must be in this Workspace and not deleted.
+<two_links>
 - set_link "on" (in create_set or update_set) switches on the Set's Set link and answers with its
-  address. Anyone holding that address can read the whole Set without an account until it is
-  switched off, so tell your person before you share it. set_link "off" switches it off; your
-  person can also switch it off in the app or in Settings, Agent access. update_set with only
-  set_link still needs the version you read but leaves the version as it is. view of a Set says
-  whether its Set link is on.
-- While a Set is live on a Screen, set_link "off" is refused and nothing is changed; your person
-  can switch it off in the app.""",
+  address. set_link "off" switches it off; your person can also switch it off in the app or in
+  Settings, Agent access. update_set with only set_link still needs the version you read but
+  leaves the version as it is. view of a Set says whether its Set link is on.
+<followers>
+- While a Set is live on a Screen and its Set link is on, set_link "off" is refused and nothing is
+  changed; your person can switch it off in the app.""",
 }
+RULES["set"] = (
+    RULES["set"]
+    .replace("<two_links>", _wrapped(TWO_LINKS, "- ", "  "))
+    .replace("<followers>", _wrapped(FOLLOWERS, "- ", "  "))
+)
 
 EXAMPLES: dict[str, dict[str, Any]] = {
     "song": {
@@ -271,7 +296,10 @@ def shape(kind: str) -> dict[str, Any]:
 
 def overview() -> str:
     return OVERVIEW.format(
-        chars=layout.chars_per_line(), lines=layout.lines_that_fit(), topics=", ".join(TOPICS)
+        chars=layout.chars_per_line(),
+        lines=layout.lines_that_fit(),
+        topics=", ".join(TOPICS),
+        two_links=_wrapped(TWO_LINKS, "   ", "   "),
     )
 
 
