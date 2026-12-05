@@ -68,7 +68,7 @@ export function loadEnv(target, root) {
 }
 
 export function scriptsFor(target, files) {
-  const helpers = new Set(["lib.mjs", "run-all.mjs", "browser-skill.mjs", "target.mjs", "accounts.mjs"]);
+  const helpers = new Set(["lib.mjs", "run-all.mjs", "browser-skill.mjs", "target.mjs", "accounts.mjs", "viewers.mjs"]);
   const scripts = files.filter((f) => f.endsWith(".mjs") && !helpers.has(f));
   if (!target.writes) return scripts.filter((f) => readOnlyScripts.includes(f));
   if (target.signin === "local") return scripts.filter((f) => !["hosted.mjs", ...readOnlyScripts].includes(f));

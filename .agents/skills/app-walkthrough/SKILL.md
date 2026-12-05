@@ -68,6 +68,8 @@ features table reduced to rows 1 and 2.
 
   The link lands on `/auth/callback`, signs in and goes home. A second account, for groups,
   is another address such as `walk-ben@example.test`. Sign in with throwaway accounts only.
+  The first login link of a walkthrough also notes which anonymous sign-ins for Dev the browser
+  skill's profile already holds, so the clean-up removes only the ones this walkthrough makes.
 
 ## Browser
 
@@ -97,7 +99,7 @@ it says so, after a reload.
 | 9 | Set | New set; add items; reorder; arrangement; hide a section; rename | Saved after reload |
 | 10 | Go live | Go live from the set; open the share dialog | Screen and Follower links shown |
 | 11 | Present | `/present?gathering=<set id>`; click slides; arrow keys; blackout; clear; `/output` in a second tab | Output follows |
-| 12 | Screen | Open the Screen link in a fresh tab, no account | Follows each slide; pictures load; says it ended when the Live session ends |
+| 12 | Screen | Open the Screen link in a fresh tab, no account, after other pages have loaded | Follows each slide; pictures load; says it ended when the Live session ends |
 | 13 | Follower | Open the Set link, no account | Shows the Set; chords toggle |
 | 14 | Groups | Create a Group; invite; second account joins; roles; copy an Item into the Group | Member sees the Group catalogue; copied pictures still load |
 | 15 | Two editors | Both accounts edit the same Item | The later save is told someone else saved first; the editor refreshes |
@@ -134,4 +136,12 @@ Tell the user the issue list and the report's path. Report only; fix something w
   it through the app (which removes its data and those Groups), then removes it from Supabase.
   An account the app would not delete keeps its sign-in and stays listed for the next run, and
   the script exits 1. Report anything it could not remove.
+
+  A Screen or Set link opened with no account signs the page in anonymously. The clean-up reads
+  the ids of the anonymous sign-ins that appeared in the browser skill's profile since the first
+  login link, adds them to the same list, and removes each one only after Supabase confirms it
+  is anonymous and has no email. It says how many it found and removed; report that number.
+  Anonymous sign-ins that were there before the walkthrough are left alone. Open no-account
+  links one at a time, each after the page before has loaded: pages that load at the same
+  moment each sign in, the profile keeps only the last, and the others cannot be found.
 - **Prod:** nothing; the check created nothing.
