@@ -125,5 +125,73 @@ const served = await fetch(new URL(url, base));
 check(served.ok && (served.headers.get("content-type") ?? "").startsWith("image/"), "uploaded image is served");
 const usage = await api("GET", `/workspaces/${ada.ws}/media/usage`, ada.token);
 check(usage.used > 0, "workspace storage use counted: " + usage.used);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const late = (page, pattern, stale) => {
+  let delivered;
+  const done = new Promise((r) => (delivered = r));
+  page.route(pattern, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = stale ? await route.fetch() : null;
+    await pause(2000);
+    await (response ? route.fulfill({ response }) : route.continue());
+    setTimeout(delivered, 1000);
+  });
+  return done;
+};
+const ME = "**/api/me";
+const CONFIG = "**/api/config";
+const LISTS = /\/api\/workspaces\/[^/]+\/(items|sets)(\?.*)?$/;
+const early = async (label, pattern, path, viewport, act) => {
+  const who = await person(`early-${label}-${Date.now()}@example.test`, "Early");
+  const opened = await signedInPage(browser, who, viewport);
+  const loaded = late(opened.page, pattern, pattern === LISTS);
+  await opened.page.goto(base + path, { waitUntil: "domcontentloaded" });
+  await act(opened.page, who, loaded);
+  await opened.ctx.close();
+};
+const desktop = { width: 1440, height: 900 };
+const newItem = (opener, kind, what) => async (p, who, loaded) => {
+  await p.getByRole("button", { name: opener }).first().click();
+  await p.locator("[role=menuitem]", { hasText: new RegExp(kind, "i") }).first().click();
+  await p.waitForURL(/\/set\//, { timeout: 15000 }).catch(() => {});
+  const id = p.url().split("/set/")[1]?.split("?")[0];
+  await loaded;
+  const items = await untilText(
+    () => api("GET", `/workspaces/${who.ws}/items`, who.token),
+    (list) => list.some((i) => i.id === id),
+    8000,
+  );
+  check(items.some((i) => i.id === id && i.kind === kind), `${what}: the Item is on the server`);
+  check(!(await text(p)).includes("item not found"), `${what}: its page does not read "Item not found"`);
+};
+const newSet = (open, what) => async (p, who, loaded) => {
+  await open(p);
+  await loaded;
+  const sets = await untilText(() => api("GET", `/workspaces/${who.ws}/sets`, who.token), (list) => list.length === 1, 8000);
+  check(sets.length === 1, `${what}: the Set is on the server`);
+  check(sets.length === 1 && (await text(p)).includes(sets[0].title.toLowerCase()), `${what}: it is still on the page`);
+};
+const homeNewSet = (p) => p.getByRole("button", { name: /new set/i }).first().click();
+const presentNewSet = async (p) => {
+  await p.getByRole("button", { name: /^new$/i }).first().click();
+  await p.locator("[role=menuitem]", { hasText: /new set/i }).first().click();
+};
+
+await early("me", ME, "/", desktop, newItem(/new item/i, "scripture", "New Scripture clicked while the Workspaces load"));
+await early("config", CONFIG, "/", desktop, newItem(/new item/i, "scripture", "New Scripture clicked before the sign-in check ends"));
+await early("lists", LISTS, "/", desktop, newItem(/new item/i, "scripture", "New Scripture clicked while the library list is on its way"));
+await early("song", ME, "/", desktop, newItem(/new item/i, "song", "New Song clicked while the Workspaces load"));
+await early("media", ME, "/", desktop, newItem(/new item/i, "media", "New Media clicked while the Workspaces load"));
+await early("set", ME, "/", desktop, newSet(homeNewSet, "New Set clicked while the Workspaces load"));
+await early("set-lists", LISTS, "/", desktop, newSet(homeNewSet, "New Set clicked while the library list is on its way"));
+await early("present", ME, "/present", desktop, newItem(/^new$/i, "song", "Present's New Song clicked while the Workspaces load"));
+await early("present-set", ME, "/present", desktop, newSet(presentNewSet, "Present's New Set clicked while the Workspaces load"));
+await early("phone", ME, "/?tab=catalogue", { width: 390, height: 844 }, async (p, who, loaded) => {
+  await pause(1000);
+  const before = await p.locator("button:visible").count();
+  await loaded;
+  check(before === 0, "the phone layout offers nothing to tap until the library has loaded: " + before);
+});
+
 console.log("ERRORS", JSON.stringify(page.errors));
 await browser.close();
