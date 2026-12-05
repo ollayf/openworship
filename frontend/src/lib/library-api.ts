@@ -185,6 +185,16 @@ if (typeof window !== "undefined") {
 export const itemVersions = new Map<string, number>();
 export const setMeta = new Map<string, SetMeta>();
 const created = new Set<string>();
+const savedAt = new Map<string, number>();
+let saves = 0;
+
+export function saveMark() {
+  return saves;
+}
+
+export function savedSince(id: string, mark: number) {
+  return (savedAt.get(id) ?? 0) > mark;
+}
 
 export function markKnown(id: string) {
   created.add(id);
@@ -259,6 +269,7 @@ export function saveItem(id: string, immediate = false) {
         );
       }
       failures = 0;
+      savedAt.set(id, ++saves);
       itemVersions.set(id, out.version);
       if (!itemQueue.pending(id)) h.adoptItem(out);
     } catch (e) {
@@ -307,6 +318,7 @@ export function saveSet(id: string, immediate = false) {
         );
       }
       failures = 0;
+      savedAt.set(id, ++saves);
       rememberSet(out);
       if (!setQueue.pending(id)) h.adoptSet(out);
     } catch (e) {
@@ -399,4 +411,5 @@ export function resetLibraryApi() {
   itemVersions.clear();
   setMeta.clear();
   created.clear();
+  savedAt.clear();
 }
