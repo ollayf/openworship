@@ -8,6 +8,10 @@ from app.features.scripture import service as scripture_service
 from app.settings import get_settings
 
 NIV_REFUSED = "NIV isn't available with this server's YouVersion key. Pick another version."
+NIV_TOLD = (
+    f"{NIV_REFUSED} The app can't use NIV either for now, so there is nothing for your person "
+    "to add there. Versions that load here: ASV, NLT, ESV, NRSVCE, NKJV."
+)
 
 
 class FakeYouVersion:
@@ -142,7 +146,7 @@ def agent(ada, client, monkeypatch):
 def test_an_agent_is_told_plainly_when_a_version_is_not_available(agent):
     scripture = {"references": ["John 3:16"], "versions": ["NIV"]}
     error = agent.refused("create_item", kind="scripture", scripture=scripture)
-    assert error["message"] == NIV_REFUSED and error["field"] == "scripture.versions.0"
+    assert error["message"] == NIV_TOLD and error["field"] == "scripture.versions.0"
     error = agent.refused(
         "create_item",
         kind="message",
@@ -150,10 +154,11 @@ def test_an_agent_is_told_plainly_when_a_version_is_not_available(agent):
         content={"slides": [{"passage": "John 3:16"}]},
         scripture={"versions": ["NIV"]},
     )
-    assert error["message"] == NIV_REFUSED
+    assert error["message"] == NIV_TOLD
     guide = agent.ok("guide", topic="scripture")
     assert "yv:111" not in guide["versions"] and "yv:12" in guide["versions"]
-    assert '"NIV"' not in guide["rules"] and '"ASV"' in guide["rules"]
+    assert "ASV: American Standard Version (YouVersion yv:12)" in guide["rules"]
+    assert "\n  NIV:" not in guide["rules"]
 
 
 def test_an_agent_is_told_plainly_when_youversion_refuses_anyway(agent, monkeypatch):
@@ -182,3 +187,12 @@ def test_reading_the_list_stops_before_the_host_would(youversion, clock):
     youversion.readable.append(1)
     assert scripture_service.readable_youversion() is None
     assert youversion.list_calls() == 3
+
+
+def test_a_refused_version_names_close_ones_that_load(monkeypatch):
+    from app.features.scripture import versions
+
+    assert versions.nearby("NIV", frozenset({12, 3034})) == ["ASV", "BSB", "NLT", "ESV", "NRSVCE"]
+    assert versions.nearby("NIV", None) == ["NLT", "ESV", "NRSVCE", "NKJV", "KJV"]
+    assert versions.nearby("NVI", None) == ["RV1960", "NTV", "PDT", "NLT", "ESV"]
+    assert versions.nearby("yv:43", None)[:2] == ["CUNPS", "PCBS"]

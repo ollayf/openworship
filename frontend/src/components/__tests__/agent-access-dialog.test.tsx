@@ -64,6 +64,7 @@ function change(over: Partial<AgentChangeOut> = {}): AgentChangeOut {
     workspace_name: "Personal",
     workspace_kind: "personal",
     target_kind: "item",
+    action: "changed",
     target_id: "i1",
     target_state: "present",
     name: "Amazing Grace",
@@ -223,8 +224,12 @@ describe("Agent access dialog", () => {
       "Amazing Grace",
       "Sunday",
     ]);
-    expect(rows[0].textContent).toContain("Item · Personal · Claude Code · 5 minutes ago");
-    expect(rows[1].textContent).toContain("Set · Band · Ben's Cursor · Ben · 5 minutes ago");
+    expect(rows[0].textContent).toContain(
+      "Changed · Item · Personal · Claude Code · 5 minutes ago",
+    );
+    expect(rows[1].textContent).toContain(
+      "Changed · Set · Band · Ben's Cursor · Ben · 5 minutes ago",
+    );
 
     await press(button("Undo", rows[0]));
     expect(calls.undoAgentChange).toHaveBeenCalledWith("c1", false);
@@ -277,6 +282,33 @@ describe("Agent access dialog", () => {
     expect(document.body.textContent).toContain(refusal);
     expect(document.body.textContent).not.toContain("Undo anyway?");
     expect(button("Undo", rows[0])).toBeTruthy();
+  });
+
+  it("lists what an Agent made or deleted, and restores a deletion", async () => {
+    calls.listAgentChanges.mockResolvedValue([
+      change({ id: "d1", action: "deleted", name: "Old song", target_state: "deleted" }),
+      change({ id: "m1", action: "made", name: "New song" }),
+      change({ id: "d2", action: "deleted", name: "Purged", target_state: "gone" }),
+      change({ id: "d3", action: "deleted", name: "Back again" }),
+    ]);
+    calls.undoAgentChange.mockImplementation(async (id: string) =>
+      change({ id, action: "deleted", name: "Old song", undone_at: NOW }),
+    );
+    await show();
+    const rows = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(rows[0].textContent).toContain("Deleted · Item");
+    expect(rows[1].textContent).toContain("Made · Item");
+    expect(rows[1].querySelector("button")).toBeNull();
+    expect(rows[2].textContent).toContain("No longer exists");
+    expect(rows[2].querySelector("button")).toBeNull();
+    expect(rows[3].textContent).toContain("Restored");
+    expect(rows[3].querySelector("button")).toBeNull();
+
+    await press(button("Restore", rows[0]));
+    expect(calls.undoAgentChange).toHaveBeenCalledWith("d1", false);
+    const after = [...part("Recent changes by Agents").querySelectorAll("li")];
+    expect(after[0].textContent).toContain("Restored");
+    expect(after[0].querySelector("button")).toBeNull();
   });
 
   it("shows one quiet line when no Agent has changed anything", async () => {

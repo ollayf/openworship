@@ -86,6 +86,36 @@ export function changeName(c: { name: string; name_before: string }): string {
   return c.name_before && c.name_before !== c.name ? `${name} (was ${c.name_before})` : name;
 }
 
+export interface ChangeShown {
+  word: "Made" | "Changed" | "Deleted";
+  state: string | null;
+  button: "Undo" | "Restore" | null;
+}
+
+export function changeShown(
+  c: Pick<AgentChangeOut, "action" | "undone_at" | "target_state">,
+): ChangeShown {
+  const where =
+    c.target_state === "deleted"
+      ? "In Recently deleted"
+      : c.target_state === "gone"
+        ? "No longer exists"
+        : null;
+  if (c.action === "made") return { word: "Made", state: where, button: null };
+  if (c.action === "deleted") {
+    if (c.undone_at || c.target_state === "present") {
+      return { word: "Deleted", state: "Restored", button: null };
+    }
+    return c.target_state === "gone"
+      ? { word: "Deleted", state: where, button: null }
+      : { word: "Deleted", state: null, button: "Restore" };
+  }
+  if (c.undone_at) return { word: "Changed", state: "Undone", button: null };
+  return where
+    ? { word: "Changed", state: where, button: null }
+    : { word: "Changed", state: null, button: "Undo" };
+}
+
 export function undoQuestion(detail: unknown): string {
   const d = (detail && typeof detail === "object" ? detail : {}) as {
     live?: unknown;

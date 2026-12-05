@@ -1,7 +1,9 @@
+import difflib
 import re
 from dataclasses import dataclass
 
 from app.features.scripture.catalog import YV_BIBLES
+from app.features.scripture.catalog_titles import YV_TITLES
 
 BOLLS_ON_YOUVERSION: dict[str, int] = {
     "NIV": 111,
@@ -143,3 +145,57 @@ def english_suggestions(limit: int = 12) -> list[str]:
     bolls = [code for code, _a, _t, tag in BOLLS_ONLY if tag == "en"]
     yv = [abbr(yv_key(i)) for i in BOLLS_ON_YOUVERSION.values() if info(yv_key(i))]
     return (yv[:3] + bolls)[:limit]
+
+
+def _works(version: Version, readable: frozenset[int] | None) -> bool:
+    return version.yv_id is None or version.yv_id in (readable or ())
+
+
+def nearby(key: str, readable: frozenset[int] | None, limit: int = 5) -> list[str]:
+    wanted = info(key)
+    tag = wanted.tag if wanted else "en"
+    base = tag.split("-")[0]
+    found: list[Version] = []
+    for test in (lambda v: v.tag == tag, lambda v: v.tag.split("-")[0] == base):
+        found += [v for v in BY_KEY.values() if test(v) and v not in found]
+    usable = [
+        v.abbr
+        for v in found
+        if v.key != canonical(key) and _works(v, readable) and resolve(v.abbr) == v
+    ]
+    return list(dict.fromkeys(usable + examples(readable)))[:limit]
+
+
+def title_of(version: Version) -> str:
+    return version.title or YV_TITLES.get(version.yv_id or 0, "")
+
+
+def send_as(version: Version) -> str:
+    return version.abbr if resolve(version.abbr) == version else version.key
+
+
+def language(version: Version) -> str:
+    return version.tag.split("-")[0]
+
+
+def working(readable: frozenset[int] | None) -> list[Version]:
+    keyless = [BY_KEY[code] for code, _a, _t, _tag in BOLLS_ONLY]
+    yv = [BY_KEY[yv_key(i)] for i in sorted(readable or ()) if yv_key(i) in BY_KEY]
+    return keyless + yv
+
+
+def described(version: Version) -> str:
+    name = title_of(version)
+    where = f" (YouVersion {version.key})" if version.yv_id else ""
+    return f"{send_as(version)}: {name}{where}" if name else f"{send_as(version)}{where}"
+
+
+def nearest(wanted: str, readable: frozenset[int] | None, limit: int = 5) -> list[str]:
+    text = wanted.strip()
+    pool = working(readable)
+    by_upper = {send_as(v).upper(): send_as(v) for v in pool}
+    close = difflib.get_close_matches(text.upper(), list(by_upper), n=limit, cutoff=0.5)
+    named = (
+        [send_as(v) for v in pool if text.lower() in title_of(v).lower()] if len(text) >= 3 else []
+    )
+    return list(dict.fromkeys(named + [by_upper[c] for c in close]))[:limit]

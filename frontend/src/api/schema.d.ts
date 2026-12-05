@@ -830,6 +830,11 @@ export interface components {
              */
             target_kind: "item" | "set";
             /**
+             * Action
+             * @enum {string}
+             */
+            action: "made" | "changed" | "deleted";
+            /**
              * Target Id
              * Format: uuid
              */

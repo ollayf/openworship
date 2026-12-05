@@ -175,10 +175,14 @@ def switch_off_all(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> 
     )
 
 
+NEW_KEY = "Your person can make a new key in Settings, Agent access, and set you up with it."
+
+
 class KeyRefused(HTTPException):
-    def __init__(self, message: str, missing: bool = False):
+    def __init__(self, message: str, missing: bool = False, told: str | None = None):
         super().__init__(401, message)
         self.missing = missing
+        self.told = told
 
 
 def check(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
@@ -188,8 +192,13 @@ def check(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
     if not SHAPE.fullmatch(secret):
         raise KeyRefused("This Agent key isn't valid or has been switched off")
     key = db.scalar(select(AgentKey).where(AgentKey.key_hash == hash_of(secret)))
-    if key is None or key.switched_off_at is not None:
+    if key is None:
         raise KeyRefused("This Agent key isn't valid or has been switched off")
+    if key.switched_off_at is not None:
+        raise KeyRefused(
+            "This Agent key isn't valid or has been switched off",
+            told=f"This Agent key has been switched off, so nothing was done. {NEW_KEY}",
+        )
     row = db.execute(
         select(Membership, Workspace, User)
         .join(Workspace, Workspace.id == Membership.workspace_id)
@@ -201,11 +210,18 @@ def check(db: Session, authorization: str | None) -> tuple[AgentKey, Access]:
         )
     ).first()
     if row is None:
-        raise KeyRefused("This Agent key's person is no longer in its workspace")
+        raise KeyRefused(
+            "This Agent key's person is no longer in its workspace",
+            told="This Agent key's person is no longer in its workspace, so nothing was done.",
+        )
     m, ws, user = row
     access = Access(user=user, workspace=ws, role=m.role)
     if not may_make(access):
-        raise KeyRefused("This Agent key's person is no longer an Owner or Admin of the group")
+        raise KeyRefused(
+            "This Agent key's person is no longer an Owner or Admin of the group",
+            told="This Agent key's person is no longer an Owner or Admin of the group, so "
+            f"nothing was done. {NEW_KEY}",
+        )
     return key, access
 
 

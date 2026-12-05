@@ -3575,6 +3575,15 @@
             ],
             "title": "Target Kind"
           },
+          "action": {
+            "type": "string",
+            "enum": [
+              "made",
+              "changed",
+              "deleted"
+            ],
+            "title": "Action"
+          },
           "target_id": {
             "type": "string",
             "format": "uuid",
@@ -3634,6 +3643,7 @@
           "workspace_name",
           "workspace_kind",
           "target_kind",
+          "action",
           "target_id",
           "target_state",
           "name",

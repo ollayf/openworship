@@ -7,6 +7,7 @@ import { ApiError, get } from "@/api/client";
 import type { PreviewView } from "@/api/types";
 import { publicItemToSet, publicLook, publicSections } from "@/lib/public-view";
 import { visibleVersions } from "@/lib/versions";
+import { sectionLabels } from "@/lib/arrangements";
 import type { Set as PhytoSet } from "@/lib/types";
 
 export const Route = createFileRoute("/preview/$token")({
@@ -98,8 +99,8 @@ function Preview() {
                 : item.kind === "scripture" || item.kind === "message"
                   ? look.scriptureTemplate
                   : item.template;
-            const arrangement = sections?.arranged[item.id];
-            const hidden = sections?.hidden[item.id];
+            const arrangement = sectionLabels(item.slides, sections?.arranged[item.id] ?? []);
+            const hidden = sectionLabels(item.slides, sections?.hidden[item.id] ?? []);
             return (
               <section key={`${item.id}-${n}`} className="mt-10" data-testid="preview-item">
                 <div className="flex flex-wrap items-baseline gap-x-3">
@@ -108,12 +109,10 @@ function Preview() {
                     {KIND[item.kind] ?? item.kind} · {item.slides.length} slides
                   </span>
                 </div>
-                {view.kind === "set" && (arrangement?.length || hidden?.length) ? (
+                {view.kind === "set" && (arrangement.length || hidden.length) ? (
                   <p className="mono mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">
-                    {arrangement?.length
-                      ? `Arrangement: ${arrangement.filter((k) => !k.startsWith("§")).join(", ")}`
-                      : ""}
-                    {hidden?.length ? ` Hidden: ${hidden.join(", ")}` : ""}
+                    {arrangement.length ? `Arrangement: ${arrangement.join(", ")}` : ""}
+                    {hidden.length ? ` Hidden: ${hidden.join(", ")}` : ""}
                   </p>
                 ) : null}
                 <ol className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

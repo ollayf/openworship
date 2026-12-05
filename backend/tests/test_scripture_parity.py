@@ -139,3 +139,67 @@ def test_references_are_split_and_read_as_the_app_reads_them():
             found.whole_chapter,
         ]
         assert shown == expected, given
+
+
+def test_a_busy_bible_service_is_tried_again_briefly(monkeypatch):
+    import pytest
+
+    from app.features.scripture import passages
+
+    pauses = []
+    monkeypatch.setattr(passages.time, "sleep", pauses.append)
+    answers = [(429, b""), (429, b"")]
+
+    def busy_then_fine(source, path, params, timeout=20):
+        return answers.pop(0) if answers else fixture_get(source, path, params)
+
+    found = fetch_passage(Fetcher(busy_then_fine), "John 3:16", "ESV")
+    assert found.reference.startswith("John 3:16") and pauses == [0.5, 1.5]
+
+    calls = []
+
+    def always_busy(source, path, params, timeout=20):
+        calls.append(path)
+        return 429, b""
+
+    pauses.clear()
+    passages.KEPT.clear()
+    with pytest.raises(passages.PassageError, match="Try again in a few seconds"):
+        fetch_passage(Fetcher(always_busy), "John 3:17", "ESV")
+    assert len(calls) == 3 and pauses == [0.5, 1.5]
+
+    calls.clear()
+    pauses.clear()
+    with pytest.raises(passages.PassageError, match="busy"):
+        fetch_passage(Fetcher(always_busy, budget=1.4), "John 3:17", "ESV")
+    assert len(calls) == 1 and pauses == []
+
+
+def test_fetched_chapters_are_kept_for_the_next_call():
+    from app.features.scripture import passages
+
+    calls = []
+
+    def counted(source, path, params, timeout=20):
+        calls.append(path)
+        return fixture_get(source, path, params)
+
+    fetch_passage(Fetcher(counted), "John 3:16", "ESV")
+    fetched = len(calls)
+    assert fetched >= 1
+    fetch_passage(Fetcher(counted), "John 3:17-18", "ESV")
+    assert len(calls) == fetched
+    for key, (at, value) in list(passages.KEPT.found.items()):
+        passages.KEPT.found[key] = (at - passages.KEEP_SECONDS - 1, value)
+    fetch_passage(Fetcher(counted), "John 3:16", "ESV")
+    assert len(calls) == 2 * fetched
+
+
+def test_at_most_so_many_chapters_are_kept():
+    from app.features.scripture import passages
+
+    kept = passages.Kept()
+    for n in range(passages.KEEP_MOST + 5):
+        kept.put(str(n), n)
+    assert len(kept.found) == passages.KEEP_MOST
+    assert kept.get("0") is None and kept.get(str(passages.KEEP_MOST + 4)) == passages.KEEP_MOST + 4
