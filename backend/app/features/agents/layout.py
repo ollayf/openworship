@@ -26,6 +26,7 @@ SMALL_BELOW = 0.85
 CROWDED_LINES = 6
 LONG_LINE_WRAPS = 2
 UNSURE_FROM = 0x0590
+BREAK_AFTER = "-\u2010\u2012\u2013\u2014\u200b"
 HARD_TO_READ = (
     "so many lines fill the screen and are hard to read from the back. 2 to 4 lines a slide "
     "read best"
@@ -89,13 +90,41 @@ def unsure(text: str) -> bool:
     return any(
         ord(c) >= UNSURE_FROM
         and unicodedata.category(c)[0] in "LM"
+        and "VARIATION SELECTOR" not in unicodedata.name(c, "")
         and unicodedata.east_asian_width(c) not in ("W", "F")
         for c in text
     )
 
 
-def too_wide(text: str, px: float) -> bool:
-    return any(text_width(word, px) > usable_width() for word in _clean(text).split())
+def _hangul(ch: str) -> bool:
+    return "\uac00" <= ch <= "\ud7a3" or "\u1100" <= ch <= "\u11ff" or "\u3130" <= ch <= "\u318f"
+
+
+def _breaks_around(ch: str, keep_all: bool) -> bool:
+    if keep_all and _hangul(ch):
+        return False
+    return unicodedata.east_asian_width(ch) in ("W", "F") or unicodedata.category(ch) == "So"
+
+
+def _runs(word: str, keep_all: bool) -> list[str]:
+    runs = [""]
+    for ch in word:
+        if _breaks_around(ch, keep_all):
+            runs += [ch, ""]
+        elif ch in BREAK_AFTER:
+            runs[-1] += ch
+            runs.append("")
+        else:
+            runs[-1] += ch
+    return runs
+
+
+def too_wide(text: str, px: float, keep_all: bool = False) -> bool:
+    return any(
+        text_width(run, px) > usable_width()
+        for word in _clean(text).split()
+        for run in _runs(word, keep_all)
+    )
 
 
 def wrapped(text: str, px: float) -> int:
@@ -133,13 +162,14 @@ def estimate(
             if i < len(shown) - 1:
                 height += STACK_GAP
     else:
+        langs = slide.get("lineLangs") or []
         for i, line in enumerate(slide.get("lines") or []):
             n = wrapped(line, text_px)
             count += n
             height += n * line_h
             if slide.get("kind") not in ("lyric", "point"):
                 continue
-            if too_wide(line, text_px):
+            if too_wide(line, text_px, i < len(langs) and langs[i] == "ko"):
                 cut_lines.append(i + 1)
             elif n >= LONG_LINE_WRAPS:
                 long_lines.append(i + 1)

@@ -1884,6 +1884,25 @@ def test_warnings_say_what_present_does_and_when_they_are_only_a_guess():
     assert said("Short", "lines") == []
 
 
+def test_only_a_run_with_no_break_is_warned_cut_off():
+    def said(line, **more):
+        return layout.warnings({"kind": "lyric", "lines": [line], **more})
+
+    cut = "can't wrap, so it will be cut off at the edges"
+    two = "Line 1 is longer than about 55 characters and will wrap onto two lines"
+    assert said("🙏" * 32) == [two]
+    assert said("😀❤️🎉" * 11) == [two]
+    assert said("耶穌愛我我知道因為聖經告訴我" * 3) == [two]
+    assert said("主" * 40, lineLangs=["zh"]) == [two]
+    assert said("well-" * 13 + "known") == [two]
+    assert cut in said("A" * 64)[0]
+    assert cut in said("1" * 64)[0]
+    assert cut in said("🙏" + "A" * 64)[0]
+    hangul = "하나님은우리의피난처시요힘이시니환난중에만날큰도움이시라" * 2
+    assert said(hangul) == [two]
+    assert cut in said(hangul, lineLangs=["ko"])[0]
+
+
 def test_a_stale_save_names_the_version_it_is_now(ada, client, lines, monkeypatch):
     from app.features.agents import changes
 

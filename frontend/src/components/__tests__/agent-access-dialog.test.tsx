@@ -335,6 +335,25 @@ describe("Agent access dialog", () => {
     ]);
   });
 
+  it("names a made or deleted thing by its title alone, not as a rename", async () => {
+    calls.listAgentChanges.mockResolvedValue([
+      change({ id: "m1", action: "made", name: "Retitled later", name_before: "First title" }),
+      change({ id: "d1", action: "deleted", name: "Back and renamed", name_before: "Old song" }),
+      change({ id: "d2", action: "deleted", name: "Purged", target_state: "gone" }),
+      change({ id: "c1", name: "Renamed by Agent", name_before: "Amazing Grace" }),
+    ]);
+    await show();
+    const names = [...part("Recent changes by Agents").querySelectorAll("li .truncate")].map(
+      (el) => el.textContent,
+    );
+    expect(names).toEqual([
+      "Retitled later",
+      "Back and renamed",
+      "Purged",
+      "Renamed by Agent (was Amazing Grace)",
+    ]);
+  });
+
   it("asks about a live Screen before undoing, then resends with force", async () => {
     calls.listAgentChanges.mockResolvedValue([change(), change({ id: "c2", name: "Sunday" })]);
     calls.undoAgentChange.mockImplementation(async (id: string, force: boolean) => {
