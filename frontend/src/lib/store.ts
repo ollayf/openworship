@@ -36,6 +36,7 @@ import {
   rememberSet,
   removeItem,
   removeSet,
+  removedSince,
   resetLibraryApi,
   saveItem,
   saveMark,
@@ -263,7 +264,12 @@ function signInChecked(): Promise<void> {
 
 function rememberHome(id: string, ref: WorkspaceRef | null) {
   if (ref) homes.set(id, ref.id);
-  else if (maybeSignedIn()) awaitingWorkspace.add(id);
+  else if (maybeSignedIn()) {
+    awaitingWorkspace.add(id);
+    void signInChecked().then(() => {
+      if (!signedIn()) awaitingWorkspace.delete(id);
+    });
+  }
 }
 
 function onlyAwaiting<T>(rec: Record<string, T>): Record<string, T> {
@@ -509,6 +515,10 @@ function applyRemote(
   const changedElsewhere: string[] = [];
   for (const item of items) {
     if (itemQueue.pending(item.id)) continue;
+    if (removedSince(item.id, mark)) {
+      delete nextSets[item.id];
+      continue;
+    }
     if (item.deleted_at) {
       delete nextSets[item.id];
       itemVersions.delete(item.id);
@@ -537,7 +547,7 @@ function applyRemote(
   }
   const sec = useGatheringSections.getState();
   for (const s of sets) {
-    if (setQueue.pending(s.id)) continue;
+    if (setQueue.pending(s.id) || removedSince(s.id, mark)) continue;
     if (savedSince(s.id, mark) && st.gatherings[s.id]) continue;
     rememberSet(s);
     nextGatherings[s.id] = setToGathering(s, ref);

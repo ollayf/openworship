@@ -13,6 +13,7 @@ from app.errors import bad_request, not_found
 from app.features.media import links
 from app.features.media.models import MediaFile
 from app.features.media.schemas import MediaOut, UsageOut
+from app.features.workspaces.models import Workspace
 from app.models_common import utcnow
 from app.settings import get_settings
 
@@ -86,11 +87,12 @@ def upload(db: Session, access: Access, data: bytes, content_type: str) -> Media
         return _out(existing)
     _check_room(db, access, len(data))
     file_id = uuid.uuid4()
-    key = f"{access.workspace.id}/{file_id}.{ALLOWED[content_type]}"
+    workspace_id = access.workspace.id
+    key = f"{workspace_id}/{file_id}.{ALLOWED[content_type]}"
     get_storage().put(key, data, content_type)
     m = MediaFile(
         id=file_id,
-        workspace_id=access.workspace.id,
+        workspace_id=workspace_id,
         storage_key=key,
         content_type=content_type,
         bytes=len(data),
@@ -98,8 +100,24 @@ def upload(db: Session, access: Access, data: bytes, content_type: str) -> Media
         created_by=access.user.id,
     )
     db.add(m)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        remove_stored(db, [key])
+        if not _still_there(db, workspace_id):
+            raise not_found("Workspace not found") from None
+        raise
     return _out(m)
+
+
+def _still_there(db: Session, workspace_id: uuid.UUID) -> bool:
+    return (
+        db.scalar(
+            select(Workspace.id).where(Workspace.id == workspace_id, Workspace.deleted_at.is_(None))
+        )
+        is not None
+    )
 
 
 def delete_by_url(db: Session, access: Access, url: str) -> None:
@@ -187,6 +205,9 @@ def serve(db: Session, key: str, expires: int, signature: str) -> tuple[str, Any
 def stored_keys(db: Session, workspace_ids: list[uuid.UUID]) -> list[str]:
     if not workspace_ids:
         return []
+    db.execute(
+        select(Workspace.id).where(Workspace.id.in_(workspace_ids)).with_for_update(of=Workspace)
+    )
     return list(
         db.scalars(select(MediaFile.storage_key).where(MediaFile.workspace_id.in_(workspace_ids)))
     )

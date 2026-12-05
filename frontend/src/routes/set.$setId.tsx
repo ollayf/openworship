@@ -27,6 +27,7 @@ import {
 } from "@/lib/media";
 import { prepareImageFile, prepareRenderedImage } from "@/lib/image-upload";
 import { useScriptureVersions } from "@/hooks/use-scripture-versions";
+import { useSecondVersionAsked } from "@/hooks/use-second-version-asked";
 import { audienceLabel, useSetAudience } from "@/hooks/use-set-audience";
 import { languagesOfVersions, visibleVersions } from "@/lib/versions";
 import { searchSongs, preloadSongs, parseQuery, songPreview, type SongResult } from "@/lib/songs";
@@ -2508,6 +2509,15 @@ function Importers({
     manualText2,
     setManualText2,
   } = scripture;
+  useSecondVersionAsked({
+    settingsOpen,
+    pickerOpen: version2Open,
+    setPickerOpen: setVersion2Open,
+    twoVersions: scripture.twoVersions,
+    second: translation2,
+    busy,
+    switchOff: () => scripture.setTwoVersions(false),
+  });
 
   // Late hydration (song): on a direct URL load Dexie may not have populated
   // the store yet, so the lazy initializer above saw no slides. Reconstruct

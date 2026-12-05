@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { AgentChangeOut, AgentKeyMade, AgentKeyOut, GroupAgentKeyOut } from "@/api/types";
 import { ApiError } from "@/api/client";
 import {
@@ -72,6 +78,50 @@ function KeyRow({
   );
 }
 
+type Switching = AgentKeyOut & { person_name?: string };
+
+function SwitchOffConfirm({
+  k,
+  onConfirm,
+  onCancel,
+}: {
+  k: Switching | null;
+  onConfirm: (k: Switching) => void;
+  onCancel: () => void;
+}) {
+  const named = k ? `“${k.name || k.hint}”` : "";
+  return (
+    <AlertDialog open={k !== null} onOpenChange={(o) => !o && onCancel()}>
+      <AlertDialogContent className="gap-0 rounded-3xl p-8">
+        <AlertDialogTitle className="text-2xl font-normal leading-tight">
+          Switch off this key?
+        </AlertDialogTitle>
+        <AlertDialogDescription className="mt-4 text-base text-foreground text-pretty">
+          {k?.person_name ? `${k.person_name}'s key ${named}` : `The key ${named}`} stops working at
+          once, and the agent using it can no longer change anything. A switched-off key can&apos;t
+          be switched on again: a new key is needed.
+        </AlertDialogDescription>
+        <div className="mt-8 flex gap-3">
+          <button
+            type="button"
+            onClick={() => k && onConfirm(k)}
+            className="mono uppercase flex-1 rounded-full bg-[var(--brand-red)] py-2 text-sm text-[var(--brand-white)] transition hover:opacity-90"
+          >
+            Switch off
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="mono uppercase flex-1 rounded-full border border-foreground bg-transparent py-2 text-sm transition hover:bg-foreground hover:text-background"
+          >
+            Cancel
+          </button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function changeState(c: AgentChangeOut): string | null {
   if (c.undone_at) return "Undone";
   if (c.target_state === "deleted") return "In Recently deleted";
@@ -129,6 +179,7 @@ export function AgentAccessDialog({
   const [workspaceId, setWorkspaceId] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<Switching | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<AgentKeyMade | null>(null);
   const [client, setClient] = useState<Client>("claude-code");
@@ -193,6 +244,7 @@ export function AgentAccessDialog({
   };
 
   const switchOff = async (key: AgentKeyOut) => {
+    setSwitching(null);
     setBusy(key.id);
     setError(null);
     try {
@@ -233,7 +285,7 @@ export function AgentAccessDialog({
     setBusy("more");
     setChangeError(null);
     try {
-      const found = await listAgentChanges(last.created_at);
+      const found = await listAgentChanges({ created_at: last.created_at, id: last.id });
       setChanges((prev) => {
         const known = new Set((prev ?? []).map((c) => c.id));
         return [...(prev ?? []), ...found.filter((c) => !known.has(c.id))];
@@ -282,7 +334,7 @@ export function AgentAccessDialog({
                   tail={lastUsedLabel(k.last_used_at)}
                   busy={busy === k.id}
                   disabled={busy !== null}
-                  onSwitchOff={() => switchOff(k)}
+                  onSwitchOff={() => setSwitching(k)}
                 />
               ))}
             </ul>
@@ -396,7 +448,7 @@ export function AgentAccessDialog({
                         tail={`${madeLabel(k.created_at)} · ${lastUsedLabel(k.last_used_at)}`}
                         busy={busy === k.id}
                         disabled={busy !== null}
-                        onSwitchOff={() => switchOff(k)}
+                        onSwitchOff={() => setSwitching(k)}
                       />
                     ))}
                   </ul>
@@ -488,6 +540,7 @@ export function AgentAccessDialog({
             )}
           </div>
         </div>
+        <SwitchOffConfirm k={switching} onConfirm={switchOff} onCancel={() => setSwitching(null)} />
       </DialogContent>
     </Dialog>
   );

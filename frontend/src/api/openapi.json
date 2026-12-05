@@ -3323,6 +3323,23 @@
             }
           },
           {
+            "name": "last_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Id"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,

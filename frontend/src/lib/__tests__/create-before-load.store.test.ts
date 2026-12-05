@@ -98,6 +98,23 @@ describe("creating before the library has loaded", () => {
     expect(api.sets.has(gid)).toBe(true);
   });
 
+  it("does not save what was made during a sign-in check that ended signed out", async () => {
+    const { useLibrary, useAuthStore, flushPushes } = await open({ signedIn: false });
+    expect(useAuthStore.getState().isLoading).toBe(true);
+    const during = useLibrary.getState().createSet(scripture("During"));
+    const duringSet = useLibrary.getState().createGathering("During");
+    useAuthStore.getState().setSession(null);
+    await new Promise((r) => setTimeout(r, 20));
+    const after = useLibrary.getState().createSet(scripture("After"));
+    useAuthStore.getState().setSession(session);
+    await useLibrary.getState().loadFromDb();
+    await flushPushes();
+    expect(api.items.has(after)).toBe(false);
+    expect(api.items.has(during)).toBe(false);
+    expect(api.sets.has(duringSet)).toBe(false);
+    expect(posts(/\/(items|sets)$/)).toHaveLength(0);
+  });
+
   it("saves into the Group that is open when the page loads", async () => {
     localStorage.clear();
     vi.resetModules();
@@ -189,6 +206,72 @@ describe("creating before the library has loaded", () => {
     expect(api.items.get(id)?.title).toBe("Psalm 24");
     expect(api.sets.get(gid)?.title).toBe("Pentecost");
     expect(useNotices.getState().notices).toHaveLength(0);
+  });
+});
+
+describe("deleting while a refresh is on its way", () => {
+  beforeEach(() => localStorage.clear());
+
+  const refreshHeld = async (useLibrary: Awaited<ReturnType<typeof open>>["useLibrary"]) => {
+    const release = api.holdAfterRead(/^\/workspaces\/[^/]+\/(items|sets)$/);
+    const before = api.calls.length;
+    const refreshing = useLibrary.getState().refreshLibrary();
+    await vi.waitFor(() =>
+      expect(api.calls.slice(before).filter((c) => /\/(items|sets)$/.test(c.path))).toHaveLength(2),
+    );
+    return { release, refreshing };
+  };
+
+  it("keeps an Item and a Set deleted when the refresh read them before the delete", async () => {
+    const { useLibrary, flushPushes } = await open();
+    await useLibrary.getState().loadFromDb();
+    const id = useLibrary.getState().createSet(scripture());
+    const gid = useLibrary.getState().createGathering("Sunday");
+    await flushPushes();
+    const { release, refreshing } = await refreshHeld(useLibrary);
+    await useLibrary.getState().deleteSets([id]);
+    useLibrary.getState().deleteGathering(gid);
+    await vi.waitFor(() => expect(api.sets.has(gid)).toBe(false));
+    expect(api.items.has(id)).toBe(false);
+    release();
+    await refreshing;
+    expect(useLibrary.getState().sets[id]).toBeUndefined();
+    expect(useLibrary.getState().order).not.toContain(id);
+    expect(useLibrary.getState().gatherings[gid]).toBeUndefined();
+    expect(useLibrary.getState().gatheringOrder).not.toContain(gid);
+  });
+
+  it("keeps an Item and a Set deleted while their delete is still on its way", async () => {
+    const { useLibrary, flushPushes } = await open();
+    await useLibrary.getState().loadFromDb();
+    const id = useLibrary.getState().createSet(scripture());
+    const gid = useLibrary.getState().createGathering("Sunday");
+    await flushPushes();
+    const { release, refreshing } = await refreshHeld(useLibrary);
+    const holdDelete = api.hold("DELETE", /^\/(items|sets)\//);
+    const deleting = useLibrary.getState().deleteSets([id]);
+    useLibrary.getState().deleteGathering(gid);
+    await vi.waitFor(() => expect(api.calls.filter((c) => c.method === "DELETE")).toHaveLength(2));
+    release();
+    await refreshing;
+    expect(useLibrary.getState().sets[id]).toBeUndefined();
+    expect(useLibrary.getState().gatherings[gid]).toBeUndefined();
+    holdDelete();
+    await deleting;
+    await useLibrary.getState().loadFromDb();
+    expect(useLibrary.getState().sets[id]).toBeUndefined();
+    expect(useLibrary.getState().gatherings[gid]).toBeUndefined();
+  });
+
+  it("brings an Item back when its delete fails", async () => {
+    const { useLibrary, flushPushes } = await open();
+    await useLibrary.getState().loadFromDb();
+    const id = useLibrary.getState().createSet(scripture());
+    await flushPushes();
+    api.failNext(400, "No");
+    await useLibrary.getState().deleteSets([id]);
+    expect(api.items.has(id)).toBe(true);
+    expect(useLibrary.getState().sets[id]).toBeDefined();
   });
 });
 

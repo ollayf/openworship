@@ -45,8 +45,9 @@ def list_changes(
     workspace_id: uuid.UUID | None = None,
     before: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=changes.MAX_PAGE)] = changes.PAGE,
+    last_id: uuid.UUID | None = None,
 ) -> list[AgentChangeOut]:
-    return changes.recent(db, user, workspace_id, before, limit)
+    return changes.recent(db, user, workspace_id, before, limit, last_id)
 
 
 @router.post("/agent-changes/{change_id}/undo", response_model=AgentChangeOut)

@@ -593,6 +593,35 @@ def test_the_list_comes_in_pages_and_never_loads_the_kept_copies(ada, client):
     assert listing and all("agent_changes.before" not in s for s in listing)
 
 
+def test_changes_made_at_the_same_moment_are_not_lost_at_a_page_edge(ada, client):
+    item = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
+    agent_for(ada, client).ok("update_item", id=item["id"], version=1, title="First")
+    sql(
+        "insert into agent_changes (id, workspace_id, user_id, agent_key_id, target_kind, "
+        "target_id, name_before, before, version_after, created_at) "
+        "select gen_random_uuid(), workspace_id, user_id, agent_key_id, target_kind, "
+        "gen_random_uuid(), 'Row ' || n, before, version_after, created_at "
+        "from agent_changes, generate_series(1, 6) n"
+    )
+    every = {c["id"] for c in changes(ada)}
+    assert len(every) == 7
+
+    seen: list[str] = []
+    page = ada.get("/api/agent-changes", params={"limit": 2}).json()
+    while page:
+        seen += [c["id"] for c in page]
+        last = page[-1]
+        page = ada.get(
+            "/api/agent-changes",
+            params={"limit": 2, "before": last["created_at"], "last_id": last["id"]},
+        ).json()
+    assert len(seen) == len(set(seen)) == 7 and set(seen) == every
+
+    old_client = ada.get("/api/agent-changes", params={"before": last["created_at"]}).json()
+    assert old_client == []
+    assert ada.get("/api/agent-changes", params={"last_id": "x"}).status_code == 422
+
+
 def test_a_change_survives_its_person_deleting_their_account(ada, ben, client):
     g = group_with(ada, ben, "admin")
     item = ada.post(f"/api/workspaces/{g}/items", json=song()).json()
