@@ -293,14 +293,26 @@ def version_list(readable: Readable, language: str | None) -> str:
     head = f"Versions that load here in {wanted}" + (":" if here else ": none.")
     lines = [head, *(f"  {line}" for line in here)]
     if counts:
-        others = ", ".join(f"{k} ({n})" for k, n in sorted(counts.items()))
         lines.append(
-            f"Other languages here: {others}. Call guide with topic scripture and language "
-            '(such as "es") to list one.'
+            f"Versions in {len(counts)} other languages load here too. Call guide with topic "
+            'scripture and language (a code such as "es", "zh" or "pt") to list one.'
         )
     if not readable:
         lines.append(NO_YOUVERSION)
     return "\n".join(lines)
+
+
+def listed(readable: Readable, language: str | None) -> list[dict[str, Any]]:
+    wanted = (language or "en").split("-")[0].lower()
+    return [
+        {
+            "version": versions.send_as(v),
+            "name": versions.title_of(v),
+            "youversion": v.key if v.yv_id else None,
+        }
+        for v in versions.working(readable)
+        if versions.language(v).lower() == wanted
+    ]
 
 
 def rules(name: str, readable: Readable = None, language: str | None = None) -> str:
@@ -318,6 +330,7 @@ def topic(name: str, readable: Readable = None, language: str | None = None) -> 
         out["versions"] = versions.without_youversion() + [
             versions.yv_key(i) for i in sorted(readable or ())
         ]
+        out["version_list"] = listed(readable, language)
     if name == "message":
         out["passage_entry"] = PASSAGE_ENTRY
     if name in DEFINITIONS:
@@ -338,7 +351,9 @@ def render(
             "kinds": {k: {"slide_kinds": sorted(DEFINITIONS[k][1])} for k in DEFINITIONS},
             "examples": EXAMPLES,
         }
-        text = overview() + "\nExamples (arguments to create_item / create_set):\n"
+        text = overview() + "\nSlide kinds of each Item kind:\n"
+        text += "".join(f"  {k}: {', '.join(v['slide_kinds'])}\n" for k, v in data["kinds"].items())
+        text += "Examples (arguments to create_item / create_set):\n"
         text += json.dumps(EXAMPLES, indent=1, ensure_ascii=False)
         return text, data
     data = topic(name, readable, language)
@@ -350,7 +365,16 @@ def render(
             data["example_languages"], indent=1, ensure_ascii=False
         )
         text += "\n"
+    if "passage_entry" in data:
+        text += "\nA passage entry:\n" + json.dumps(
+            data["passage_entry"], indent=1, ensure_ascii=False
+        )
+        text += "\n"
     shown = data.get("content_shape", {})
+    if shown and "json_schema" not in shown:
+        text += (
+            f"\nSlide kinds: {', '.join(shown['slide_kinds'])}. Content format {shown['format']}.\n"
+        )
     if "json_schema" in shown:
         checked = (
             'after its {"passage"} placeholders are replaced, the content'
@@ -358,7 +382,8 @@ def render(
             else "the content"
         )
         text += (
-            f"\nAllowed slide kinds: {', '.join(shown['slide_kinds'])}.\n"
+            f"\nAllowed slide kinds: {', '.join(shown['slide_kinds'])}. Content format "
+            f"{shown['format']}.\n"
             f"The fields a {name} uses, as JSON Schema (the server checks that {checked} has "
             "the stored shape; other fields view shows may be sent back unchanged):\n"
             + json.dumps(shown["json_schema"], ensure_ascii=False)

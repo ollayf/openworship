@@ -421,7 +421,8 @@ def test_the_scripture_guide_lists_only_versions_that_work_here(ada, client, lin
     assert "isn't set up on this server" in error["message"]
     assert error["message"].endswith(
         "The app can't use NIV either for now, so there is nothing for your person to add "
-        "there. Versions that load here: NLT, ESV, NRSVCE, NKJV, KJV."
+        "there. Versions that load here: ESV, NKJV, NLT, KJV, NRSVCE. More are listed in guide "
+        "topic scripture."
     )
 
     monkeypatch.setattr(scripture_service, "readable_youversion", lambda: frozenset({111, 12}))
@@ -1721,7 +1722,7 @@ def test_the_guide_lists_the_versions_that_load_with_their_names(ada, client, li
     text = agent.call("guide", topic="scripture")["content"][0]["text"]
     assert "  ESV: English Standard Version\n" in text
     assert "  ASV: American Standard Version (YouVersion yv:12)" in text
-    assert "CSBS" not in text and "Other languages here:" in text and "zh (" in text
+    assert "CSBS" not in text and "other languages load here too" in text and "zh (" not in text
     chinese = agent.call("guide", topic="scripture", language="zh")["content"][0]["text"]
     assert "Versions that load here in zh:" in chinese and "yv:43" in chinese
     assert "  ESV:" not in chinese
@@ -1881,3 +1882,160 @@ def test_warnings_say_what_present_does_and_when_they_are_only_a_guess():
         "Lines 1, 2, 3 and 4 are longer than about 55 characters and will wrap onto two lines"
     )
     assert said("Short", "lines") == []
+
+
+def test_a_stale_save_names_the_version_it_is_now(ada, client, lines, monkeypatch):
+    from app.features.agents import changes
+
+    agent = agent_for(ada, client)
+    item = agent.ok("create_item", kind="song", title="S", content=song()["content"])
+    made = agent.ok("create_set", title="Set", items=[{"item_id": item["id"]}])
+    keep_set = changes.keep_set
+    entries = [{"item_id": item["id"]}]
+
+    def person_saves_first(db, access, key, s):
+        body = {"title": "By the person", "entries": entries, "version": 1}
+        assert ada.put(f"/api/sets/{made['id']}", json=body).status_code == 200
+        return keep_set(db, access, key, s)
+
+    monkeypatch.setattr(changes, "keep_set", person_saves_first)
+    error = agent.refused("update_set", id=made["id"], version=1, title="By the Agent")
+    assert error["kind"] == "conflict" and "It is now version 2:" in error["message"]
+    monkeypatch.setattr(changes, "keep_set", keep_set)
+    error = agent.refused("update_set", id=made["id"], version=1, title="Again")
+    assert "It is now version 2:" in error["message"]
+    error = agent.refused("update_item", id=item["id"], version=4, title="Again")
+    assert "It is now version 1:" in error["message"]
+
+
+def both(result, *facts):
+    text = "\n".join(c["text"] for c in result["content"])
+    data = json.dumps(result["structuredContent"], ensure_ascii=False)
+    for fact in facts:
+        fact = str(fact)
+        assert fact in text, f"{fact!r} is not in the text"
+        assert fact in data, f"{fact!r} is not in structuredContent"
+
+
+def test_text_and_structured_content_each_hold_what_a_client_needs(ada, client, lines, monkeypatch):
+    from fastapi import HTTPException
+
+    from app.features.agents import changes, tools
+
+    monkeypatch.setattr(scripture_service, "readable_youversion", lambda: frozenset({12}))
+    agent = agent_for(ada, client)
+
+    both(agent.call("guide"), "An Item is a titled sequence", "lyric", "pointType")
+    both(
+        agent.call("guide", topic="scripture"),
+        "English Standard Version",
+        "American Standard Version",
+        "yv:12",
+        "other languages load here too",
+    )
+    both(agent.call("guide", topic="message"), "John 3:16-17", "fetched by the server")
+    both(agent.call("guide", topic="media"), "image", "video")
+    both(agent.call("guide", topic="set"), "hidden_sections hides a section")
+
+    lyric = {"id": "a", "kind": "lyric", "section": "Verse 1", "lines": ["Amazing grace"]}
+    crowded = {"id": "b", "kind": "lyric", "section": "Chorus", "lines": ["L"] * 9}
+    content = {"slides": [lyric, crowded], "template": {"fontScale": 0.8}}
+    made = agent.call("create_item", kind="song", title="Grace", content=content)
+    data = made["structuredContent"]
+    warning = layout.warnings(crowded)[0]
+    both(made, data["id"], "Grace", warning, "content.template is kept", tools.VIEW_ITEM)
+
+    view = agent.call("view", id=data["id"])
+    shown = view["structuredContent"]
+    assert shown["item"]["content"]["slides"][0]["lines"] == ["Amazing grace"]
+    assert shown["slides"][0]["words"] == "Amazing grace"
+    both(view, data["id"], "Amazing grace", "Verse 1#0", "Chorus#0", warning, shown["preview_url"])
+    both(view, '"lines"', '"section"')
+
+    updated = agent.call("update_item", id=data["id"], version=1, title="Grace 2")
+    both(updated, "Grace 2", changes.KEPT)
+
+    other = agent.ok("create_item", kind="song", title="Other", content=song()["content"])
+    made_set = agent.call(
+        "create_set",
+        title="Sunday",
+        items=[{"item_id": data["id"], "arrangement": ["Chorus#0", "Verse 1#0"]}],
+    )
+    set_id = made_set["structuredContent"]["id"]
+    both(made_set, set_id, data["id"], tools.VIEW_SET)
+    updated_set = agent.call(
+        "update_set",
+        id=set_id,
+        version=1,
+        items=[
+            {"item_id": data["id"], "arrangement": ["Chorus#0", "Verse 1#0"]},
+            {"item_id": other["id"]},
+        ],
+    )
+    both(updated_set, other["id"], changes.KEPT)
+
+    monkeypatch.setattr(tools, "SET_VIEW_CHARS", 10)
+    seen = agent.call("view", id=set_id)
+    both(
+        seen,
+        set_id,
+        data["id"],
+        warning,
+        seen["structuredContent"]["preview_url"],
+        tools.READ_ITEM,
+        "call view with this id and start 2",
+    )
+    assert "arrangement Chorus#0, Verse 1#0" in seen["content"][0]["text"]
+    assert seen["structuredContent"]["entries"][0]["arrangement"] == ["Chorus#0", "Verse 1#0"]
+    monkeypatch.setattr(tools, "LIST_CHARS", 300)
+    listed = agent.call("view")
+    both(listed, set_id, "Sunday", "search to narrow it")
+
+    gone = agent.call("delete_item", id=other["id"])
+    both(gone, other["id"], "Sunday", set_id, tools.RESTORE)
+    both(agent.call("delete_set", id=set_id), set_id, tools.RESTORE)
+
+    refused = agent.call(
+        "create_item", kind="scripture", scripture={"references": ["John 3:16"], "versions": ["X"]}
+    )
+    both(refused, "Unknown version 'X'", "scripture.versions.0")
+    assert refused["isError"] is True
+
+    def limit(call):
+        raise HTTPException(429, {"message": "Too many calls", "retry_after": 42})
+
+    monkeypatch.setattr(usage, "check", limit)
+    both(agent.call("view"), "Wait 42 seconds", "nothing was done")
+    monkeypatch.setattr(usage, "check", lambda call: None)
+
+    made_key = make_key(ada, ada.personal).json()
+    off = Agent(client, made_key["secret"])
+    ada.delete(f"/api/agent-keys/{made_key['id']}")
+    both(off.call("view"), "has been switched off, so nothing was done")
+
+
+def test_a_long_items_view_is_about_as_large_as_its_content(ada, client, lines):
+    from app.features.agents import tools
+
+    slides = [
+        {
+            "id": f"s{k}",
+            "kind": "lyric",
+            "section": ["Verse 1", "Chorus"][k % 2],
+            "lines": ["Holy holy holy Lord God almighty", "Early in the morning"] * 2,
+        }
+        for k in range(200)
+    ]
+    slides[7]["lines"] = ["L"] * 9
+    agent = agent_for(ada, client)
+    made = agent.ok("create_item", kind="song", title="Long", content={"slides": slides})
+    view = agent.call("view", id=made["id"])
+    data = view["structuredContent"]
+    whole = len(json.dumps(data["item"], ensure_ascii=False))
+    assert whole > tools.LONG_ITEM_CHARS
+    assert data["item"]["content"]["slides"] == agent.item(made["id"])["content"]["slides"]
+    assert len(data["item"]["content"]["slides"]) == 200
+    both(view, tools.LONG_ITEM, "Early in the morning", layout.warnings(slides[7])[0])
+    assert [s["n"] for s in data["slides"]] == [8] and data["slides_with_warnings"] == 1
+    assert len(view["content"][0]["text"]) < whole + 4_000
+    assert len(json.dumps(data, ensure_ascii=False)) < whole + 4_000

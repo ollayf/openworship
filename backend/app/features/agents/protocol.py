@@ -189,9 +189,8 @@ def _call_tool(db: Session, key_auth: str | None, params: dict[str, Any], size: 
     except tools.ToolError as exc:
         db.rollback()
         _record(call, started, size, "error", exc.kind, exc.log_message, exc.log_field)
-        return _tool_error(
-            exc.message, {"kind": exc.kind, "message": exc.message, "field": exc.field}
-        )
+        said = f"{exc.message} (field: {exc.field})" if exc.field else exc.message
+        return _tool_error(said, {"kind": exc.kind, "message": exc.message, "field": exc.field})
     except HTTPException as exc:
         db.rollback()
         error = tools._http(exc)

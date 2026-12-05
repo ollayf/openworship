@@ -151,6 +151,9 @@ def _works(version: Version, readable: frozenset[int] | None) -> bool:
     return version.yv_id is None or version.yv_id in (readable or ())
 
 
+EVERYDAY = ("ESV", "NKJV", "NLT", "KJV", "BSB")
+
+
 def nearby(key: str, readable: frozenset[int] | None, limit: int = 5) -> list[str]:
     wanted = info(key)
     tag = wanted.tag if wanted else "en"
@@ -158,10 +161,14 @@ def nearby(key: str, readable: frozenset[int] | None, limit: int = 5) -> list[st
     found: list[Version] = []
     for test in (lambda v: v.tag == tag, lambda v: v.tag.split("-")[0] == base):
         found += [v for v in BY_KEY.values() if test(v) and v not in found]
+    first = [resolve(a) for a in EVERYDAY] if base == "en" else []
     usable = [
         v.abbr
-        for v in found
-        if v.key != canonical(key) and _works(v, readable) and resolve(v.abbr) == v
+        for v in [*first, *found]
+        if v is not None
+        and v.key != canonical(key)
+        and _works(v, readable)
+        and resolve(v.abbr) == v
     ]
     return list(dict.fromkeys(usable + examples(readable)))[:limit]
 
