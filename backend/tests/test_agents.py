@@ -192,6 +192,8 @@ def test_a_switched_off_key_is_refused(ada, client, lines):
     ada.delete(f"/api/agent-keys/{made['id']}")
     told = agent.call("view")
     assert told["isError"] is True and told["structuredContent"]["error"]["kind"] == "switched_off"
+    assert told["structuredContent"]["error"]["status"] == 401
+    assert told["structuredContent"]["error"]["code"] == "key_switched_off"
     assert told["content"][0]["text"] == (
         "This Agent key has been switched off, so nothing was done. Your person can make a new "
         "key in Settings, Agent access, and set you up with it."
@@ -320,7 +322,14 @@ def test_the_guides_examples_are_accepted(ada, client, lines):
     from app.features.items import content
 
     agent = agent_for(ada, client)
-    assert set(guide.EXAMPLES) == {"song", "song_languages", "scripture", "message", "set"}
+    assert set(guide.EXAMPLES) == {
+        "song",
+        "song_languages",
+        "scripture",
+        "message",
+        "set",
+        "set_link",
+    }
     two = agent.ok("create_item", **guide.EXAMPLES["song_languages"])
     content.check("song", ada.get(f"/api/items/{two['id']}").json()["content"])
     made = [agent.ok("create_item", **guide.EXAMPLES[k]) for k in ("song", "scripture", "message")]
@@ -329,7 +338,10 @@ def test_the_guides_examples_are_accepted(ada, client, lines):
     example["items"] = [
         {**e, "item_id": m["id"]} for e, m in zip(example["items"], made, strict=True)
     ]
-    assert agent.ok("create_set", **example)["items"] == [m["id"] for m in made]
+    made_set = agent.ok("create_set", **example)
+    assert made_set["items"] == [m["id"] for m in made]
+    switch = {**guide.EXAMPLES["set_link"], "id": made_set["id"], "version": made_set["version"]}
+    assert agent.ok("update_set", **switch)["set_link"]["on"] is True
     for kind, m in zip(("song", "scripture", "message"), made, strict=True):
         content.check(kind, ada.get(f"/api/items/{m['id']}").json()["content"])
 
@@ -800,6 +812,8 @@ def test_a_refused_call_runs_nothing_and_says_when_to_retry(ada, client, monkeyp
     assert told["isError"] is True
     assert told["structuredContent"]["error"]["kind"] == "limited"
     assert told["structuredContent"]["error"]["retry_after"] == 120
+    assert told["structuredContent"]["error"]["status"] == 429
+    assert told["structuredContent"]["error"]["code"] == "rate_limited"
     assert told["content"][0]["text"] == (
         "Too many calls, so nothing was done. Wait 120 seconds, then try again: "
         "calling again sooner is refused too."
@@ -1437,7 +1451,9 @@ def test_listing_reads_only_what_it_shows(ada, client, lines, monkeypatch):
     assert "Sets (3):" in said and "Items (2):" in said
     assert "Listed 1 of 3 sets and 1 of 2 items: search to narrow it." in said
     assert not any("items.search_plain" in s and "SELECT" in s.split("WHERE")[0] for s in ran)
-    assert not any("set_links" in s or "FROM set_entries WHERE" in s for s in ran)
+    assert not any(s.lstrip().startswith("SELECT set_links") for s in ran)
+    assert sum("set_links" in s for s in ran) == 1
+    assert not any("FROM set_entries WHERE" in s for s in ran)
     listing = [s for s in ran if "FROM items" in s or "FROM sets" in s]
     assert sum("LIMIT" in s for s in listing) == 2
 
@@ -1992,6 +2008,9 @@ def test_text_and_structured_content_each_hold_what_a_client_needs(ada, client, 
         ],
     )
     both(updated_set, other["id"], changes.KEPT)
+    linked = agent.call("update_set", id=set_id, version=2, set_link="on")
+    follow_url = linked["structuredContent"]["set_link"]["url"]
+    both(linked, set_id, follow_url, tools.SET_LINK_READS)
 
     monkeypatch.setattr(tools, "SET_VIEW_CHARS", 10)
     seen = agent.call("view", id=set_id)
@@ -2001,6 +2020,8 @@ def test_text_and_structured_content_each_hold_what_a_client_needs(ada, client, 
         data["id"],
         warning,
         seen["structuredContent"]["preview_url"],
+        follow_url,
+        tools.SET_LINK_READS,
         tools.READ_ITEM,
         "call view with this id and start 2",
     )
@@ -2009,6 +2030,12 @@ def test_text_and_structured_content_each_hold_what_a_client_needs(ada, client, 
     monkeypatch.setattr(tools, "LIST_CHARS", 300)
     listed = agent.call("view")
     both(listed, set_id, "Sunday", "search to narrow it")
+
+    assert "Set link on" in listed["content"][0]["text"]
+    assert listed["structuredContent"]["sets"][0]["set_link"] is True
+    unlinked = agent.call("update_set", id=set_id, version=2, set_link="off")
+    both(unlinked, set_id, tools.SET_LINK_ENDED)
+    assert "Set link off." in agent.call("view", id=set_id)["content"][0]["text"]
 
     gone = agent.call("delete_item", id=other["id"])
     both(gone, other["id"], "Sunday", set_id, tools.RESTORE)
@@ -2031,6 +2058,93 @@ def test_text_and_structured_content_each_hold_what_a_client_needs(ada, client, 
     off = Agent(client, made_key["secret"])
     ada.delete(f"/api/agent-keys/{made_key['id']}")
     both(off.call("view"), "has been switched off, so nothing was done")
+
+
+def test_an_agent_switches_a_set_link_on_and_off(ada, ben, client, lines):
+    from app.features.agents import tools
+
+    agent = agent_for(ada, client)
+    item = agent.ok("create_item", kind="song", title="Holy", content=song()["content"])
+    made = agent.ok("create_set", title="Sunday", items=[{"item_id": item["id"]}], set_link="on")
+    link = made["set_link"]
+    assert link["on"] is True and link["switched"] is True
+    code = link["url"].rsplit("/follow/", 1)[1]
+    assert ada.get(f"/api/sets/{made['id']}").json()["link"]["code"] == code
+    followed = client.get(f"/api/public/follow/{code}")
+    assert followed.status_code == 200 and followed.json()["set"]["title"] == "Sunday"
+
+    again = agent.ok("update_set", id=made["id"], version=1, set_link="on")
+    assert again["set_link"] == {**link, "switched": False}
+    assert again["version"] == 1
+    stale = agent.refused("update_set", id=made["id"], version=7, set_link="off")
+    assert stale["kind"] == "conflict" and stale["field"] == "version"
+    assert stale["message"] == tools.STALE_SET.format(now=1)
+
+    def rows():
+        listed = ada.get(f"/api/agent-changes?workspace_id={ada.personal}").json()
+        return [(c["action"], c["set_link_on"]) for c in listed if c["target_id"] == made["id"]]
+
+    assert rows() == [("link_on", True), ("made", False)]
+    switched_on = ada.get(f"/api/agent-changes?workspace_id={ada.personal}").json()[0]
+    undo = ada.post(f"/api/agent-changes/{switched_on['id']}/undo")
+    assert undo.status_code == 400 and "nothing to undo" in undo.json()["detail"]
+
+    off = agent.ok("update_set", id=made["id"], version=1, set_link="off")
+    assert off["set_link"]["on"] is False and off["set_link"]["switched"] is True
+    assert off["version"] == 1 and ada.get(f"/api/sets/{made['id']}").json()["version"] == 1
+    gone = client.get(f"/api/public/follow/{code}")
+    assert gone.status_code == 404 and gone.json()["detail"] == "This set link is switched off"
+    assert rows() == [("link_off", False), ("link_on", False), ("made", False)]
+    assert agent.ok("update_set", id=made["id"], version=1, set_link="off")["set_link"] == {
+        "on": False,
+        "url": None,
+        "switched": False,
+    }
+
+    agent.ok("update_set", id=made["id"], version=1, set_link="on")
+    assert ada.put(f"/api/sets/{made['id']}/link?replace=true").status_code == 200
+    assert rows()[0] == ("link_on", False)
+
+    saved = agent.ok("update_set", id=made["id"], version=1, title="Monday", set_link="off")
+    assert saved["version"] == 2 and saved["set_link"]["switched"] is True
+    assert [a for a, _ in rows()][:2] == ["link_off", "changed"]
+
+    theirs = ben.post(f"/api/workspaces/{ben.personal}/sets", json={"title": "Ben's"}).json()
+    refused = agent.refused("update_set", id=theirs["id"], version=1, set_link="on")
+    assert refused["kind"] == "not_found"
+    assert ben.get(f"/api/sets/{theirs['id']}").json()["link"] is None
+
+
+def test_a_live_set_keeps_its_set_link(ada, client, lines):
+    from app.features.agents import guide, tools
+
+    agent = agent_for(ada, client)
+    item = agent.ok("create_item", kind="song", title="Holy", content=song()["content"])
+    made = agent.ok("create_set", title="Sunday", items=[{"item_id": item["id"]}], set_link="on")
+    code = made["set_link"]["url"].rsplit("/follow/", 1)[1]
+    live = ada.post(f"/api/sets/{made['id']}/live").json()
+
+    for more in ({}, {"title": "Monday"}):
+        result = agent.call("update_set", id=made["id"], version=1, set_link="off", **more)
+        error = result["structuredContent"]["error"]
+        assert result["isError"] is True
+        assert error["kind"] == "conflict" and error["field"] == "set_link"
+        assert error["message"] == tools.LIVE_LINK
+        assert tools.LIVE_LINK in result["content"][0]["text"]
+    shown = ada.get(f"/api/sets/{made['id']}").json()
+    assert shown["title"] == "Sunday" and shown["version"] == 1
+    assert shown["link"]["code"] == code
+    assert client.get(f"/api/public/follow/{code}").status_code == 200
+    listed = ada.get(f"/api/agent-changes?workspace_id={ada.personal}").json()
+    assert [c["action"] for c in listed if c["target_id"] == made["id"]] == ["link_on", "made"]
+    assert agent.ok("update_set", id=made["id"], version=1, set_link="on")["set_link"]["on"]
+    assert 'set_link "off" is refused' in guide.render("set")[0]
+
+    assert ada.delete(f"/api/sets/{made['id']}/link").status_code == 204
+    assert client.get(f"/api/public/follow/{code}").status_code == 404
+    ada.post(f"/api/live/{live['id']}/end")
+    agent.ok("update_set", id=made["id"], version=1, set_link="on")
+    assert agent.ok("update_set", id=made["id"], version=1, set_link="off")["set_link"]["switched"]
 
 
 def test_a_long_items_view_is_about_as_large_as_its_content(ada, client, lines):

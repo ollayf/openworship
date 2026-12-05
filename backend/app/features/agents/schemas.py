@@ -36,7 +36,7 @@ class AgentChangeOut(BaseModel):
     workspace_name: str
     workspace_kind: Literal["personal", "group"]
     target_kind: Literal["item", "set"]
-    action: Literal["made", "changed", "deleted"]
+    action: Literal["made", "changed", "deleted", "link_on", "link_off"]
     target_id: uuid.UUID
     target_state: Literal["present", "deleted", "gone"]
     name: str
@@ -46,3 +46,4 @@ class AgentChangeOut(BaseModel):
     mine: bool
     created_at: datetime
     undone_at: datetime | None
+    set_link_on: bool = False
