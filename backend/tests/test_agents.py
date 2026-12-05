@@ -195,9 +195,11 @@ def test_a_switched_off_key_is_refused(ada, client, lines):
     assert told["structuredContent"]["error"]["status"] == 401
     assert told["structuredContent"]["error"]["code"] == "key_switched_off"
     assert told["content"][0]["text"] == (
-        "This Agent key has been switched off, so nothing was done. Your person can make a new "
-        "key in Settings, Agent access, and set you up with it."
+        "Refused (401, Agent key switched off). This Agent key has been switched off, so nothing "
+        "was done. Your person can make a new key in Settings, Agent access, and set you up with "
+        "it."
     )
+    assert told["structuredContent"]["error"]["message"] == told["content"][0]["text"]
     for method in ("tools/list", "initialize", "server/discover"):
         r = agent.rpc(method, {"protocolVersion": "2025-06-18"})
         if method != "server/discover":
@@ -815,9 +817,10 @@ def test_a_refused_call_runs_nothing_and_says_when_to_retry(ada, client, monkeyp
     assert told["structuredContent"]["error"]["status"] == 429
     assert told["structuredContent"]["error"]["code"] == "rate_limited"
     assert told["content"][0]["text"] == (
-        "Too many calls, so nothing was done. Wait 120 seconds, then try again: "
-        "calling again sooner is refused too."
+        "Too many calls (429, rate limited), so nothing was done. Wait 120 seconds, then try "
+        "again: calling again sooner is refused too."
     )
+    assert told["structuredContent"]["error"]["message"] == told["content"][0]["text"]
     r = agent.rpc("tools/list")
     assert r.status_code == 429 and r.headers["retry-after"] == "120"
     assert r.json()["error"]["data"]["retry_after"] == 120
@@ -2115,6 +2118,30 @@ def test_an_agent_switches_a_set_link_on_and_off(ada, ben, client, lines):
     assert ben.get(f"/api/sets/{theirs['id']}").json()["link"] is None
 
 
+def test_an_agent_is_told_the_preview_link_is_for_its_person_and_the_set_link_for_sharing(
+    ada, client, lines
+):
+    from app.features.agents import guide, tools
+
+    agent = agent_for(ada, client)
+    listed = {t["name"]: t for t in agent.rpc("tools/list").json()["result"]["tools"]}
+    for name in ("create_set", "update_set"):
+        field = listed[name]["inputSchema"]["properties"]["set_link"]["description"]
+        assert guide.TWO_LINKS in field
+        assert "give the Preview link" in field and "band or the congregation" in field
+        assert tools.SHARE_ONLY in listed[name]["description"]
+    flat = " ".join(guide.overview().split())
+    assert guide.TWO_LINKS in flat
+    set_topic = " ".join(agent.call("guide", topic="set")["content"][0]["text"].split())
+    assert guide.TWO_LINKS in set_topic
+    assert guide.FOLLOWERS in set_topic and "which Slide is current" in set_topic
+    item = agent.ok("create_item", kind="song", title="Holy", content=song()["content"])
+    made = agent.call("create_set", title="Sunday", items=[{"item_id": item["id"]}])
+    both(made, tools.VIEW_SET, "only for sharing the Set with other people")
+    saved = agent.call("update_set", id=made["structuredContent"]["id"], version=1, title="Mon")
+    both(saved, tools.VIEW_SET)
+
+
 def test_a_live_set_keeps_its_set_link(ada, client, lines):
     from app.features.agents import guide, tools
 
@@ -2142,6 +2169,18 @@ def test_a_live_set_keeps_its_set_link(ada, client, lines):
 
     assert ada.delete(f"/api/sets/{made['id']}/link").status_code == 204
     assert client.get(f"/api/public/follow/{code}").status_code == 404
+    already = agent.call("update_set", id=made["id"], version=1, set_link="off")
+    assert already["isError"] is False
+    assert "The Set link was already off." in already["content"][0]["text"]
+    assert already["structuredContent"]["set_link"] == {
+        "on": False,
+        "url": None,
+        "switched": False,
+    }
+    renamed = agent.call("update_set", id=made["id"], version=1, set_link="off", title="Monday")
+    assert renamed["structuredContent"]["error"]["field"] == "id"
+    assert "being presented right now" in renamed["content"][0]["text"]
+    assert ada.get(f"/api/sets/{made['id']}").json()["version"] == 1
     ada.post(f"/api/live/{live['id']}/end")
     agent.ok("update_set", id=made["id"], version=1, set_link="on")
     assert agent.ok("update_set", id=made["id"], version=1, set_link="off")["set_link"]["switched"]

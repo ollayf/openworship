@@ -39,12 +39,20 @@ LONG_ITEM = (
     "This item is long, so its slides are not repeated in words: read them in the item's content."
 )
 VIEW_ITEM = "Call view with this id to read every slide and get a Preview link."
-VIEW_SET = "Call view with this id to check every item and get a Preview link."
+VIEW_SET = (
+    "Call view with this id to check every item and get a Preview link: that is the link to give "
+    "your person for their own look. The Set link is only for sharing the Set with other people, "
+    "when your person asks for that."
+)
 READ_ITEM = "To read an item's slides in words or its full content, call view with that item's id."
 WARNED_LISTED = 10
 SET_LINK_READS = (
     "Anyone holding this Set link can read the whole Set without an account until it is "
     "switched off: here with set_link off, or by your person in the app."
+)
+SHARE_ONLY = (
+    "Switch the Set link on only when your person asks to share the Set with other people; for "
+    "their own look, give them the Preview link from view."
 )
 SET_LINK_ENDED = "Followers who open it now are told the Set link is switched off."
 LIVE_LINK = (
@@ -1137,7 +1145,11 @@ def _not_live_set(ctx: Context, s: Set, doing: str) -> None:
 
 def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
     s = _set_in_workspace(ctx, args.id)
-    if args.set_link == "off" and sets.active_session(ctx.db, s.id) is not None:
+    if (
+        args.set_link == "off"
+        and sets.active_session(ctx.db, s.id) is not None
+        and _link_out(ctx, s.id) is not None
+    ):
         raise ToolError(LIVE_LINK, "conflict", "set_link", log_message="The set is live")
     if args.title is None and args.items is None and args.set_link is not None:
         if args.version != s.version:
@@ -1258,9 +1270,8 @@ ENTRIES_FIELD = {
 SET_LINK_FIELD = {
     "type": "string",
     "enum": ["on", "off"],
-    "description": "Switch the Set's Set link on or off. While it is on, anyone holding its "
-    "address can read the whole Set without an account. On keeps a link that is already on. "
-    "Leave out to leave the Set link as it is.",
+    "description": f"Switch the Set's Set link on or off. {guide.TWO_LINKS} On keeps a link that "
+    "is already on. Leave out to leave the Set link as it is.",
 }
 
 SCHEMAS: dict[str, dict[str, Any]] = {
@@ -1411,7 +1422,8 @@ TOOLS: dict[str, Tool] = {
             "Create set",
             "Create a Set: its title and its Items in order, each optionally with an "
             'arrangement or hidden sections. set_link "on" also switches on its Set link, '
-            "which lets anyone holding it read the whole Set without an account.",
+            "which lets anyone holding it read the whole Set without an account. "
+            f"{SHARE_ONLY}",
             CreateSetArgs,
             run_create_set,
         ),
@@ -1420,7 +1432,8 @@ TOOLS: dict[str, Tool] = {
             "Update set",
             "Change a Set's title or its whole list of Items, carrying the version you read. "
             'set_link "on" or "off" switches its Set link, which lets anyone holding it '
-            "read the whole Set without an account; on its own it leaves the version as it is.",
+            "read the whole Set without an account; on its own it leaves the version as it is. "
+            f"{SHARE_ONLY}",
             UpdateSetArgs,
             run_update_set,
             destructive=True,
