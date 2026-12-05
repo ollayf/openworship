@@ -116,6 +116,10 @@ def resolve(wanted: str) -> Version | None:
     return info(key) if key else None
 
 
+def without_youversion() -> list[str]:
+    return [abbr or code for code, abbr, _title, _tag in BOLLS_ONLY]
+
+
 def english_suggestions(limit: int = 12) -> list[str]:
     bolls = [code for code, _a, _t, tag in BOLLS_ONLY if tag == "en"]
     yv = [abbr(yv_key(i)) for i in BOLLS_ON_YOUVERSION.values() if info(yv_key(i))]

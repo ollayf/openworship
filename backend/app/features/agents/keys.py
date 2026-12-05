@@ -5,13 +5,13 @@ import uuid
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.access import Access, membership
 from app.errors import bad_request, forbidden, not_found
 from app.features.agents.models import AgentKey
-from app.features.agents.schemas import AgentKeyMade, AgentKeyOut
+from app.features.agents.schemas import AgentKeyMade, AgentKeyOut, GroupAgentKeyOut
 from app.features.workspaces.models import Membership, User, Workspace
 from app.models_common import utcnow
 
@@ -42,6 +42,14 @@ def _out(key: AgentKey, ws: Workspace) -> AgentKeyOut:
     )
 
 
+def person_name(user: User) -> str:
+    return user.display_name.strip() or "No name"
+
+
+def owns_group(access: Access) -> bool:
+    return access.workspace.kind == "group" and access.role == "owner"
+
+
 def mine(db: Session, user: User) -> list[AgentKeyOut]:
     rows = db.execute(
         select(AgentKey, Workspace)
@@ -57,6 +65,11 @@ def mine(db: Session, user: User) -> list[AgentKeyOut]:
 
 
 def make(db: Session, user: User, workspace_id: uuid.UUID, name: str) -> AgentKeyMade:
+    db.execute(
+        select(Membership.role)
+        .where(Membership.workspace_id == workspace_id, Membership.user_id == user.id)
+        .with_for_update()
+    )
     access = membership(db, user, workspace_id)
     if not may_make(access):
         raise forbidden("Only the Owner and Admins of a group can make an Agent key for it")
@@ -87,12 +100,63 @@ def make(db: Session, user: User, workspace_id: uuid.UUID, name: str) -> AgentKe
     return AgentKeyMade(**_out(key, access.workspace).model_dump(), secret=secret)
 
 
+def in_group(db: Session, access: Access) -> list[GroupAgentKeyOut]:
+    if not owns_group(access):
+        raise forbidden("Only the Owner of a group can see everyone's Agent keys for it")
+    rows = db.execute(
+        select(AgentKey, User)
+        .join(User, User.id == AgentKey.user_id)
+        .where(
+            AgentKey.workspace_id == access.workspace.id,
+            AgentKey.switched_off_at.is_(None),
+        )
+        .order_by(AgentKey.created_at.desc())
+    ).all()
+    return [
+        GroupAgentKeyOut(
+            **_out(k, access.workspace).model_dump(),
+            person_name=person_name(u),
+            mine=u.id == access.user.id,
+        )
+        for k, u in rows
+    ]
+
+
+def _is_owner_of(db: Session, user: User, workspace_id: uuid.UUID) -> bool:
+    found = db.scalar(
+        select(Membership.user_id)
+        .join(Workspace, Workspace.id == Membership.workspace_id)
+        .where(
+            Membership.workspace_id == workspace_id,
+            Membership.user_id == user.id,
+            Membership.role == "owner",
+            Workspace.kind == "group",
+            Workspace.deleted_at.is_(None),
+        )
+    )
+    return found is not None
+
+
 def switch_off(db: Session, user: User, key_id: uuid.UUID) -> None:
     key = db.get(AgentKey, key_id)
-    if key is None or key.user_id != user.id or key.switched_off_at is not None:
+    if key is None or key.switched_off_at is not None:
+        raise not_found("Agent key not found")
+    if key.user_id != user.id and not _is_owner_of(db, user, key.workspace_id):
         raise not_found("Agent key not found")
     key.switched_off_at = utcnow()
     db.commit()
+
+
+def switch_off_all(db: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    db.execute(
+        update(AgentKey)
+        .where(
+            AgentKey.workspace_id == workspace_id,
+            AgentKey.user_id == user_id,
+            AgentKey.switched_off_at.is_(None),
+        )
+        .values(switched_off_at=utcnow())
+    )
 
 
 class KeyRefused(HTTPException):

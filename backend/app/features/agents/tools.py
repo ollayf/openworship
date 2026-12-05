@@ -1,4 +1,5 @@
 import json
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -9,11 +10,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.access import Access
-from app.features.agents import guide, layout
+from app.features.agents import changes, guide, layout
 from app.features.agents.models import AgentKey
 from app.features.agents.sections import section_keys
 from app.features.items import content as content_defs
 from app.features.items import service as items
+from app.features.items.content.base import MAX_SLIDES
 from app.features.items.models import Item
 from app.features.items.schemas import ItemOut
 from app.features.media import links
@@ -227,9 +229,14 @@ def _keys(args: ScriptureArgs) -> list[str]:
         version = versions.resolve(wanted)
         where = f"scripture.versions.{i}"
         if version is None:
+            known = (
+                "ESV, KJV, NKJV, NLT, NIV or a YouVersion key such as yv:111"
+                if scripture_service.youversion_ready()
+                else "ESV, KJV, NKJV or NLT (guide topic 'scripture' lists every version "
+                "that works on this server)"
+            )
             raise ToolError(
-                f"Unknown version {wanted!r}. Use an abbreviation such as ESV, KJV, NKJV, NLT, "
-                "NIV or a YouVersion key such as yv:111",
+                f"Unknown version {wanted!r}. Use an abbreviation such as {known}",
                 field=where,
                 log_message="Unknown version",
             )
@@ -300,7 +307,9 @@ def _expand_message(
     slides = content.get("slides")
     if not isinstance(slides, list):
         return content
-    wanted = [i for i, s in enumerate(slides) if isinstance(s, dict) and "passage" in s]
+    if len(slides) > MAX_SLIDES:
+        raise ToolError(f"An item has at most {MAX_SLIDES} slides", field="content.slides")
+    wanted = {i for i, s in enumerate(slides) if isinstance(s, dict) and "passage" in s}
     if not wanted:
         return content
     if args is None:
@@ -308,32 +317,41 @@ def _expand_message(
             "A message with passages needs `scripture` with the versions to fetch them in",
             field="scripture",
         )
+    for i in sorted(wanted):
+        if not isinstance(slides[i]["passage"], str) or set(slides[i]) != {"passage"}:
+            raise ToolError(
+                'A passage slide is just {"passage": "John 3:16"}',
+                field=f"content.slides.{i}.passage",
+            )
+    held = [
+        {"id": uuid.uuid4().hex, "kind": "blank"} if i in wanted else s
+        for i, s in enumerate(slides)
+    ]
+    checked = _checked("message", {**content, "slides": held})
+    others = [s for i, s in enumerate(checked["slides"]) if i not in wanted]
     keys = _keys(args)
     total = 0
     out: list[Any] = []
+    fetched: list[dict[str, Any]] = []
     imports: list[str] = []
-    for i, slide in enumerate(slides):
+    for i, slide in enumerate(checked["slides"]):
         if i not in wanted:
             out.append(slide)
             continue
-        ref = slide.get("passage")
+        ref = slides[i]["passage"]
         where = f"content.slides.{i}.passage"
-        if not isinstance(ref, str) or set(slide) != {"passage"}:
-            raise ToolError('A passage slide is just {"passage": "John 3:16"}', field=where)
         total += _check_reference(ref, where)
         _check_chapters(total, where)
-        present = [s for s in out if isinstance(s, dict)] + [
-            s for j, s in enumerate(slides) if j > i and j not in wanted and isinstance(s, dict)
-        ]
         try:
             built, _ = builder.message_passage(
-                ctx.fetch, present, ref, keys, args.verses_per_slide, args.keep_line_breaks
+                ctx.fetch, others + fetched, ref, keys, args.verses_per_slide, args.keep_line_breaks
             )
         except passages.PassageError as exc:
             raise _fetching(where)(exc) from exc
         out.extend(built)
+        fetched.extend(built)
         imports.append(ref)
-    expanded = {**content, "slides": out}
+    expanded = {**checked, "slides": out}
     if len(keys) > 1:
         expanded["versions"] = keys
         expanded["scriptureImports"] = list(content.get("scriptureImports") or []) + imports
@@ -380,9 +398,9 @@ def _no_new_pictures(content: dict[str, Any], before: dict[str, Any] | None) -> 
         raise ToolError(refusal, "forbidden", _path_to(content, key, "content") or "content")
 
 
-def _checked(kind: str, content: dict[str, Any]) -> None:
+def _checked(kind: str, content: dict[str, Any]) -> dict[str, Any]:
     try:
-        content_defs.check(kind, content)
+        return content_defs.check(kind, content)
     except content_defs.ContentError as exc:
         where = f"content.{exc.field}" if exc.field else "content"
         raise ToolError(
@@ -422,36 +440,33 @@ def _item_reply(ctx: Context, shown: ItemOut, verb: str) -> Reply:
 
 
 def run_guide(ctx: Context, args: GuideArgs) -> Reply:
-    text, data = guide.render(args.topic)
+    text, data = guide.render(args.topic, scripture_service.youversion_ready())
     return Reply(text, data)
 
 
 def _view_list(ctx: Context, search: str | None) -> Reply:
-    found_items = items.list_items(ctx.db, ctx.access, search)
-    found_sets = sets.list_sets(ctx.db, ctx.access)
-    if search and search.strip():
-        needle = search.strip().lower()
-        found_sets = [s for s in found_sets if needle in s.title.lower()]
+    found_items, all_items = items.summaries(ctx.db, ctx.access, search, LIST_LIMIT)
+    found_sets, all_sets = sets.summaries(ctx.db, ctx.access, search, LIST_LIMIT)
     ws = ctx.access.workspace
-    lines = [f'Workspace "{ws.name}" ({ws.kind}).', f"Sets ({len(found_sets)}):"]
+    lines = [f'Workspace "{ws.name}" ({ws.kind}).', f"Sets ({all_sets}):"]
     lines += [
-        f"- {s.title or '(untitled)'} · id {s.id} · version {s.version} · {len(s.entries)} items"
+        f"- {s.title or '(untitled)'} · id {s.id} · version {s.version} · {s.items} items"
         + (" · live now" if s.live else "")
-        for s in found_sets[:LIST_LIMIT]
+        for s in found_sets
     ]
-    lines.append(f"Items ({len(found_items)}):")
+    lines.append(f"Items ({all_items}):")
     lines += [
         f"- [{i.kind}] {i.title or '(untitled)'} · id {i.id} · version {i.version} · "
-        f"{len(i.content.get('slides') or [])} slides"
-        for i in found_items[:LIST_LIMIT]
+        f"{i.slides} slides"
+        for i in found_items
     ]
-    if len(found_items) > LIST_LIMIT or len(found_sets) > LIST_LIMIT:
+    if all_items > LIST_LIMIT or all_sets > LIST_LIMIT:
         lines.append(f"Only the first {LIST_LIMIT} of each are listed: search to narrow it.")
     data = {
         "workspace": {"id": str(ws.id), "name": ws.name, "kind": ws.kind},
         "sets": [
-            {"id": str(s.id), "title": s.title, "version": s.version, "items": len(s.entries)}
-            for s in found_sets[:LIST_LIMIT]
+            {"id": str(s.id), "title": s.title, "version": s.version, "items": s.items}
+            for s in found_sets
         ],
         "items": [
             {
@@ -459,16 +474,21 @@ def _view_list(ctx: Context, search: str | None) -> Reply:
                 "kind": i.kind,
                 "title": i.title,
                 "version": i.version,
-                "slides": len(i.content.get("slides") or []),
+                "slides": i.slides,
             }
-            for i in found_items[:LIST_LIMIT]
+            for i in found_items
         ],
     }
     return Reply("\n".join(lines), data)
 
 
+def _link_expiry() -> int:
+    return int(time.time()) + preview.LIFETIME
+
+
 def _view_item(ctx: Context, item: Item) -> Reply:
     shown = items.out(item)
+    shown.content = links.signed(shown.content, item.workspace_id, _link_expiry())
     report = _slides_report(ctx.access, shown.kind, shown.content)
     url = preview.url("item", item.id)
     note = layout.note(_font_scale(ctx.access, shown.kind))
@@ -493,6 +513,9 @@ def _view_item(ctx: Context, item: Item) -> Reply:
 
 def _view_set(ctx: Context, s: Set) -> Reply:
     detail = sets.detail(ctx.db, s)
+    expires = _link_expiry()
+    for shown in detail.items:
+        shown.content = links.signed(shown.content, s.workspace_id, expires)
     by_id = {i.id: i for i in detail.items}
     url = preview.url("set", s.id)
     parts = [
@@ -504,14 +527,15 @@ def _view_set(ctx: Context, s: Set) -> Reply:
         item = by_id[entry.item_id]
         report = _slides_report(ctx.access, item.kind, item.content)
         head = f'{n}. [{item.kind}] "{item.title}" · id {item.id} · version {item.version}'
-        head += f" · sections {', '.join(section_keys(item.content.get('slides') or []))}"
+        keys = section_keys(item.content.get("slides") or [])
+        head += f" · section keys {', '.join(keys) or 'none'}"
         if entry.arrangement:
             head += f" · arrangement {', '.join(entry.arrangement)}"
         if entry.hidden_sections:
             head += f" · hidden {', '.join(entry.hidden_sections)}"
         parts.append(head)
         parts.append(_report_text(report))
-        entries.append({**entry.model_dump(mode="json"), "slides": report})
+        entries.append({**entry.model_dump(mode="json"), "section_keys": keys, "slides": report})
     note = layout.note()
     parts.append(note)
     parts.append(f"Preview link (read-only, no account, valid one hour): {url}")
@@ -614,6 +638,7 @@ def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
         raise ToolError("Give the item a title", field="title")
     _checked(item.kind, content)
     _no_new_pictures(content, before)
+    kept = changes.keep_item(ctx.db, ctx.access, ctx.key, item)
     try:
         shown = items.save(ctx.db, ctx.access.user, item.id, title, content, args.version)
     except HTTPException as exc:
@@ -625,7 +650,9 @@ def run_update_item(ctx: Context, args: UpdateItemArgs) -> Reply:
             )
             error.log_message = error.message
         raise error from exc
-    return _item_reply(ctx, shown, "Saved")
+    reply = _item_reply(ctx, shown, "Saved")
+    reply.text += f"\n{changes.said(kept)}"
+    return reply
 
 
 def run_delete_item(ctx: Context, args: IdArgs) -> Reply:
@@ -715,6 +742,7 @@ def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
     else:
         entries = _entries(ctx, args.items)
     title = current.title if args.title is None else args.title.strip()
+    kept = changes.keep_set(ctx.db, ctx.access, ctx.key, s)
     try:
         shown = sets.save(ctx.db, ctx.access.user, s.id, title, entries, args.version)
     except HTTPException as exc:
@@ -726,7 +754,9 @@ def run_update_set(ctx: Context, args: UpdateSetArgs) -> Reply:
             )
             error.log_message = error.message
         raise error from exc
-    return _set_reply(shown, "Saved")
+    reply = _set_reply(shown, "Saved")
+    reply.text += f" {changes.said(kept)}"
+    return reply
 
 
 def run_delete_set(ctx: Context, args: IdArgs) -> Reply:
@@ -757,7 +787,8 @@ ID_FIELD = {"type": "string", "format": "uuid"}
 CONTENT_FIELD = {
     "type": "object",
     "description": "The item's document in OpenWorship's shape: {slides: [...], ...}. "
-    "Call guide with the kind for the exact shape.",
+    "Call guide with the kind for the exact shape. In a message, a slide may instead be the "
+    'placeholder {"passage": "John 3:16"}, which the server replaces with fetched verse slides.',
 }
 SCRIPTURE_FIELD = {
     "type": "object",
@@ -872,8 +903,9 @@ TOOLS: dict[str, Tool] = {
             "view",
             "View",
             "With no id, list the Workspace's Sets and Items (optionally searched). With an "
-            "Item's or Set's id, return it in full, each Slide in words, estimated layout "
-            "warnings and a Preview link that shows the real Slides for one hour.",
+            "Item's or Set's id, return it in full, each Slide in words, each Item's section "
+            "keys, estimated layout warnings and a Preview link that shows the real Slides for "
+            "one hour.",
             ViewArgs,
             run_view,
             read_only=True,

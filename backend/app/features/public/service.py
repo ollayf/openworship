@@ -82,6 +82,7 @@ def screen(db: Session, code: str) -> ScreenView:
     s = db.get(Set, session.set_id)
     if s is None or s.deleted_at is not None:
         raise not_found("This screen link has ended")
+    _live_workspace(db, s.workspace_id, "set")
     return ScreenView(
         set=_public_set(db, s),
         live=PublicLive(seq=session.seq, state=LiveState.model_validate(session.state or {})),
@@ -96,6 +97,7 @@ def follow(db: Session, code: str) -> FollowView:
     s = db.get(Set, link.set_id)
     if s is None or s.deleted_at is not None:
         raise not_found("This set link is switched off")
+    _live_workspace(db, s.workspace_id, "set")
     session = active_session(db, s.id)
     return FollowView(
         set=_public_set(db, s),

@@ -11,7 +11,8 @@ from app.settings import get_settings
 
 PREFIX = "/api/media/files/"
 WINDOW = 6 * 3600
-KEY = re.compile(r"^[0-9a-f-]{36}/[0-9a-f-]{36}\.[a-z0-9]{2,5}$")
+UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+KEY = re.compile(rf"\A{UUID}/{UUID}\.[a-z0-9]{{2,5}}\Z")
 
 
 def key_of(value: str) -> str | None:

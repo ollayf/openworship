@@ -4,6 +4,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.adapters import get_storage
+from app.features.agents import changes as agent_changes
 from app.features.items.models import Item
 from app.features.live.models import ListenerGrant, LiveSession
 from app.features.media.models import MediaFile
@@ -36,6 +37,7 @@ def purge(db: Session) -> dict[str, int]:
     grants = db.execute(delete(ListenerGrant).where(ListenerGrant.expires_at < utcnow())).rowcount
     usage_cutoff = utcnow() - timedelta(days=s.usage_keep_days)
     usage = db.execute(delete(UsageLine).where(UsageLine.at < usage_cutoff)).rowcount
+    changes = agent_changes.purge(db)
     db.commit()
     viewers = _forget_old_viewers(db, s.trash_days)
     return {
@@ -46,6 +48,7 @@ def purge(db: Session) -> dict[str, int]:
         "sessions": ended,
         "grants": grants,
         "usage_lines": usage,
+        "agent_changes": changes,
         "viewers": viewers,
     }
 

@@ -17,13 +17,15 @@ from app.features.sets.router import router as sets_router
 from app.features.workspaces.router import router as workspaces_router
 from app.settings import get_settings
 
+SENTRY_DATA = {"stack_frame_variables": False, "http_bodies": []}
+
 
 def create_app() -> FastAPI:
     settings = get_settings()
     if settings.sentry_dsn:
         import sentry_sdk
 
-        sentry_sdk.init(dsn=settings.sentry_dsn, traces_sample_rate=0)
+        sentry_sdk.init(dsn=settings.sentry_dsn, traces_sample_rate=0, data_collection=SENTRY_DATA)
 
     app = FastAPI(
         title="OpenWorship", version="0.1.0", openapi_url="/api/openapi.json", docs_url="/api/docs"
