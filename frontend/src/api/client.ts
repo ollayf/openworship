@@ -35,10 +35,21 @@ type Options = {
   keepalive?: boolean;
 };
 
-let onUnauthorized: (() => Promise<boolean>) | null = null;
+type UnauthorizedHandler = (accountDeleted: boolean) => Promise<boolean>;
 
-export function setUnauthorizedHandler(fn: (() => Promise<boolean>) | null) {
+let onUnauthorized: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(fn: UnauthorizedHandler | null) {
   onUnauthorized = fn;
+}
+
+async function accountDeleted(res: Response): Promise<boolean> {
+  try {
+    const data = await res.clone().json();
+    return data?.detail?.code === "account_deleted";
+  } catch {
+    return false;
+  }
 }
 
 async function send(
@@ -66,8 +77,9 @@ async function send(
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, null);
   }
-  if (res.status === 401 && opts.auth !== false && !retried && onUnauthorized) {
-    if (await onUnauthorized()) return send(method, path, opts, true);
+  if (res.status === 401 && opts.auth !== false && onUnauthorized) {
+    if (await accountDeleted(res)) await onUnauthorized(true);
+    else if (!retried && (await onUnauthorized(false))) return send(method, path, opts, true);
   }
   return res;
 }

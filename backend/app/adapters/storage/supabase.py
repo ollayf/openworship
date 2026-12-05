@@ -2,6 +2,8 @@ import httpx
 
 from app.adapters.supabase_keys import server_headers
 
+DELETE_BATCH = 100
+
 
 class SupabaseStorage:
     def __init__(self, url: str, service_key: str, bucket: str) -> None:
@@ -36,6 +38,25 @@ class SupabaseStorage:
             headers=self._headers(),
             timeout=15,
         )
+
+    def delete_many(self, keys: list[str]) -> list[str]:
+        failed = []
+        for at in range(0, len(keys), DELETE_BATCH):
+            batch = keys[at : at + DELETE_BATCH]
+            try:
+                res = httpx.request(
+                    "DELETE",
+                    f"{self._url}/storage/v1/object/{self._bucket}",
+                    json={"prefixes": batch},
+                    headers=self._headers(),
+                    timeout=15,
+                )
+            except httpx.HTTPError:
+                failed.extend(batch)
+                continue
+            if not res.is_success:
+                failed.extend(batch)
+        return failed
 
     def read(self, key: str) -> tuple[bytes, str] | None:
         return None
