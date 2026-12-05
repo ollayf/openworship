@@ -116,8 +116,27 @@ def resolve(wanted: str) -> Version | None:
     return info(key) if key else None
 
 
+def refused_message(path_or_key: str) -> str:
+    found = re.match(r"^(?:bibles/|yv:)(\d+)", path_or_key)
+    name = abbr(yv_key(int(found.group(1)))) if found else "This version"
+    return f"{name} isn't available with this server's YouVersion key. Pick another version."
+
+
 def without_youversion() -> list[str]:
     return [abbr or code for code, abbr, _title, _tag in BOLLS_ONLY]
+
+
+def examples(readable: frozenset[int] | None, limit: int = 8) -> list[str]:
+    yv: list[str] = []
+    for i in dict.fromkeys((*BOLLS_ON_YOUVERSION.values(), *sorted(readable or ()))):
+        found = BY_KEY.get(yv_key(i))
+        if i not in (readable or ()) or found is None or found.tag != "en":
+            continue
+        named = resolve(found.abbr)
+        if named is not None and named.key == found.key:
+            yv.append(found.abbr)
+    keyless = [abbr or code for code, abbr, _t, tag in BOLLS_ONLY if tag == "en"]
+    return list(dict.fromkeys(yv[:3] + keyless))[:limit]
 
 
 def english_suggestions(limit: int = 12) -> list[str]:

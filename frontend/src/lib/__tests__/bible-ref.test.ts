@@ -133,3 +133,33 @@ describe("parseReferenceLocalized fuzzy matching (real book-name variations)", (
     });
   });
 });
+
+describe("references the fallback reader must not guess at", () => {
+  beforeEach(() => {
+    global.fetch = vi.fn(async () =>
+      jsonResponse([
+        { bookid: 43, name: "John" },
+        { bookid: 45, name: "Romans" },
+      ]),
+    ) as unknown as typeof fetch;
+  });
+
+  it("does not read two references, or a verse list, as one book's chapter", async () => {
+    for (const ref of ["John 3:16, Romans 8:28", "Romans 8:28; John 3:16", "John 3:16,18"]) {
+      expect(await parseReferenceLocalized(ref, ["ZZLIST"]), ref).toBeNull();
+    }
+  });
+
+  it("reads a lone number in a one-chapter book as a verse", async () => {
+    global.fetch = vi.fn(async () =>
+      jsonResponse([{ bookid: 65, name: "유다서" }]),
+    ) as unknown as typeof fetch;
+    expect(await parseReferenceLocalized("유다서 3", ["ZZJUDE2"])).toMatchObject({
+      bookId: 65,
+      startChapter: 1,
+      startVerse: 3,
+      endVerse: 3,
+      wholeChapter: false,
+    });
+  });
+});

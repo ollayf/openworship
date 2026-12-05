@@ -492,6 +492,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scripture/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readable */
+        get: operations["readable_api_scripture_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scripture/youversion/{path}": {
         parameters: {
             query?: never;
@@ -1432,6 +1449,11 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+        };
+        /** ReadableOut */
+        ReadableOut: {
+            /** Youversion */
+            youversion: number[] | null;
         };
         /** ScreenView */
         ScreenView: {
@@ -2994,6 +3016,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readable_api_scripture_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadableOut"];
                 };
             };
         };

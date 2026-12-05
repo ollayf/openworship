@@ -1,19 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clientConfig } from "@/api/client";
 import { useLibrary } from "@/lib/store";
-import { useServerConfig } from "@/lib/server-config";
+import { loadReadable, useServerConfig, type Readable } from "@/lib/server-config";
 import {
   allTranslationGroups,
   fetchScripture,
-  keylessTranslationGroups,
   needsYouversion,
+  offeredTranslationGroups,
+  splitReferences,
   splitRefLabel,
   versionAbbr,
   versionForAbbr,
   withVersionCode,
+  yvIdOf,
   yvKey,
 } from "@/lib/bible";
-import { importBlocks, joinBlocks, legacyImportBlock, versionNames } from "@/lib/scripture-import";
+import {
+  importBlocks,
+  joinBlocks,
+  legacyImportBlock,
+  versionNames,
+  type ImportBlocks,
+} from "@/lib/scripture-import";
 import {
   fromVerseRows,
   parseScriptureFromText,
@@ -35,7 +43,7 @@ import {
 } from "@/lib/versions";
 import type { Set as PhytoSet, SetKind, Slide } from "@/lib/types";
 import { useYvNames } from "@/hooks/use-yv-names";
-import { youversionKeyMessage } from "@/lib/youversion";
+import { youversionKeyMessage, youversionRefusedMessage } from "@/lib/youversion";
 import {
   type FetchedPassage,
   fillRowVerses,
@@ -70,21 +78,32 @@ import {
 const DEFAULT_VERSION = yvKey(111);
 const KEYLESS_DEFAULT_VERSION = "ESV";
 
-const offeredWith = (youversion: boolean | undefined) => (code: string) =>
-  youversion === true || !needsYouversion(code);
+const offeredWith = (readable: Readable | undefined) => (code: string) =>
+  !needsYouversion(code) || !!readable?.has(yvIdOf(code)!);
+
+function readableNow(youversion: boolean | undefined, readable: Readable | undefined) {
+  if (youversion === false) return null;
+  return youversion === true ? readable : undefined;
+}
+
+async function readableLoaded(): Promise<Readable> {
+  return (await clientConfig()).youversion ? loadReadable() : null;
+}
 
 /** The 1st version a set opens with: its own, else the most recent one used
  *  in previous sets, else NIV. */
 function initialVersion(
   set: PhytoSet | undefined,
   sets: PhytoSet[],
-  youversion: boolean | undefined,
+  readable: Readable | undefined,
 ): string {
   const own = set && inferredVersions(set)?.[0];
   if (own) return own;
-  if (youversion === undefined) return "";
-  const recent = recentVersions(sets, 1, offeredWith(youversion))[0];
-  return recent ?? (youversion ? DEFAULT_VERSION : KEYLESS_DEFAULT_VERSION);
+  if (readable === undefined) return "";
+  const recent = recentVersions(sets, 1, offeredWith(readable))[0];
+  return (
+    recent ?? (readable?.has(yvIdOf(DEFAULT_VERSION)!) ? DEFAULT_VERSION : KEYLESS_DEFAULT_VERSION)
+  );
 }
 
 const allSets = () => Object.values(useLibrary.getState().sets);
@@ -104,10 +123,13 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
   const storedImports = useLibrary((st) => st.sets[setId]?.scriptureImports);
   const storeSlides = useLibrary((s) => s.sets[setId]?.slides);
   const youversion = useServerConfig((s) => s.config?.youversion);
+  const loadedReadable = useServerConfig((s) => s.readable);
+  const readable = readableNow(youversion, loadedReadable);
   useEffect(() => {
     if (youversion === undefined) void clientConfig().catch(() => {});
-  }, [youversion]);
-  const offered = useMemo(() => offeredWith(youversion), [youversion]);
+    if (youversion === true && loadedReadable === undefined) void loadReadable();
+  }, [youversion, loadedReadable]);
+  const offered = useMemo(() => offeredWith(readable), [readable]);
   // The versions used in previous sets, newest first: listed on top of both
   // pickers. Joined so the selector's result compares by value.
   const recentKey = useLibrary((s) => recentVersions(Object.values(s.sets), 5, offered).join("|"));
@@ -117,19 +139,19 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
   useYvNames();
   const everyVersionGroup = allTranslationGroups();
   const versionGroups = useMemo(
-    () => (youversion === true ? everyVersionGroup : keylessTranslationGroups(everyVersionGroup)),
-    [everyVersionGroup, youversion],
+    () => offeredTranslationGroups(everyVersionGroup, offered),
+    [everyVersionGroup, offered],
   );
 
   const readSet = useCallback(() => useLibrary.getState().sets[setId], [setId]);
 
   const [translation, setTranslation] = useState(() =>
-    initialVersion(readSet(), allSets(), youversion),
+    initialVersion(readSet(), allSets(), readable),
   );
   useEffect(() => {
-    if (translation || youversion === undefined) return;
-    setTranslation(initialVersion(readSet(), allSets(), youversion));
-  }, [translation, youversion, readSet]);
+    if (translation || readable === undefined) return;
+    setTranslation(initialVersion(readSet(), allSets(), readable));
+  }, [translation, readable, readSet]);
   // A stored set keeps the 2nd version it has (kept while two versions are
   // switched off, so switching back on restores it).
   const [translation2, setTranslation2] = useState<string>(() => readSet()?.versions?.[1] ?? "");
@@ -149,7 +171,8 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     if (versionsHydrated.current || !setLoaded) return;
     versionsHydrated.current = true;
     const set = readSet();
-    const v1 = initialVersion(set, allSets(), useServerConfig.getState().config?.youversion);
+    const { config, readable: loaded } = useServerConfig.getState();
+    const v1 = initialVersion(set, allSets(), readableNow(config?.youversion, loaded));
     const v2 = set?.versions?.[1] ?? "";
     const two = hasStackedVersions(set);
     prevPickerKey.current = two && v2 ? `${v1}|${v2}` : "";
@@ -213,14 +236,16 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     }
   }, [storeSlides, scriptureKind, manualText, manualText2, seedBoxes]);
 
-  const [versesPer, setVersesPer] = useState(1);
+  const versesPer = useLibrary((st) => st.sets[setId]?.versesPerSlide ?? 1);
+  const setVersesPer = (n: number) => updateSet(setId, { versesPerSlide: n });
   // The boxes as last rendered, for an async step that must apply its result
   // to the text as it is by then (edits made while it fetched included).
   const boxesRef = useRef<[string, string]>([manualText, manualText2]);
   useEffect(() => {
     boxesRef.current = [manualText, manualText2];
   }, [manualText, manualText2]);
-  const [keepLineBreaks, setKeepLineBreaks] = useState(false);
+  const keepLineBreaks = useLibrary((st) => st.sets[setId]?.keepLineBreaks === true);
+  const setKeepLineBreaks = (on: boolean) => updateSet(setId, { keepLineBreaks: on });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [alignNote, setAlignNote] = useState<string | null>(null);
@@ -307,60 +332,79 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     setErr(null);
     setAlignNote(null);
     try {
-      const v1 =
-        translation || initialVersion(readSet(), allSets(), (await clientConfig()).youversion);
+      const v1 = translation || initialVersion(readSet(), allSets(), await readableLoaded());
       const v2 = bilingual ? translation2 : "";
       const versions = v2 ? [v1, v2] : [v1];
       // Two stacked versions: at most two verses per slide.
       const vPer = v2 ? Math.min(versesPer, 2) : versesPer;
 
+      const parts = splitReferences(q);
+
       if (kind === "message") {
         // A message owns its slides: append a fresh verse block (its own
         // importIndex) at the end; the user drags it into place.
-        const b = await fetchImportBlocks(q, v1, v2, vPer);
+        const blocks: ImportBlocks[] = [];
+        for (const part of parts) blocks.push(await fetchImportBlocks(part, v1, v2, vPer));
         const existing = readSet()?.slides ?? [];
-        const built = boxMode
-          ? versionTextToSlides(
-              v2 ? { [v1]: b.box1, [v2]: b.box2 } : { [v1]: b.box1 },
-              versions,
-              parseOpts,
-            )
-          : parseScriptureFromText(b.box1, vPer, parseOpts);
-        const nextIdx = existing.reduce((m, s) => Math.max(m, s.importIndex ?? 0), -1) + 1;
+        let nextIdx = existing.reduce((m, s) => Math.max(m, s.importIndex ?? 0), -1) + 1;
+        const added: Slide[] = [];
+        for (const b of blocks) {
+          const built = boxMode
+            ? versionTextToSlides(
+                v2 ? { [v1]: b.box1, [v2]: b.box2 } : { [v1]: b.box1 },
+                versions,
+                parseOpts,
+              )
+            : parseScriptureFromText(b.box1, vPer, parseOpts);
+          added.push(...built.map((s) => ({ ...s, importIndex: nextIdx })));
+          nextIdx += 1;
+        }
         updateSet(setId, {
-          slides: [...existing, ...built.map((s) => ({ ...s, importIndex: nextIdx }))],
-          ...(boxMode ? { versions, scriptureImports: [...(storedImports ?? []), q] } : {}),
+          slides: [...existing, ...added],
+          ...(boxMode ? { versions, scriptureImports: [...(storedImports ?? []), ...parts] } : {}),
         });
-        noteUnmatched(b.unmatched, v1, v2);
+        noteUnmatched(
+          blocks.reduce((n, b) => n + b.unmatched, 0),
+          v1,
+          v2,
+        );
         return;
       }
 
       if (boxMode) {
         // A box per version; remember the query so the version can be changed
         // later (re-fetching), and a repeat import adds a fresh group.
-        const b = await fetchImportBlocks(q, v1, v2, vPer);
+        const blocks: ImportBlocks[] = [];
+        for (const part of parts) blocks.push(await fetchImportBlocks(part, v1, v2, vPer));
         const hadText = manualText.trim() !== "" || manualText2.trim() !== "";
-        setManualText((prev) => joinBlocks(prev, b.box1));
-        if (v2) setManualText2((prev) => joinBlocks(prev, b.box2));
+        setManualText((prev) => blocks.reduce((text, b) => joinBlocks(text, b.box1), prev));
+        if (v2)
+          setManualText2((prev) => blocks.reduce((text, b) => joinBlocks(text, b.box2), prev));
         const patch: Partial<{ versions: string[]; scriptureImports: string[]; name: string }> = {
-          scriptureImports: [...(storedImports ?? []), q],
+          scriptureImports: [...(storedImports ?? []), ...parts],
         };
         // The pickers define the versions.
         patch.versions = versions;
-        if (!hadText) patch.name = `${b.ref1} ${versionNames(v1, v2)}`;
+        if (!hadText) patch.name = `${blocks[0].ref1} ${versionNames(v1, v2)}`;
         updateSet(setId, patch);
-        noteUnmatched(b.unmatched, v1, v2);
+        noteUnmatched(
+          blocks.reduce((n, b) => n + b.unmatched, 0),
+          v1,
+          v2,
+        );
         return;
       }
 
       // Legacy: a single passage in one version, written to the textarea.
-      const { block: newBlock, labelled } = await legacyImportBlock(q, v1, versesPer, {
-        keepLineBreaks,
-        versionRefs,
-      });
+      const imported: { block: string; labelled: string }[] = [];
+      for (const part of parts)
+        imported.push(
+          await legacyImportBlock(part, v1, versesPer, { keepLineBreaks, versionRefs }),
+        );
+      const newBlock = imported.map((b) => b.block).join("\n\n---\n\n");
       setManualText((prev) => (prev.trim() ? `${prev}\n\n---\n\n${newBlock}` : newBlock));
       // Title stays as the first passage imported.
-      if (!manualText.trim()) updateSet(setId, { name: labelled });
+      if (!manualText.trim()) updateSet(setId, { name: imported[0].labelled });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -426,16 +470,25 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
         unmatched += b.unmatched;
       }
     });
-    return { box1, box2, unmatched, failed };
+    const fetchable = queries.filter((q) => q.ref).length;
+    return { box1, box2, unmatched, failed, none: fetchable > 0 && failed.length === fetchable };
+  };
+
+  const keepVersions = (old: string[]) => {
+    prevPickerKey.current = old[1] ? `${old[0]}|${old[1]}` : "";
+    setTranslation(old[0]);
+    setTranslation2(old[1] ?? "");
+    updateSet(setId, { versions: old });
   };
 
   const noteFailed = (failed: string[], versions: string[]) => {
     if (!failed.length) return;
-    const keyless =
-      youversion === false ? versions.find((v) => v && needsYouversion(v)) : undefined;
+    const refused = readable !== undefined ? versions.find((v) => v && !offered(v)) : undefined;
     setErr(
-      keyless
-        ? youversionKeyMessage(versionAbbr(keyless))
+      refused
+        ? (youversion === false ? youversionKeyMessage : youversionRefusedMessage)(
+            versionAbbr(refused),
+          )
         : `Couldn't fetch ${failed.join(", ")} again. ${failed.length === 1 ? "It stays" : "They stay"} as before.`,
     );
   };
@@ -449,7 +502,13 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     setErr(null);
     setAlignNote(null);
     try {
-      const { box1, box2, unmatched, failed } = await buildBoxes(v1, v2);
+      const old = storedVersions ?? [];
+      const { box1, box2, unmatched, failed, none } = await buildBoxes(v1, v2);
+      if (none && old.length) {
+        keepVersions(old);
+        noteFailed(failed, [v1, v2]);
+        return;
+      }
       setManualText(box1);
       setManualText2(v2 ? box2 : "");
       noteUnmatched(unmatched, v1, v2);
@@ -549,7 +608,14 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
         result.push(...built);
       }
     });
-    return { slides: result, unmatched, failed };
+    const fetchable = queries.filter((q) => q.ref).length;
+    return {
+      slides: result,
+      unmatched,
+      failed,
+      none: fetchable > 0 && failed.length === fetchable,
+      oldVersions,
+    };
   };
 
   const rebuildMessageVersions = async (v1: string, v2: string) => {
@@ -559,7 +625,16 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
     setErr(null);
     setAlignNote(null);
     try {
-      const { slides, unmatched, failed } = await buildMessageSlides(cur, v1, v2);
+      const { slides, unmatched, failed, none, oldVersions } = await buildMessageSlides(
+        cur,
+        v1,
+        v2,
+      );
+      if (none && oldVersions.length) {
+        keepVersions(oldVersions);
+        noteFailed(failed, [v1, v2]);
+        return;
+      }
       updateSet(setId, { slides, versions: newVersions });
       noteUnmatched(unmatched, v1, v2);
       noteFailed(failed, [v1, v2]);
@@ -657,6 +732,7 @@ export function useScriptureVersions({ setId, kind }: { setId: string; kind: Set
   const swapVersions = () => {
     if (!bilingual) return;
     const [t1, t2, m1, m2] = [translation, translation2, manualText, manualText2];
+    setErr(null);
     prevPickerKey.current = [t2, t1].join("|");
     setTranslation(t2);
     setTranslation2(t1);
