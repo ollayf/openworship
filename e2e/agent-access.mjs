@@ -241,8 +241,9 @@ if (await settings.count()) {
   const back = await api("GET", `/items/${song.id}`, ada.token);
   check(back.title === "Holy, Holy, Holy" && back.content.slides.length === 1 && back.content.slides[0].lines.length === 10, "Undo anyway puts the item back as it was before the agent's change");
 
-  const madeRow = page.locator(`[data-change="${recent.find((c) => c.action === "made").id}"]`);
-  check((await madeRow.innerText()).toLowerCase().includes("made") && (await madeRow.getByRole("button").count()) === 0, "a creation is listed without a button");
+  const madeRow = page.locator(`[data-change="${recent.find((c) => c.action === "made" && c.target_id === set.id).id}"]`);
+  const madeText = (await madeRow.innerText()).toLowerCase();
+  check(madeText.includes("made") && !madeText.includes("(was ") && (await madeRow.getByRole("button").count()) === 0, "a creation is listed by its title alone, not as a rename, and without a button");
   const deletedRow = page.locator(`[data-change="${deletion.id}"]`);
   check((await deletedRow.innerText()).toLowerCase().includes("deleted"), "a deletion is listed as deleted");
   await deletedRow.getByRole("button", { name: /^restore$/i }).click(WAIT);
