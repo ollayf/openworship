@@ -194,12 +194,20 @@ def recent(
     workspace_id: uuid.UUID | None = None,
     before: datetime | None = None,
     limit: int = PAGE,
+    last_id: uuid.UUID | None = None,
 ) -> list[AgentChangeOut]:
     stmt = _visible(user)
     if workspace_id is not None:
         membership(db, user, workspace_id)
         stmt = stmt.where(AgentChange.workspace_id == workspace_id)
-    if before is not None:
+    if before is not None and last_id is not None:
+        stmt = stmt.where(
+            or_(
+                AgentChange.created_at < before,
+                and_(AgentChange.created_at == before, AgentChange.id > last_id),
+            )
+        )
+    elif before is not None:
         stmt = stmt.where(AgentChange.created_at < before)
     rows = db.execute(
         stmt.order_by(AgentChange.created_at.desc(), AgentChange.id).limit(

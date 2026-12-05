@@ -88,6 +88,10 @@ function button(text: string, within: ParentNode = document): HTMLButtonElement 
 
 const press = (b: HTMLButtonElement) => act(async () => b.click());
 
+function asking(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[role=alertdialog]");
+}
+
 describe("Agent access dialog", () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -136,8 +140,48 @@ describe("Agent access dialog", () => {
     expect(others.textContent).not.toContain("example.test");
 
     await press(button("Switch off", row));
+    expect(calls.switchOffAgentKey).not.toHaveBeenCalled();
+    expect(asking()?.textContent).toContain("Ben's key “Ben's Cursor” stops working at once");
+    await press(button("Switch off", asking()!));
     expect(calls.switchOffAgentKey).toHaveBeenCalledWith("k-ben");
+    expect(asking()).toBeNull();
     expect(part("Other people's keys in Band").textContent).toContain("No one else has a key.");
+  });
+
+  it("asks before switching off one's own key, and Cancel keeps it", async () => {
+    calls.listAgentKeys.mockResolvedValue([
+      {
+        id: "k-ada",
+        workspace_id: "p1",
+        workspace_name: "Personal",
+        workspace_kind: "personal",
+        name: "Claude Code",
+        hint: "owk_AdaA…daAd",
+        created_at: NOW,
+        last_used_at: null,
+      },
+    ]);
+    await show();
+    const row = part("Your keys").querySelector("li")!;
+
+    await press(button("Switch off", row));
+    const question = asking()!;
+    expect(question.textContent).toContain("Switch off this key?");
+    expect(question.textContent).toContain(
+      "The key “Claude Code” stops working at once, and the agent using it can no longer change anything.",
+    );
+    expect(question.textContent).toContain(
+      "A switched-off key can't be switched on again: a new key is needed.",
+    );
+    await press(button("Cancel", question));
+    expect(asking()).toBeNull();
+    expect(calls.switchOffAgentKey).not.toHaveBeenCalled();
+    expect(part("Your keys").textContent).toContain("Claude Code");
+
+    await press(button("Switch off", row));
+    await press(button("Switch off", asking()!));
+    expect(calls.switchOffAgentKey).toHaveBeenCalledWith("k-ada");
+    expect(part("Your keys").textContent).toContain("No keys yet.");
   });
 
   it("shows other people's keys only for Groups the person owns", async () => {
@@ -316,15 +360,15 @@ describe("Agent access dialog", () => {
       Array.from({ length: count }, (_, i) =>
         change({ id: `c${from + i}`, name: `Song ${from + i}`, created_at: at(from + i) }),
       );
-    calls.listAgentChanges.mockImplementation(async (before?: string) =>
-      before ? page(50, 3) : page(0, 50),
+    calls.listAgentChanges.mockImplementation(async (after?: { created_at: string; id: string }) =>
+      after ? page(50, 3) : page(0, 50),
     );
     await show();
     expect(calls.listAgentChanges).toHaveBeenCalledWith();
     expect(part("Recent changes by Agents").querySelectorAll("li").length).toBe(50);
 
     await press(button("Show more"));
-    expect(calls.listAgentChanges).toHaveBeenLastCalledWith(at(49));
+    expect(calls.listAgentChanges).toHaveBeenLastCalledWith({ created_at: at(49), id: "c49" });
     const rows = part("Recent changes by Agents").querySelectorAll("li");
     expect(rows.length).toBe(53);
     expect(rows[52].textContent).toContain("Song 52");

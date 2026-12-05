@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PHONE_UI } from "@/lib/phone-layout";
 import { blockLinkHoldMenu } from "@/lib/link-hold";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -122,10 +122,12 @@ function RootComponent() {
   const { session, setSession } = useAuthStore();
   const migrateInlineImages = useLibrary((s) => s.migrateInlineImages);
   const [launch, setLaunch] = useState(false);
+  const firstPathname = useRef(pathname);
 
   useEffect(() => {
     registerAppServiceWorker();
-    const tv = pathname === "/output" || pathname.startsWith("/screen/");
+    const first = firstPathname.current;
+    const tv = first === "/output" || first.startsWith("/screen/");
     let storage: Storage | null = null;
     try {
       storage = window.sessionStorage;

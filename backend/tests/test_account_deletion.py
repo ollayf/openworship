@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from conftest import Person
+from conftest import Person, song
 from sqlalchemy import text
 from test_other import PNG
 
@@ -329,3 +329,83 @@ def test_a_file_a_surviving_row_still_names_is_not_removed(ben):
     finally:
         db.close()
     assert stored(kept)
+
+
+def _delete_account_of(person) -> None:
+    from app.db import get_db
+    from app.features.workspaces import service as workspaces
+    from app.features.workspaces.models import User
+
+    db = next(get_db())
+    try:
+        workspaces.delete_account(db, db.get(User, uuid.UUID(person.id)))
+    finally:
+        db.close()
+
+
+def test_a_file_stored_while_its_account_is_deleted_is_removed(ada, monkeypatch):
+    storage = get_storage()
+    put = storage.put
+    stored_keys = []
+
+    def put_then_delete_account(key, data, content_type):
+        put(key, data, content_type)
+        stored_keys.append(key)
+        _delete_account_of(ada)
+
+    monkeypatch.setattr(storage, "put", put_then_delete_account)
+    r = ada.post(
+        f"/api/workspaces/{ada.personal}/media", files={"file": ("a.png", PNG, "image/png")}
+    )
+    assert r.status_code == 404
+    assert len(stored_keys) == 1 and storage.read(stored_keys[0]) is None
+    assert (count("users"), count("workspaces"), count("media_files")) == (0, 0, 0)
+
+
+def test_a_file_whose_row_lands_while_its_account_is_deleted_is_removed(ada, monkeypatch):
+    import threading
+
+    from app.features.media import service as media
+
+    collect = media.stored_keys
+    results = []
+
+    def collect_then_upload(db, ids):
+        keys = collect(db, ids)
+        thread = threading.Thread(
+            target=lambda: results.append(
+                ada.post(
+                    f"/api/workspaces/{ada.personal}/media",
+                    files={"file": ("a.png", PNG, "image/png")},
+                )
+            )
+        )
+        thread.start()
+        thread.join(timeout=1.5)
+        results.append(thread)
+        return keys
+
+    monkeypatch.setattr(media, "stored_keys", collect_then_upload)
+    assert ada.delete("/api/me").status_code == 204
+    thread = next(r for r in results if isinstance(r, threading.Thread))
+    thread.join(timeout=10)
+    response = next(r for r in results if not isinstance(r, threading.Thread))
+    folder = get_storage().root / ada.personal
+    assert not folder.exists() or [p.name for p in folder.iterdir()] == []
+    assert count("media_files") == 0
+    assert response.status_code in (401, 404)
+
+
+def test_deleting_an_account_deletes_each_row_once(ada, ben):
+    import warnings
+
+    from sqlalchemy.exc import SAWarning
+
+    band = ada.post("/api/workspaces", json={"name": "Band"}).json()
+    ada.post(f"/api/workspaces/{band['id']}/items", json=song())
+    ada.post(f"/api/workspaces/{ada.personal}/items", json=song())
+    upload(ada, ada.personal)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SAWarning)
+        _delete_account_of(ada)
+    assert (count("users"), count("workspaces"), count("items")) == (1, 1, 0)

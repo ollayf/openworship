@@ -15,6 +15,7 @@ from app.features.public.router import router as public_router
 from app.features.scripture.router import router as scripture_router
 from app.features.sets.router import router as sets_router
 from app.features.workspaces.router import router as workspaces_router
+from app.finite_json import FiniteJson
 from app.settings import get_settings
 
 SENTRY_DATA = {"stack_frame_variables": False, "http_bodies": []}
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="OpenWorship", version="0.1.0", openapi_url="/api/openapi.json", docs_url="/api/docs"
     )
+    app.add_middleware(FiniteJson)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.public_origin],

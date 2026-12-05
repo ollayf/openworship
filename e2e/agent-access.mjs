@@ -190,6 +190,12 @@ if (await settings.count()) {
   const groupText = (await group.innerText()).toLowerCase();
   check(groupText.includes("other people's keys in agent band") && groupText.includes("ben's agent") && groupText.includes("ben agent"), "the Owner sees an Admin's key under the group's name");
   await group.getByRole("button", { name: /switch off/i }).click(WAIT);
+  const confirm = page.getByRole("alertdialog");
+  await confirm.waitFor(WAIT);
+  const confirmText = (await confirm.innerText()).toLowerCase();
+  check(confirmText.includes("ben agent's key") && confirmText.includes("ben's agent") && confirmText.includes("can't be switched on again"), "switching off another person's key asks first, naming the person and the key");
+  check((await rpc(bens.secret, "tools/list")).status === 200, "the key still works while the Owner is asked");
+  await confirm.getByRole("button", { name: /switch off/i }).click(WAIT);
   await group.getByText(/no one else has a key/i).waitFor(WAIT);
   const stopped = await rpc(bens.secret, "tools/call", { name: "view", arguments: {} });
   check(stopped.status === 401, "a key the Owner switches off stops working");
