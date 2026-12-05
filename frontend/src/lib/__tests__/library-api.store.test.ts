@@ -49,6 +49,25 @@ describe("library store over the API", () => {
     expect(content.slides).toHaveLength(1);
   });
 
+  it("keeps the record being edited as it is when a save is answered", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const id = useLibrary.getState().createSet(song("A"));
+    const gid = useLibrary.getState().createGathering("Sunday");
+    await flushPushes();
+    useLibrary.getState().updateSet(id, { name: "AB" });
+    useLibrary.getState().renameGathering(gid, "Easter");
+    const item = useLibrary.getState().sets[id];
+    const set = useLibrary.getState().gatherings[gid];
+    await flushPushes();
+    expect(api.items.get(id)?.version).toBe(2);
+    expect(api.sets.get(gid)?.version).toBe(2);
+    expect(useLibrary.getState().sets[id]).toBe(item);
+    expect(useLibrary.getState().gatherings[gid]).toBe(set);
+    useLibrary.getState().updateSet(id, { name: "ABC" });
+    await flushPushes();
+    expect(api.calls.at(-1)?.body).toMatchObject({ title: "ABC", version: 2 });
+  });
+
   it("adopts the newer copy and says so when a save is refused as stale", async () => {
     const { useLibrary, flushPushes } = await boot();
     const { useNotices } = await import("@/lib/notice");
@@ -144,6 +163,33 @@ describe("library store over the API", () => {
     expect(useLibrary.getState().libraryLoaded).toBe(true);
   });
 
+  it("saves a scripture item that gained a point as a message, and back", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const verse = { id: "v1", kind: "scripture" as const, lines: ["For God so loved"] };
+    const id = useLibrary.getState().createSet({
+      name: "John 3:16",
+      kind: "scripture",
+      slides: [verse],
+    });
+    await flushPushes();
+    const point = {
+      id: "p1",
+      kind: "point" as const,
+      pointType: "statement" as const,
+      lines: ["Love"],
+    };
+    useLibrary.getState().updateSet(id, { kind: "message", slides: [verse, point] });
+    await flushPushes();
+    const put = api.calls.filter((c) => c.method === "PUT" && c.path === `/items/${id}`).at(-1);
+    expect(put?.body).toMatchObject({ kind: "message" });
+    expect(api.items.get(id)?.kind).toBe("message");
+    await useLibrary.getState().loadFromDb();
+    expect(useLibrary.getState().sets[id].kind).toBe("message");
+    useLibrary.getState().updateSet(id, { kind: "scripture", slides: [verse] });
+    await flushPushes();
+    expect(api.items.get(id)?.kind).toBe("scripture");
+  });
+
   it("retries a save that failed for lack of a connection", async () => {
     const { useLibrary, flushPushes } = await boot();
     const id = useLibrary.getState().createSet(song("A"));
@@ -153,6 +199,45 @@ describe("library store over the API", () => {
     await new Promise((r) => setTimeout(r, 2600));
     await flushPushes();
     expect(api.items.get(id)?.title).toBe("B");
+  });
+
+  it("sends one item's waiting save at once and leaves the others waiting", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const { itemQueue } = await import("@/lib/library-api");
+    const a = useLibrary.getState().createSet(song("A"));
+    const b = useLibrary.getState().createSet(song("B"));
+    await flushPushes();
+    itemQueue.flush(a);
+    useLibrary.getState().updateSet(a, { name: "A2" });
+    useLibrary.getState().updateSet(b, { name: "B2" });
+    itemQueue.flush(a);
+    itemQueue.flush(a);
+    await vi.waitFor(() => expect(api.items.get(a)?.title).toBe("A2"), {
+      timeout: 150,
+      interval: 5,
+    });
+    const puts = (id: string) =>
+      api.calls.filter((c) => c.method === "PUT" && c.path === `/items/${id}`);
+    expect(puts(a)).toHaveLength(1);
+    expect(puts(b)).toHaveLength(0);
+    await flushPushes();
+    expect(puts(b)).toHaveLength(1);
+  });
+
+  it("sends a waiting save at once, kept alive, when the page is leaving", async () => {
+    const { useLibrary, flushPushes } = await boot();
+    const id = useLibrary.getState().createSet(song("A"));
+    await flushPushes();
+    useLibrary.getState().updateSet(id, { name: "Renamed" });
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.waitFor(
+      () => {
+        const put = api.calls.find((c) => c.method === "PUT" && c.path === `/items/${id}`);
+        expect(put?.body).toMatchObject({ title: "Renamed" });
+        expect(put?.keepalive).toBe(true);
+      },
+      { timeout: 150, interval: 5 },
+    );
   });
 });
 

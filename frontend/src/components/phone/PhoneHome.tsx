@@ -15,7 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { flushPushes, useLibrary } from "@/lib/store";
-import { deleteConfirmMatches, deleteConfirmTarget } from "@/lib/delete-confirm";
+import {
+  DELETE_ACCOUNT_EFFECT,
+  deleteConfirmMatches,
+  deleteConfirmTarget,
+} from "@/lib/delete-confirm";
 import { deleteAccount, signOutAndClearDevice } from "@/lib/account";
 import { useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { useSyncStatus } from "@/hooks/use-sync-status";
@@ -72,6 +76,7 @@ import { BackgroundEditor } from "@/components/BackgroundEditor";
 import { clearBackToSettings, markBackToSettings } from "@/hooks/use-back-home";
 import { fetchWorkspaceSettings, saveWorkspaceSettings } from "@/lib/workspace-settings";
 import { workspaceLabel } from "@/lib/workspace-label";
+import { restoreNote } from "@/lib/trash";
 import { VersionWarning } from "@/components/VersionWarning";
 import { PhoneScreen, PhoneTitleHeader } from "@/components/phone/PhoneChrome";
 import { PhoneShareSheet } from "@/components/phone/PhoneShareSheet";
@@ -897,7 +902,7 @@ function CatalogueTab({ sharedOutIds }: { sharedOutIds: Set<string> }) {
           <AlertDialogDescription className="mt-4 text-base text-foreground">
             {activeGroup
               ? "This takes them out of the group and its sets. They stay in their owners' personal catalogues."
-              : "This will permanently delete the selected items. This cannot be undone."}
+              : `This will delete the selected items. ${restoreNote(selected.size)}`}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
             <button
@@ -1241,9 +1246,7 @@ function SettingsTab({
             ?
           </AlertDialogTitle>
           <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This permanently deletes your items, sets, uploaded media, shares, and any groups you
-            own (their members keep their own items). It cannot be undone. Type your{" "}
-            {confirmTarget.kind} to confirm.
+            {DELETE_ACCOUNT_EFFECT} Type your {confirmTarget.kind} to confirm.
           </AlertDialogDescription>
           <input
             type={confirmTarget.kind === "email" ? "email" : "text"}

@@ -32,6 +32,15 @@ class LocalStorage:
         target.unlink(missing_ok=True)
         target.with_name(target.name + ".type").unlink(missing_ok=True)
 
+    def delete_many(self, keys: list[str]) -> list[str]:
+        failed = []
+        for key in keys:
+            try:
+                self.delete(key)
+            except (OSError, ValueError):
+                failed.append(key)
+        return failed
+
     def copy(self, source: str, target: str) -> None:
         src, dst = self.path(source), self.path(target)
         dst.parent.mkdir(parents=True, exist_ok=True)

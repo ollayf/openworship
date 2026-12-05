@@ -183,3 +183,117 @@ def test_since_returns_changes_and_deletions(ada):
     by_id = {i["id"]: i for i in changed}
     assert set(by_id) == {a["id"], b["id"]}
     assert by_id[a["id"]]["deleted_at"] is not None
+
+
+def test_a_save_turns_scripture_into_a_message_and_back(ada):
+    ws = ada.personal
+    verse = {"id": "v1", "kind": "scripture", "lines": ["For God so loved the world"]}
+    point = {"id": "p1", "kind": "point", "pointType": "statement", "lines": ["Love"]}
+    item = ada.post(
+        f"/api/workspaces/{ws}/items",
+        json={"kind": "scripture", "title": "John 3:16", "content": {"slides": [verse]}},
+    ).json()
+
+    still = ada.put(
+        f"/api/items/{item['id']}",
+        json={"title": "John 3:16", "content": {"slides": [verse, point]}, "version": 1},
+    )
+    assert still.status_code == 400 and "point" in still.json()["detail"]
+
+    body = {"title": "John 3:16", "content": {"slides": [verse, point]}, "version": 1}
+    saved = ada.put(f"/api/items/{item['id']}", json={**body, "kind": "message"}).json()
+    assert saved["kind"] == "message" and saved["content"]["slides"][1]["kind"] == "point"
+    again = ada.get(f"/api/workspaces/{ws}/items").json()[0]
+    assert again["kind"] == "message" and len(again["content"]["slides"]) == 2
+
+    back = {"title": "John 3:16", "content": {"slides": [verse]}, "version": 2}
+    plain = ada.put(f"/api/items/{item['id']}", json={**back, "kind": "scripture"}).json()
+    assert plain["kind"] == "scripture" and plain["version"] == 3
+
+    with_point = {"title": "x", "content": {"slides": [verse, point]}, "version": 3}
+    r = ada.put(f"/api/items/{item['id']}", json={**with_point, "kind": "scripture"})
+    assert r.status_code == 400 and "point" in r.json()["detail"]
+
+
+def test_a_save_never_changes_a_song_or_media_kind(ada):
+    ws = ada.personal
+    created = ada.post(f"/api/workspaces/{ws}/items", json=song()).json()
+    point = {"id": "p1", "kind": "point", "pointType": "statement", "lines": ["Love"]}
+    body = {"title": "x", "content": {"slides": [point]}, "version": 1}
+    for kind in ("message", "scripture", "media"):
+        r = ada.put(f"/api/items/{created['id']}", json={**body, "kind": kind})
+        assert r.status_code == 400
+    plain = ada.put(f"/api/items/{created['id']}", json=body)
+    assert plain.status_code == 400 and "point" in plain.json()["detail"]
+    same = {**body, "kind": "song", "content": created["content"]}
+    assert ada.put(f"/api/items/{created['id']}", json=same).json()["kind"] == "song"
+
+    media = ada.post(
+        f"/api/workspaces/{ws}/items", json={"kind": "media", "title": "m", "content": {}}
+    ).json()
+    r = ada.put(f"/api/items/{media['id']}", json={**body, "kind": "message"})
+    assert r.status_code == 400
+    assert ada.get(f"/api/workspaces/{ws}/items").json()[0]["kind"] == "media"
+
+
+def test_numbers_that_are_not_finite_are_refused_naming_the_field(ada, client):
+    ws = ada.personal
+    made = ada.post(f"/api/workspaces/{ws}/items", json=song()).json()
+    sent = {**ada.headers, "Content-Type": "application/json"}
+    template = '"template": {"fontScale": NUMBER}'
+    slides = '"slides": [{"id": "s1", "kind": "lyric", "lines": ["x"]}]'
+    for number in ("NaN", "Infinity", "-Infinity", "1e999"):
+        content = "{" + slides + ", " + template.replace("NUMBER", number) + "}"
+        for method, url, body in (
+            ("POST", f"/api/workspaces/{ws}/items", '{"kind": "song", "title": "S", "content": '),
+            ("PUT", f"/api/items/{made['id']}", '{"title": "S", "version": 1, "content": '),
+        ):
+            r = client.request(method, url, content=(body + content + "}").encode(), headers=sent)
+            assert r.status_code == 422, (method, number, r.text)
+            assert (
+                r.json()["detail"][0]["msg"] == "content.template.fontScale must be a finite number"
+            )
+        r = client.patch(
+            f"/api/workspaces/{ws}/settings",
+            content=b'{"settings": {"fadeMs": ' + number.encode() + b"}}",
+            headers=sent,
+        )
+        assert r.status_code == 422 and r.json()["detail"][0]["loc"] == [
+            "body",
+            "settings",
+            "fadeMs",
+        ], r.text
+    assert [i["title"] for i in ada.get(f"/api/workspaces/{ws}/items").json()] == ["Amazing Grace"]
+    assert ada.get(f"/api/items/{made['id']}").json()["version"] == 1
+
+
+def test_words_that_look_like_numbers_are_kept(ada):
+    lines = ["NaN and Infinity", "1e999 reasons", "9" * 400]
+    made = ada.post(f"/api/workspaces/{ada.personal}/items", json=song("Infinity", lines))
+    assert made.status_code == 201, made.text
+    item = ada.get(f"/api/items/{made.json()['id']}").json()
+    assert item["content"]["slides"][0]["lines"] == lines
+    big = song("Big")
+    big["content"]["template"]["fontScale"] = 1e300
+    assert ada.post(f"/api/workspaces/{ada.personal}/items", json=big).status_code == 201
+
+
+def test_a_scripture_item_keeps_its_import_settings(ada):
+    content = {
+        "slides": [{"id": "s1", "kind": "scripture", "lines": ["x"], "reference": "John 3:16"}],
+        "versesPerSlide": 3,
+        "keepLineBreaks": True,
+    }
+    r = ada.post(
+        f"/api/workspaces/{ada.personal}/items",
+        json={"kind": "scripture", "title": "S", "content": content},
+    )
+    assert r.status_code == 201, r.text
+    kept = ada.get(f"/api/items/{r.json()['id']}").json()["content"]
+    assert kept["versesPerSlide"] == 3 and kept["keepLineBreaks"] is True
+    for bad in (0, 11):
+        r = ada.post(
+            f"/api/workspaces/{ada.personal}/items",
+            json={"kind": "scripture", "title": "S", "content": {**content, "versesPerSlide": bad}},
+        )
+        assert r.status_code in (400, 422), bad

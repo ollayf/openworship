@@ -424,6 +424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check In */
+        post: operations["check_in_api_live_check_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/screens/{code}": {
         parameters: {
             query?: never;
@@ -450,6 +467,40 @@ export interface paths {
         };
         /** Follow */
         get: operations["follow_api_public_follow__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/preview/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["preview_api_public_preview__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scripture/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readable */
+        get: operations["readable_api_scripture_versions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -623,30 +674,32 @@ export interface paths {
         put?: never;
         /** Submit */
         post: operations["submit_api_feedback_post"];
-        delete?: never;
+        /** Withdraw */
+        delete: operations["withdraw_api_feedback_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/export": {
+    "/api/agent-keys": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Export */
-        get: operations["export_api_workspaces__workspace_id__export_get"];
+        /** List Keys */
+        get: operations["list_keys_api_agent_keys_get"];
         put?: never;
-        post?: never;
+        /** Make Key */
+        post: operations["make_key_api_agent_keys_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/import": {
+    "/api/agent-keys/{key_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -655,8 +708,59 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import File */
-        post: operations["import_file_api_workspaces__workspace_id__import_post"];
+        post?: never;
+        /** Switch Off */
+        delete: operations["switch_off_api_agent_keys__key_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/agent-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Group Keys */
+        get: operations["list_group_keys_api_workspaces__workspace_id__agent_keys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Changes */
+        get: operations["list_changes_api_agent_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent-changes/{change_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Change */
+        post: operations["undo_change_api_agent_changes__change_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -701,6 +805,140 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentChangeOut */
+        AgentChangeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /**
+             * Workspace Kind
+             * @enum {string}
+             */
+            workspace_kind: "personal" | "group";
+            /**
+             * Target Kind
+             * @enum {string}
+             */
+            target_kind: "item" | "set";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "made" | "changed" | "deleted";
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /**
+             * Target State
+             * @enum {string}
+             */
+            target_state: "present" | "deleted" | "gone";
+            /** Name */
+            name: string;
+            /** Name Before */
+            name_before: string;
+            /** Key Name */
+            key_name: string;
+            /** Person Name */
+            person_name: string;
+            /** Mine */
+            mine: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Undone At */
+            undone_at: string | null;
+        };
+        /** AgentKeyCreate */
+        AgentKeyCreate: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** AgentKeyMade */
+        AgentKeyMade: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /**
+             * Workspace Kind
+             * @enum {string}
+             */
+            workspace_kind: "personal" | "group";
+            /** Name */
+            name: string;
+            /** Hint */
+            hint: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Secret */
+            secret: string;
+        };
+        /** AgentKeyOut */
+        AgentKeyOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /**
+             * Workspace Kind
+             * @enum {string}
+             */
+            workspace_kind: "personal" | "group";
+            /** Name */
+            name: string;
+            /** Hint */
+            hint: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+        };
         /** Body_upload_api_workspaces__workspace_id__media_post */
         Body_upload_api_workspaces__workspace_id__media_post: {
             /** File */
@@ -784,6 +1022,41 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** GroupAgentKeyOut */
+        GroupAgentKeyOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /**
+             * Workspace Kind
+             * @enum {string}
+             */
+            workspace_kind: "personal" | "group";
+            /** Name */
+            name: string;
+            /** Hint */
+            hint: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Person Name */
+            person_name: string;
+            /** Mine */
+            mine: boolean;
+        };
         /** GroupCreate */
         GroupCreate: {
             /** Id */
@@ -795,28 +1068,6 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /** ImportIn */
-        ImportIn: {
-            /** File */
-            file: {
-                [key: string]: unknown;
-            };
-            /**
-             * Mode
-             * @default merge
-             * @enum {string}
-             */
-            mode: "merge" | "replace";
-        };
-        /** ImportOut */
-        ImportOut: {
-            /** Items */
-            items: number;
-            /** Sets */
-            sets: number;
-            /** Skipped */
-            skipped: string[];
         };
         /** InvitationCreate */
         InvitationCreate: {
@@ -943,6 +1194,8 @@ export interface components {
             version: number;
             /** Created By */
             created_by: string | null;
+            /** Added By */
+            added_by?: string | null;
             /** Updated By */
             updated_by: string | null;
             /**
@@ -968,6 +1221,8 @@ export interface components {
             };
             /** Version */
             version: number;
+            /** Kind */
+            kind?: ("song" | "scripture" | "media" | "message") | null;
         };
         /** ListenIn */
         ListenIn: {
@@ -1129,6 +1384,17 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PreviewView */
+        PreviewView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "item" | "set";
+            /** Expires At */
+            expires_at: number;
+            set: components["schemas"]["PublicSet"];
+        };
         /** PublicEntry */
         PublicEntry: {
             /**
@@ -1189,6 +1455,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** ReadableOut */
+        ReadableOut: {
+            /** Youversion */
+            youversion: number[] | null;
+        };
         /** ScreenView */
         ScreenView: {
             set: components["schemas"]["PublicSet"];
@@ -1230,6 +1501,10 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             live: components["schemas"]["LiveSummary"] | null;
             link: components["schemas"]["SetLinkOut"] | null;
+            /** Created By */
+            created_by: string | null;
+            /** Added By */
+            added_by: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1272,6 +1547,10 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             live: components["schemas"]["LiveSummary"] | null;
             link: components["schemas"]["SetLinkOut"] | null;
+            /** Created By */
+            created_by: string | null;
+            /** Added By */
+            added_by: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2620,6 +2899,39 @@ export interface operations {
             };
         };
     };
+    check_in_api_live_check_in_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     screen_api_public_screens__code__get: {
         parameters: {
             query?: never;
@@ -2678,6 +2990,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_public_preview__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    readable_api_scripture_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadableOut"];
                 };
             };
         };
@@ -3054,11 +3417,135 @@ export interface operations {
             };
         };
     };
-    export_api_workspaces__workspace_id__export_get: {
+    withdraw_api_feedback_delete: {
         parameters: {
-            query?: {
-                item_ids?: string[] | null;
+            query?: never;
+            header?: {
+                authorization?: string | null;
             };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_keys_api_agent_keys_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentKeyOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_key_api_agent_keys_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentKeyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentKeyMade"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_off_api_agent_keys__key_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_group_keys_api_workspaces__workspace_id__agent_keys_get: {
+        parameters: {
+            query?: never;
             header?: {
                 authorization?: string | null;
             };
@@ -3075,9 +3562,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["GroupAgentKeyOut"][];
                 };
             };
             /** @description Validation Error */
@@ -3091,22 +3576,21 @@ export interface operations {
             };
         };
     };
-    import_file_api_workspaces__workspace_id__import_post: {
+    list_changes_api_agent_changes_get: {
         parameters: {
-            query?: never;
+            query?: {
+                workspace_id?: string | null;
+                before?: string | null;
+                limit?: number;
+                last_id?: string | null;
+            };
             header?: {
                 authorization?: string | null;
             };
-            path: {
-                workspace_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -3114,7 +3598,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ImportOut"];
+                    "application/json": components["schemas"]["AgentChangeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_change_api_agent_changes__change_id__undo_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChangeOut"];
                 };
             };
             /** @description Validation Error */

@@ -8,6 +8,9 @@ RoleAlign = Literal["left", "split"]
 SlideKind = Literal["lyric", "scripture", "image", "video", "blank", "point"]
 
 
+MAX_SLIDES = 5000
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -27,7 +30,7 @@ class Slide(Strict):
     sectionBefore: str | None = None
     videoSource: Literal["youtube", "file", "url"] | None = None
     videoUrl: str | None = None
-    youtubeId: str | None = None
+    youtubeId: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{11}$")
     autoplay: bool | None = None
     linesByLang: dict[LangCode, str] | None = None
     lineLangs: list[LangCode] | None = None
@@ -77,12 +80,14 @@ class Chords(Strict):
 
 class ContentBase(Strict):
     format: Literal[1] = 1
-    slides: list[Slide] = Field(default_factory=list, max_length=5000)
+    slides: list[Slide] = Field(default_factory=list, max_length=MAX_SLIDES)
     template: Template | None = None
 
 
 class ScriptureFields(Strict):
     versionRefs: bool | None = None
     refPerSlide: bool | None = None
+    versesPerSlide: int | None = Field(default=None, ge=1, le=10)
+    keepLineBreaks: bool | None = None
     versions: list[str] | None = None
     scriptureImports: list[str] | None = None

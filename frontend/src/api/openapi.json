@@ -2163,6 +2163,58 @@
         }
       }
     },
+    "/api/live/check-in": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Check In",
+        "operationId": "check_in_api_live_check_in_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListenIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/public/screens/{code}": {
       "get": {
         "tags": [
@@ -2240,6 +2292,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/preview/{token}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Preview",
+        "operationId": "preview_api_public_preview__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scripture/versions": {
+      "get": {
+        "tags": [
+          "scripture"
+        ],
+        "summary": "Readable",
+        "operationId": "readable_api_scripture_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadableOut"
                 }
               }
             }
@@ -2907,46 +3022,56 @@
             }
           }
         }
-      }
-    },
-    "/api/workspaces/{workspace_id}/export": {
-      "get": {
+      },
+      "delete": {
         "tags": [
-          "exchange"
+          "feedback"
         ],
-        "summary": "Export",
-        "operationId": "export_api_workspaces__workspace_id__export_get",
+        "summary": "Withdraw",
+        "operationId": "withdraw_api_feedback_delete",
         "parameters": [
           {
-            "name": "workspace_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Workspace Id"
-            }
-          },
-          {
-            "name": "item_ids",
-            "in": "query",
+            "name": "authorization",
+            "in": "header",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "format": "uuid"
-                  }
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Item Ids"
+              "title": "Authorization"
             }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-keys": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Keys",
+        "operationId": "list_keys_api_agent_keys_get",
+        "parameters": [
           {
             "name": "authorization",
             "in": "header",
@@ -2970,9 +3095,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Export Api Workspaces  Workspace Id  Export Get"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentKeyOut"
+                  },
+                  "title": "Response List Keys Api Agent Keys Get"
                 }
               }
             }
@@ -2988,26 +3115,14 @@
             }
           }
         }
-      }
-    },
-    "/api/workspaces/{workspace_id}/import": {
+      },
       "post": {
         "tags": [
-          "exchange"
+          "agents"
         ],
-        "summary": "Import File",
-        "operationId": "import_file_api_workspaces__workspace_id__import_post",
+        "summary": "Make Key",
+        "operationId": "make_key_api_agent_keys_post",
         "parameters": [
-          {
-            "name": "workspace_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Workspace Id"
-            }
-          },
           {
             "name": "authorization",
             "in": "header",
@@ -3030,18 +3145,318 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImportIn"
+                "$ref": "#/components/schemas/AgentKeyCreate"
               }
             }
           }
         },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentKeyMade"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-keys/{key_id}": {
+      "delete": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Switch Off",
+        "operationId": "switch_off_api_agent_keys__key_id__delete",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Key Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/agent-keys": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Group Keys",
+        "operationId": "list_group_keys_api_workspaces__workspace_id__agent_keys_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportOut"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupAgentKeyOut"
+                  },
+                  "title": "Response List Group Keys Api Workspaces  Workspace Id  Agent Keys Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-changes": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Changes",
+        "operationId": "list_changes_api_agent_changes_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "last_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentChangeOut"
+                  },
+                  "title": "Response List Changes Api Agent Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-changes/{change_id}/undo": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Undo Change",
+        "operationId": "undo_change_api_agent_changes__change_id__undo_post",
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Change Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeOut"
                 }
               }
             }
@@ -3128,6 +3543,270 @@
   },
   "components": {
     "schemas": {
+      "AgentChangeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "workspace_kind": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "group"
+            ],
+            "title": "Workspace Kind"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "item",
+              "set"
+            ],
+            "title": "Target Kind"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "made",
+              "changed",
+              "deleted"
+            ],
+            "title": "Action"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "target_state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "deleted",
+              "gone"
+            ],
+            "title": "Target State"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_before": {
+            "type": "string",
+            "title": "Name Before"
+          },
+          "key_name": {
+            "type": "string",
+            "title": "Key Name"
+          },
+          "person_name": {
+            "type": "string",
+            "title": "Person Name"
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "undone_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undone At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "workspace_name",
+          "workspace_kind",
+          "target_kind",
+          "action",
+          "target_id",
+          "target_state",
+          "name",
+          "name_before",
+          "key_name",
+          "person_name",
+          "mine",
+          "created_at",
+          "undone_at"
+        ],
+        "title": "AgentChangeOut"
+      },
+      "AgentKeyCreate": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "title": "AgentKeyCreate"
+      },
+      "AgentKeyMade": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "workspace_kind": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "group"
+            ],
+            "title": "Workspace Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "workspace_name",
+          "workspace_kind",
+          "name",
+          "hint",
+          "created_at",
+          "last_used_at",
+          "secret"
+        ],
+        "title": "AgentKeyMade"
+      },
+      "AgentKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "workspace_kind": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "group"
+            ],
+            "title": "Workspace Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "workspace_name",
+          "workspace_kind",
+          "name",
+          "hint",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "AgentKeyOut"
+      },
       "Body_upload_api_workspaces__workspace_id__media_post": {
         "properties": {
           "file": {
@@ -3363,6 +4042,79 @@
         ],
         "title": "FollowView"
       },
+      "GroupAgentKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "workspace_kind": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "group"
+            ],
+            "title": "Workspace Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "person_name": {
+            "type": "string",
+            "title": "Person Name"
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "workspace_name",
+          "workspace_kind",
+          "name",
+          "hint",
+          "created_at",
+          "last_used_at",
+          "person_name",
+          "mine"
+        ],
+        "title": "GroupAgentKeyOut"
+      },
       "GroupCreate": {
         "properties": {
           "id": {
@@ -3402,55 +4154,6 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
-      },
-      "ImportIn": {
-        "properties": {
-          "file": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "File"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "merge",
-              "replace"
-            ],
-            "title": "Mode",
-            "default": "merge"
-          }
-        },
-        "type": "object",
-        "required": [
-          "file"
-        ],
-        "title": "ImportIn"
-      },
-      "ImportOut": {
-        "properties": {
-          "items": {
-            "type": "integer",
-            "title": "Items"
-          },
-          "sets": {
-            "type": "integer",
-            "title": "Sets"
-          },
-          "skipped": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Skipped"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "sets",
-          "skipped"
-        ],
-        "title": "ImportOut"
       },
       "InvitationCreate": {
         "properties": {
@@ -3703,6 +4406,17 @@
             ],
             "title": "Created By"
           },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
           "updated_by": {
             "anyOf": [
               {
@@ -3769,6 +4483,23 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "song",
+                  "scripture",
+                  "media",
+                  "message"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
           }
         },
         "type": "object",
@@ -4186,6 +4917,32 @@
         ],
         "title": "Person"
       },
+      "PreviewView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "item",
+              "set"
+            ],
+            "title": "Kind"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          },
+          "set": {
+            "$ref": "#/components/schemas/PublicSet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "expires_at",
+          "set"
+        ],
+        "title": "PreviewView"
+      },
       "PublicEntry": {
         "properties": {
           "id": {
@@ -4330,6 +5087,29 @@
         ],
         "title": "PublicSet"
       },
+      "ReadableOut": {
+        "properties": {
+          "youversion": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Youversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "youversion"
+        ],
+        "title": "ReadableOut"
+      },
       "ScreenView": {
         "properties": {
           "set": {
@@ -4431,6 +5211,29 @@
               }
             ]
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4470,6 +5273,8 @@
           "entries",
           "live",
           "link",
+          "created_by",
+          "added_by",
           "created_at",
           "updated_at",
           "items"
@@ -4541,6 +5346,29 @@
               }
             ]
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4573,6 +5401,8 @@
           "entries",
           "live",
           "link",
+          "created_by",
+          "added_by",
           "created_at",
           "updated_at"
         ],

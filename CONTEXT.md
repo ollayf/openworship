@@ -68,6 +68,33 @@ _Avoid_: Viewer, guest, phone view, musician
 The address a **Follower** opens to read one **Set**; it works until someone switches it off.
 _Avoid_: Share link, share token, public link
 
+### Agents
+
+**Agent**:
+A program acting for one person inside one **Workspace**, such as an AI assistant building a **Set**.
+_Avoid_: Bot, AI, assistant, integration
+
+**Agent key**:
+The secret an **Agent** presents; it belongs to one person and one **Workspace**, and works until it is switched off.
+_Avoid_: API key, token, password, credential
+
+**Preview link**:
+An address that shows one **Item** or one **Set** read-only for an hour, without an account.
+_Avoid_: Share link, temporary link
+
+### Environments
+
+**Local**:
+The app running on a developer's machine with its own database and test people.
+
+**Dev**:
+The deployed copy used for testing; it shares nothing with **Prod** and holds only test data.
+_Avoid_: Staging, preview, test site
+
+**Prod**:
+The deployed app real people use.
+_Avoid_: Live (that word belongs to **Live session**), production site
+
 ## Relationships
 
 - A **Set** contains zero or more **Items** in order
@@ -84,6 +111,12 @@ _Avoid_: Share link, share token, public link
 - A person has exactly one **Personal workspace** and may be a **Member** of many **Groups**
 - A **Group** has exactly one **Owner**, any number of **Admins**, and every **Member** may edit, delete and present its content
 - Content used in a second **Workspace** is a separate copy owned by that workspace
+- An **Agent key** gives an **Agent** what its person may do in that one **Workspace**, and never more
+- An **Agent** may create, change and delete **Items** and **Sets**; it may not present, upload pictures, or change **Members** or settings
+- An **Agent key** is switched off for good by its person, by the **Group's** **Owner**, or when its person stops being an **Owner** or **Admin** of that **Group**
+- What an **Agent** deletes goes to Recently deleted, like anything else
+- What an **Agent** changes can be undone for 30 days by the key's person or the **Group's** **Owner**
+- A change reaches **Prod** only after it has run on **Dev**
 
 ## Flagged ambiguities
 

@@ -12,7 +12,9 @@ def get_signin() -> SignIn:
     if s.adapter("signin") == "supabase":
         from app.adapters.signin.supabase import SupabaseSignIn
 
-        return SupabaseSignIn(s.supabase_url, s.supabase_jwt_secret, s.supabase_publishable_key)
+        return SupabaseSignIn(
+            s.supabase_url, s.supabase_jwt_secret, s.supabase_publishable_key, s.supabase_secret_key
+        )
     from app.adapters.signin.local import LocalSignIn
 
     return LocalSignIn(s.local_jwt_secret)

@@ -17,7 +17,7 @@ export const NO_ACCOUNT_WARNING = "Deleting the app loses your data permanently"
 
 /** Signed-out desktop home in a browser, near Sign in. */
 export const NO_ACCOUNT_BROWSER =
-  "Without an account, your library is saved only in this browser. Clearing your browser data deletes it for good. Export a .phyto file to keep a backup, or sign in to keep a copy in your account.";
+  "Without an account, what you make here is not saved, and is gone when this page reloads. Sign in first to keep your work.";
 
 /** The app's Settings top row, by Sign in. */
 export const NO_ACCOUNT_SHORT =

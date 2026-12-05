@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Row, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.access import Access, membership
@@ -19,6 +19,7 @@ from app.settings import get_settings
 
 def out(item: Item) -> ItemOut:
     shown = ItemOut.model_validate(item, from_attributes=True)
+    shown.added_by = item.adder.shown_name if item.adder else None
     shown.content = links.signed(shown.content, item.workspace_id)
     return shown
 
@@ -56,6 +57,33 @@ def list_items(
     return [out(i) for i in db.scalars(stmt)]
 
 
+def summaries(db: Session, access: Access, q: str | None, limit: int) -> tuple[Sequence[Row], int]:
+    where = [Item.workspace_id == access.workspace.id, Item.deleted_at.is_(None)]
+    if q and q.strip():
+        terms = q.strip()
+        where.append(
+            or_(
+                Item.search_text.op("@@")(func.plainto_tsquery("simple", terms)),
+                Item.search_plain.contains(terms.lower()),
+            )
+        )
+    slides = case(
+        (
+            func.jsonb_typeof(Item.content["slides"]) == "array",
+            func.jsonb_array_length(Item.content["slides"]),
+        ),
+        else_=0,
+    )
+    rows = db.execute(
+        select(Item.id, Item.kind, Item.title, Item.version, slides.label("slides"))
+        .where(*where)
+        .order_by(Item.created_at.desc())
+        .limit(limit)
+    ).all()
+    total = db.scalar(select(func.count()).select_from(Item).where(*where)) or 0
+    return rows, total
+
+
 def create(
     db: Session,
     access: Access,
@@ -66,6 +94,7 @@ def create(
 ) -> ItemOut:
     if item_id is not None and db.get(Item, item_id) is not None:
         raise conflict("An item with this id already exists")
+    now = utcnow()
     item = Item(
         id=item_id or uuid.uuid4(),
         workspace_id=access.workspace.id,
@@ -76,7 +105,8 @@ def create(
         version=1,
         created_by=access.user.id,
         updated_by=access.user.id,
-        updated_at=utcnow(),
+        created_at=now,
+        updated_at=now,
     )
     _index(item)
     db.add(item)
@@ -92,17 +122,33 @@ def load(db: Session, user: User, item_id: uuid.UUID, deleted: bool = False) -> 
     return item, membership(db, user, item.workspace_id)
 
 
+SWITCHABLE_KINDS = frozenset({"scripture", "message"})
+
+
 def save(
-    db: Session, user: User, item_id: uuid.UUID, title: str, content: dict, version: int
+    db: Session,
+    user: User,
+    item_id: uuid.UUID,
+    title: str,
+    content: dict,
+    version: int,
+    kind: str | None = None,
 ) -> ItemOut:
     item, access = load(db, user, item_id)
+    db.refresh(item, with_for_update=True)
+    if item.deleted_at is not None:
+        raise not_found("Item not found")
     if version != item.version:
         raise conflict(
             "Someone else saved this item since you opened it. Your copy has been refreshed.",
             out(item).model_dump(mode="json"),
         )
+    kind = kind or item.kind
+    if kind != item.kind and {kind, item.kind} != SWITCHABLE_KINDS:
+        raise bad_request(f"A {item.kind} can't become a {kind}")
     item.title = title
-    item.content = media.adopt(db, access, _checked(item.kind, content))
+    item.content = media.adopt(db, access, _checked(kind, content))
+    item.kind = kind
     item.format = content_defs.CURRENT_FORMAT
     item.version += 1
     item.updated_by = access.user.id

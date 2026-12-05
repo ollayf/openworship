@@ -19,13 +19,8 @@ import {
   writeLocalBackground,
 } from "./background";
 import { MEDIA_LINK_REFRESH_MS } from "./media-links";
-import {
-  DEFAULT_SCRIPTURE_TEMPLATE,
-  DEFAULT_SONG_TEMPLATE,
-  parseFadeMs,
-  parseTemplate,
-  sameTemplate,
-} from "./slide-settings";
+import { DEFAULT_SCRIPTURE_TEMPLATE, DEFAULT_SONG_TEMPLATE, sameTemplate } from "./slide-settings";
+import { lookOf, readDeviceLook, writeDeviceLook } from "./workspace-look";
 import { useAuthStore } from "./authStore";
 import {
   busy as saving,
@@ -41,9 +36,12 @@ import {
   rememberSet,
   removeItem,
   removeSet,
+  removedSince,
   resetLibraryApi,
   saveItem,
+  saveMark,
   saveSet,
+  savedSince,
   sectionsOf,
   setMeta,
   setQueue,
@@ -240,12 +238,65 @@ interface LibraryState {
 let imageMigrationRunning = false;
 let settingsEpoch = 0;
 const homes = new Map<string, string>();
+const awaitingWorkspace = new Set<string>();
 const lastSince = new Map<string, string>();
 const loadedWorkspaces = new Set<string>();
 const lastFull = new Map<string, number>();
 
 function signedIn() {
   return !!useAuthStore.getState().session;
+}
+
+function maybeSignedIn() {
+  return signedIn() || useAuthStore.getState().isLoading;
+}
+
+function signInChecked(): Promise<void> {
+  if (signedIn() || !useAuthStore.getState().isLoading) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = useAuthStore.subscribe((s) => {
+      if (s.isLoading && !s.session) return;
+      off();
+      resolve();
+    });
+  });
+}
+
+function rememberHome(id: string, ref: WorkspaceRef | null) {
+  if (ref) homes.set(id, ref.id);
+  else if (maybeSignedIn()) {
+    awaitingWorkspace.add(id);
+    void signInChecked().then(() => {
+      if (!signedIn()) awaitingWorkspace.delete(id);
+    });
+  }
+}
+
+function onlyAwaiting<T>(rec: Record<string, T>): Record<string, T> {
+  const kept: Record<string, T> = {};
+  for (const id of awaitingWorkspace) if (rec[id]) kept[id] = rec[id];
+  return kept;
+}
+
+function claimAwaiting(ref: WorkspaceRef) {
+  if (!awaitingWorkspace.size) return;
+  const ids = [...awaitingWorkspace];
+  awaitingWorkspace.clear();
+  for (const id of ids) homes.set(id, ref.id);
+  if (ref.kind === "group") {
+    useLibrary.setState((s) => {
+      const sets = { ...s.sets };
+      const gatherings = { ...s.gatherings };
+      for (const id of ids) {
+        if (sets[id]) sets[id] = { ...sets[id], group_id: ref.id, groupIds: [ref.id] };
+        if (gatherings[id]) gatherings[id] = { ...gatherings[id], group_id: ref.id };
+      }
+      return { sets, gatherings };
+    });
+  }
+  const st = useLibrary.getState();
+  for (const id of ids) if (st.sets[id]) void saveItem(id, true);
+  for (const id of ids) if (st.gatherings[id]) void saveSet(id, true);
 }
 
 function activeWorkspaceRecord(): WorkspaceOut | null {
@@ -264,10 +315,28 @@ function activeId(): string | null {
 let settingsTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSettings: Record<string, unknown> = {};
 let pendingSettingsWs: string | null = null;
+const settingsSaving = new Map<string, number>();
+
+function settingsKey(ws: WorkspaceOut) {
+  return ws.kind === "personal" ? "personal" : ws.id;
+}
+
+async function sendSettings(ws: string, patch: Record<string, unknown>) {
+  settingsSaving.set(ws, (settingsSaving.get(ws) ?? 0) + 1);
+  let saved = false;
+  try {
+    await signInChecked();
+    if (signedIn()) saved = await patchWorkspaceSettings(ws === "personal" ? null : ws, patch);
+  } finally {
+    settingsSaving.set(ws, (settingsSaving.get(ws) ?? 1) - 1);
+  }
+  const active = activeWorkspaceRecord();
+  if (saved && active && settingsKey(active) === ws) adoptWorkspaceLook(active);
+}
 
 function queueSettingsSave(patch: Record<string, unknown>) {
   settingsEpoch += 1;
-  if (!signedIn()) return;
+  if (!maybeSignedIn()) return;
   const ws = useLibrary.getState().activeWorkspace;
   if (pendingSettingsWs !== null && pendingSettingsWs !== ws) flushSettings();
   pendingSettingsWs = ws;
@@ -284,7 +353,7 @@ function flushSettings() {
   pendingSettings = {};
   pendingSettingsWs = null;
   if (ws === null || !Object.keys(patch).length) return;
-  void patchWorkspaceSettings(ws === "personal" ? null : ws, patch);
+  void sendSettings(ws, patch);
 }
 
 function mirror(key: string, stored: string, message: unknown) {
@@ -309,30 +378,37 @@ function applyBackground(next: Background) {
   } catch {}
 }
 
+function lookKey(): string {
+  return activeWorkspaceRecord()?.id ?? useLibrary.getState().activeWorkspace;
+}
+
 function adoptWorkspaceLook(ws: WorkspaceOut) {
   if (settingsTimer || Object.keys(pendingSettings).length) return;
+  if (settingsSaving.get(settingsKey(ws))) return;
   const st = useLibrary.getState();
   const v = ws.settings ?? {};
-  const bg = parseBackground(v.background);
-  const song = parseTemplate(v.songTemplate);
-  const scripture = parseTemplate(v.scriptureTemplate);
-  const fade = parseFadeMs(v.fadeMs);
+  const look = lookOf(
+    v,
+    readDeviceLook(ws.id),
+    ws.kind === "personal" ? readDeviceLook("personal") : {},
+  );
+  writeDeviceLook(ws.id, look);
   const patch: Partial<LibraryState> = {};
-  if (bg && !sameBackground(bg, st.background)) {
-    patch.background = bg;
-    applyBackground(bg);
+  if (!sameBackground(look.background, st.background)) {
+    patch.background = look.background;
+    applyBackground(look.background);
   }
-  if (song && !sameTemplate(song, st.songTemplate)) {
-    patch.songTemplate = song;
-    applySongTemplate(song);
+  if (!sameTemplate(look.songTemplate, st.songTemplate)) {
+    patch.songTemplate = look.songTemplate;
+    applySongTemplate(look.songTemplate);
   }
-  if (scripture && !sameTemplate(scripture, st.scriptureTemplate)) {
-    patch.scriptureTemplate = scripture;
-    applyScriptureTemplate(scripture);
+  if (!sameTemplate(look.scriptureTemplate, st.scriptureTemplate)) {
+    patch.scriptureTemplate = look.scriptureTemplate;
+    applyScriptureTemplate(look.scriptureTemplate);
   }
-  if (fade !== null && fade !== st.fadeMs) {
-    patch.fadeMs = fade;
-    applyFadeMs(fade);
+  if (look.fadeMs !== st.fadeMs) {
+    patch.fadeMs = look.fadeMs;
+    applyFadeMs(look.fadeMs);
   }
   const settings = workspaceSettingsFromJson(v);
   if (JSON.stringify(settings) !== JSON.stringify(st.workspaceSettings)) {
@@ -416,12 +492,22 @@ function withFreshLinks(local: PhytoSet, item: ItemOut, ref: WorkspaceRef): Phyt
   return JSON.stringify(slides) === JSON.stringify(local.slides) ? local : { ...local, slides };
 }
 
-function applyRemote(ref: WorkspaceRef, items: ItemOut[], sets: SetOut[], full: boolean): void {
+function applyRemote(
+  ref: WorkspaceRef,
+  items: ItemOut[],
+  sets: SetOut[],
+  full: boolean,
+  mark: number,
+): void {
   const st = useLibrary.getState();
   const nextSets: Record<string, PhytoSet> = full ? {} : { ...st.sets };
   if (full) {
     for (const [id, s] of Object.entries(st.sets)) {
-      if (itemQueue.pending(id) || (homes.get(id) === ref.id && !itemVersions.has(id))) {
+      if (
+        itemQueue.pending(id) ||
+        savedSince(id, mark) ||
+        (homes.get(id) === ref.id && !itemVersions.has(id))
+      ) {
         nextSets[id] = s;
       }
     }
@@ -429,11 +515,16 @@ function applyRemote(ref: WorkspaceRef, items: ItemOut[], sets: SetOut[], full: 
   const changedElsewhere: string[] = [];
   for (const item of items) {
     if (itemQueue.pending(item.id)) continue;
+    if (removedSince(item.id, mark)) {
+      delete nextSets[item.id];
+      continue;
+    }
     if (item.deleted_at) {
       delete nextSets[item.id];
       itemVersions.delete(item.id);
       continue;
     }
+    if (savedSince(item.id, mark) && st.sets[item.id]) continue;
     const known = itemVersions.get(item.id);
     if (known === item.version && st.sets[item.id]) {
       nextSets[item.id] = full ? withFreshLinks(st.sets[item.id], item, ref) : st.sets[item.id];
@@ -446,13 +537,18 @@ function applyRemote(ref: WorkspaceRef, items: ItemOut[], sets: SetOut[], full: 
   }
   const nextGatherings: Record<string, Gathering> = {};
   for (const [id, g] of Object.entries(st.gatherings)) {
-    if (setQueue.pending(id) || (homes.get(id) === ref.id && !setMeta.has(id))) {
+    if (
+      setQueue.pending(id) ||
+      savedSince(id, mark) ||
+      (homes.get(id) === ref.id && !setMeta.has(id))
+    ) {
       nextGatherings[id] = g;
     }
   }
   const sec = useGatheringSections.getState();
   for (const s of sets) {
-    if (setQueue.pending(s.id)) continue;
+    if (setQueue.pending(s.id) || removedSince(s.id, mark)) continue;
+    if (savedSince(s.id, mark) && st.gatherings[s.id]) continue;
     rememberSet(s);
     nextGatherings[s.id] = setToGathering(s, ref);
     const { hidden, arranged } = sectionsOf(s);
@@ -484,10 +580,12 @@ async function fetchWorkspace(full: boolean): Promise<void> {
   const wsKey = ref.id;
   if (Date.now() - (lastFull.get(wsKey) ?? 0) > MEDIA_LINK_REFRESH_MS) full = true;
   const since = full ? undefined : lastSince.get(wsKey);
+  claimAwaiting(ref);
+  const mark = saveMark();
   const [items, sets] = await Promise.all([listItems(ref.id, since), listSets(ref.id)]);
   if (activeId() !== wsKey) return;
   lastSince.set(wsKey, newestStamp(items, since) ?? new Date(0).toISOString());
-  applyRemote(ref, items, sets, full || !since);
+  applyRemote(ref, items, sets, full || !since, mark);
   if (!since) lastFull.set(wsKey, Date.now());
   loadedWorkspaces.add(wsKey);
 }
@@ -560,6 +658,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
   resetLibrary: () => {
     resetLibraryApi();
     homes.clear();
+    awaitingWorkspace.clear();
     lastSince.clear();
     lastFull.clear();
     loadedWorkspaces.clear();
@@ -581,14 +680,14 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
       localStorage.setItem(WORKSPACE_KEY, ws);
       localStorage.setItem(WORKSPACE_NAME_KEY, name);
     } catch {}
-    set({
+    set((s) => ({
       activeWorkspace: ws,
       activeWorkspaceName: name,
-      sets: {},
-      order: [],
-      gatherings: {},
-      gatheringOrder: [],
-    });
+      sets: onlyAwaiting(s.sets),
+      order: s.order.filter((id) => awaitingWorkspace.has(id)),
+      gatherings: onlyAwaiting(s.gatherings),
+      gatheringOrder: s.gatheringOrder.filter((id) => awaitingWorkspace.has(id)),
+    }));
     if (!signedIn()) return;
     const record = activeWorkspaceRecord();
     if (record) adoptWorkspaceLook(record);
@@ -720,6 +819,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const next = { ...get().songTemplate, ...patch };
     set({ songTemplate: next });
     applySongTemplate(next);
+    writeDeviceLook(lookKey(), { songTemplate: next });
     queueSettingsSave({ songTemplate: next });
   },
 
@@ -727,6 +827,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const next = { ...get().scriptureTemplate, ...patch };
     set({ scriptureTemplate: next });
     applyScriptureTemplate(next);
+    writeDeviceLook(lookKey(), { scriptureTemplate: next });
     queueSettingsSave({ scriptureTemplate: next });
   },
 
@@ -739,6 +840,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const next = parseBackground({ ...get().background, ...patch }) ?? get().background;
     set({ background: next });
     applyBackground(next);
+    writeDeviceLook(lookKey(), { background: next });
     queueSettingsSave({ background: next });
   },
 
@@ -750,6 +852,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
   setFadeMs: (ms) => {
     set({ fadeMs: ms });
     applyFadeMs(ms);
+    writeDeviceLook(lookKey(), { fadeMs: ms });
     queueSettingsSave({ fadeMs: ms });
   },
 
@@ -759,13 +862,15 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     const ref = activeRef();
     const record: PhytoSet = {
       ...newSet,
+      addedById: undefined,
+      addedBy: undefined,
       id,
       createdAt: now,
       updatedAt: now,
       group_id: ref?.kind === "group" ? ref.id : null,
       groupIds: ref?.kind === "group" ? [ref.id] : undefined,
     };
-    if (ref) homes.set(id, ref.id);
+    rememberHome(id, ref);
     set((s) => ({
       sets: { ...s.sets, [id]: record },
       order: [id, ...s.order],
@@ -892,7 +997,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
       updatedAt: now,
       group_id: ref?.kind === "group" ? ref.id : undefined,
     };
-    if (ref) homes.set(id, ref.id);
+    rememberHome(id, ref);
     useGatheringSections.getState().markLoaded(id);
     set((s) => ({
       gatherings: { ...s.gatherings, [id]: record },

@@ -116,6 +116,7 @@ import {
 } from "@/lib/kind-filter";
 import { SongLanguageBar } from "@/components/SongLanguageBar";
 import { editedLangLines, songLangs } from "@/lib/multiling";
+import { restoreNote } from "@/lib/trash";
 
 type LiveApi = ReturnType<typeof useLive.getState>;
 
@@ -1848,7 +1849,7 @@ function Presenter() {
             Delete this set?
           </AlertDialogTitle>
           <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This will permanently delete this set. This cannot be undone.
+            This will delete this set. {restoreNote()}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
             <button

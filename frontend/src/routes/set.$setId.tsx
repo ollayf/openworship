@@ -27,6 +27,7 @@ import {
 } from "@/lib/media";
 import { prepareImageFile, prepareRenderedImage } from "@/lib/image-upload";
 import { useScriptureVersions } from "@/hooks/use-scripture-versions";
+import { useSecondVersionAsked } from "@/hooks/use-second-version-asked";
 import { audienceLabel, useSetAudience } from "@/hooks/use-set-audience";
 import { languagesOfVersions, visibleVersions } from "@/lib/versions";
 import { searchSongs, preloadSongs, parseQuery, songPreview, type SongResult } from "@/lib/songs";
@@ -139,7 +140,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { NumberStepper } from "@/components/NumberStepper";
-import { useIsSignedIn } from "@/lib/authStore";
+import { useAuthStore, useIsSignedIn } from "@/lib/authStore";
+import { addedByLabel } from "@/lib/added-by";
 import { useNativeApp } from "@/hooks/use-native-app";
 import { ACCOUNT_NOTE_CLASS, REQUIRES_ACCOUNT } from "@/lib/account-notes";
 import { MEDIA_ACCEPT, MEDIA_ACCEPT_NO_VIDEO } from "@/lib/media";
@@ -156,6 +158,8 @@ import { z } from "zod";
 import { APP_NAME } from "@/lib/appConfig";
 import { useLinkTheme } from "@/hooks/use-link-theme";
 import { setRemoveMode } from "@/lib/group-catalogue";
+import { restoreNote } from "@/lib/trash";
+import { itemQueue } from "@/lib/library-api";
 
 const searchSchema = z.object({
   redirectTo: z
@@ -227,6 +231,8 @@ function SetHeader({
     kind: SetKind;
     shared?: boolean;
     shared_by?: string;
+    addedById?: string | null;
+    addedBy?: string | null;
     groupIds?: string[];
     versions?: string[];
     slides: Slide[];
@@ -243,6 +249,8 @@ function SetHeader({
   const isSignedIn = useIsSignedIn();
   const groups = useLibrary((s) => s.groups);
   const activeWorkspace = useLibrary((s) => s.activeWorkspace);
+  const myUserId = useAuthStore((s) => s.session?.user.id ?? null);
+  const addedBy = activeWorkspace !== "personal" ? addedByLabel(phytoSet, myUserId) : null;
   // Refetched when the share dialog closes, so the header follows a change.
   const audience = useSetAudience(phytoSet, showShareDialog);
   const unshareSetFromGroup = useLibrary((s) => s.unshareSetFromGroup);
@@ -266,6 +274,7 @@ function SetHeader({
     if (!phytoSet.name.trim()) {
       updateSet(phytoSet.id, { name: nameBeforeEditRef.current });
     }
+    itemQueue.flush(phytoSet.id);
     setBlankDefault(false);
     setEditingName(false);
   };
@@ -296,7 +305,7 @@ function SetHeader({
               ? "Remove the item out of the group and its sets. It stays in your personal catalogue."
               : removeMode === "remove-group-admin"
                 ? "This takes the item out of the group and its sets. It stays in its owner's personal catalogue."
-                : "This cannot be undone."}
+                : restoreNote()}
         </AlertDialogDescription>
         <div className="mt-8 flex gap-3">
           <button
@@ -440,9 +449,9 @@ function SetHeader({
           {deleteDialog}
           {shareDialog}
         </div>
-        {phytoSet.shared && (
+        {addedBy && (
           <p className="mono mt-2 truncate text-[10px] uppercase tracking-wider text-muted-foreground">
-            Shared by {phytoSet.shared_by ?? "someone"}
+            Added by {addedBy}
           </p>
         )}
       </header>
@@ -474,9 +483,9 @@ function SetHeader({
 
         {/* Who else sees it: the owner of a set shared with me, or, for my
             own set viewed in Personal, the groups and people it's shared with. */}
-        {phytoSet.shared ? (
+        {addedBy ? (
           <span className="mono shrink-0 text-[10px] uppercase tracking-wider text-muted-foreground">
-            Shared by {phytoSet.shared_by ?? "someone"}
+            Added by {addedBy}
           </span>
         ) : (
           activeWorkspace === "personal" &&
@@ -2500,6 +2509,15 @@ function Importers({
     manualText2,
     setManualText2,
   } = scripture;
+  useSecondVersionAsked({
+    settingsOpen,
+    pickerOpen: version2Open,
+    setPickerOpen: setVersion2Open,
+    twoVersions: scripture.twoVersions,
+    second: translation2,
+    busy,
+    switchOff: () => scripture.setTwoVersions(false),
+  });
 
   // Late hydration (song): on a direct URL load Dexie may not have populated
   // the store yet, so the lazy initializer above saw no slides. Reconstruct
@@ -3390,7 +3408,10 @@ function Importers({
                   <PillInput
                     small={!!phone}
                     value={ref}
-                    onChange={setRef}
+                    onChange={(value) => {
+                      setRef(value);
+                      scripture.clearError();
+                    }}
                     placeholder={
                       phone ? "e.g. John 3:16-18" : "e.g. John 3, John 3:16-18, John 3:21-John 4:2"
                     }

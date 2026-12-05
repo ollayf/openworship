@@ -212,11 +212,15 @@ const newestFirst = (sets: readonly HistorySet[]) =>
  *  version pickers list these on top; a new set starts in the first. A bolls
  *  code YouVersion took over is listed as YouVersion's ("NIV" -> "yv:111"),
  *  so new sets read from YouVersion. */
-export function recentVersions(sets: readonly HistorySet[], limit = 5): string[] {
+export function recentVersions(
+  sets: readonly HistorySet[],
+  limit = 5,
+  offered: (code: string) => boolean = () => true,
+): string[] {
   const out: string[] = [];
   for (const set of newestFirst(sets)) {
     for (const code of (inferredVersions(set) ?? []).map(canonicalVersion)) {
-      if (!out.includes(code)) out.push(code);
+      if (offered(code) && !out.includes(code)) out.push(code);
       if (out.length >= limit) return out;
     }
   }
@@ -226,13 +230,17 @@ export function recentVersions(sets: readonly HistorySet[], limit = 5): string[]
 /** The version to preselect when two versions are switched on beside `first`:
  *  the 2nd version of the most recent two-version set (its 1st when that is
  *  `first`), else the most recent other version used, else none. */
-export function pairedVersion(sets: readonly HistorySet[], first: string): string | undefined {
+export function pairedVersion(
+  sets: readonly HistorySet[],
+  first: string,
+  offered: (code: string) => boolean = () => true,
+): string | undefined {
   const mine = canonicalVersion(first);
   for (const set of newestFirst(sets)) {
     if (!hasStackedVersions(set)) continue;
     const [a, b] = set.versions!.map(canonicalVersion);
     const other = b !== mine ? b : a;
-    if (other && other !== mine) return other;
+    if (other && other !== mine && offered(other)) return other;
   }
-  return recentVersions(sets, Infinity).find((code) => code !== mine);
+  return recentVersions(sets, Infinity, offered).find((code) => code !== mine);
 }

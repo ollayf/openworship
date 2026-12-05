@@ -20,6 +20,47 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function AgentAccessEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 2, 2026</div>
+
+      <div className={sectionCls}>Build a set with an AI agent</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          Make an Agent key under Settings, Agent access, and paste the setup line into Claude Code,
+          Codex, Cursor or Claude Desktop. The agent can then write songs, look up scripture, write
+          messages and put them together into a set for you
+        </FeatureItem>
+        <FeatureItem>
+          It reads what it made back, with warnings for slides that hold too much text, and gets a
+          Preview link to see the real slides
+        </FeatureItem>
+        <FeatureItem>
+          A key works in one workspace and acts as you. It can&rsquo;t go live, upload pictures or
+          change members and settings, and what it deletes goes to Recently deleted. Switch a key
+          off at any time
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
+export function CatalogueFilesRemovedEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 2, 2026</div>
+
+      <div className={sectionCls}>Catalogue export and import removed</div>
+      <p className="mt-2 opacity-90">
+        The catalogue no longer exports to a .phyto file or imports one. Your items and sets stay in
+        your account. A set can still be exported as a PDF or PowerPoint, and an item can still be
+        copied into another workspace.
+      </p>
+    </li>
+  );
+}
+
 export function OpenWorshipEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">

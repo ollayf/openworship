@@ -210,3 +210,22 @@ def test_viewers_get_a_listen_grant_only_for_open_links(ada, client):
     with get_engine().connect() as conn:
         rows = conn.execute(text("select topic from listener_grants")).scalars().all()
     assert rows == [topic]
+
+
+def test_screen_and_set_links_stop_when_their_group_is_deleted(ada, client):
+    g = ada.post("/api/workspaces", json={"name": "Band"}).json()["id"]
+    item = ada.post(f"/api/workspaces/{g}/items", json=song()).json()
+    s = ada.post(
+        f"/api/workspaces/{g}/sets", json={"title": "Sunday", "entries": [{"item_id": item["id"]}]}
+    ).json()
+    link = ada.put(f"/api/sets/{s['id']}/link").json()
+    code = ada.post(f"/api/sets/{s['id']}/live").json()["screen_code"]
+    assert client.get(f"/api/public/screens/{code}").status_code == 200
+    assert client.get(f"/api/public/follow/{link['code']}").status_code == 200
+
+    assert ada.delete(f"/api/workspaces/{g}").status_code == 204
+    screen = client.get(f"/api/public/screens/{code}")
+    follow = client.get(f"/api/public/follow/{link['code']}")
+    assert screen.status_code == 404 and follow.status_code == 404
+    assert "deleted" in screen.json()["detail"] and "deleted" in follow.json()["detail"]
+    assert "Sunday" not in screen.text + follow.text

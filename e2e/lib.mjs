@@ -1,40 +1,38 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { chromium } from "../frontend/node_modules/playwright/index.mjs";
+import { checkConfig, loadEnv, mustWrite, resolveTarget } from "./target.mjs";
+import { removeAccounts, sessionFor as signInSession, signInExists as accountSignInExists } from "./accounts.mjs";
 
-export const base = (process.env.OW_E2E_BASE ?? "http://localhost:5173").replace(/\/$/, "");
+export const target = resolveTarget();
+export const base = target.base;
 export const out = new URL("./.shots/", import.meta.url).pathname;
-export const ledger = new URL("./.shots/supabase-accounts.jsonl", import.meta.url).pathname;
+export const ledger = new URL(`./.shots/accounts-${target.name}.jsonl`, import.meta.url).pathname;
 
 const config = await (await fetch(`${base}/api/config`)).json();
-export const supabaseMode = config.signin === "supabase";
+checkConfig(target, config);
+export const supabaseMode = target.signin === "supabase";
 
-function readEnv() {
-  const file = new URL("../backend/.env.production", import.meta.url);
-  if (!existsSync(file)) return {};
-  return Object.fromEntries(
-    readFileSync(file, "utf8")
-      .split("\n")
-      .map((l) => l.match(/^([A-Z_]+)=(.*)$/))
-      .filter(Boolean)
-      .map((m) => [m[1], m[2].trim()]),
-  );
-}
-
-const env = supabaseMode ? readEnv() : {};
+export const root = new URL("../", import.meta.url);
+export const env = target.writes ? loadEnv(target, root) : {};
 export const supabaseUrl = supabaseMode ? new URL(config.supabaseUrl).origin : "";
 const publishableKey = config.supabasePublishableKey ?? "";
 const adminHeaders = () => {
+  mustWrite(target, "using the Supabase secret key");
   const key = env.OW_SUPABASE_SECRET_KEY;
-  if (!key) throw new Error("OW_SUPABASE_SECRET_KEY is missing from backend/.env.production");
+  if (!key) throw new Error(`OW_SUPABASE_SECRET_KEY is missing from ${target.envFile}`);
   return {
     apikey: key,
     ...(key.startsWith("sb_") ? {} : { Authorization: `Bearer ${key}` }),
     "Content-Type": "application/json",
   };
 };
+const accounts = { fetch: (...a) => fetch(...a), base, supabaseUrl, publishableKey, adminHeaders };
+const sessionFor = (email) => signInSession(accounts, email);
+export const signInExists = (id) => accountSignInExists(accounts, id);
 
 export const api = async (method, path, token, body) => {
+  if (method !== "GET") mustWrite(target, `${method} ${path}`);
   const r = await fetch(`${base}/api${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -46,6 +44,7 @@ export const api = async (method, path, token, body) => {
 };
 
 async function supabaseAccount(email, name) {
+  mustWrite(target, "creating an account");
   const created = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
     method: "POST",
     headers: adminHeaders(),
@@ -69,10 +68,12 @@ async function supabaseAccount(email, name) {
 }
 
 export async function ensureAccount(email, name = "") {
+  mustWrite(target, "creating an account");
   if (supabaseMode) await supabaseAccount(email, name);
 }
 
 export async function person(email, name) {
+  mustWrite(target, "signing a test person in");
   let token;
   let session = null;
   if (supabaseMode) {
@@ -86,7 +87,8 @@ export async function person(email, name) {
 }
 
 export async function loginLink(email, next = "/") {
-  if (!supabaseMode) throw new Error("loginLink is for the Supabase target");
+  mustWrite(target, "making a login link");
+  if (!supabaseMode) throw new Error("loginLink is for the dev target");
   const r = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
     method: "POST",
     headers: adminHeaders(),
@@ -99,44 +101,11 @@ export async function loginLink(email, next = "/") {
   return `${base}/auth/callback?token_hash=${encodeURIComponent(hash)}&type=magiclink&next=${encodeURIComponent(next)}`;
 }
 
-async function hashFor(email) {
-  const r = await fetch(`${supabaseUrl}/auth/v1/admin/generate_link`, {
-    method: "POST",
-    headers: adminHeaders(),
-    body: JSON.stringify({ type: "magiclink", email }),
-  });
-  if (!r.ok) return null;
-  const d = await r.json();
-  return d.hashed_token ?? d.properties?.hashed_token ?? null;
-}
-
-async function sessionFor(email) {
-  const hash = await hashFor(email);
-  if (!hash) return null;
-  const r = await fetch(`${supabaseUrl}/auth/v1/verify`, {
-    method: "POST",
-    headers: { apikey: publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "magiclink", token_hash: hash }),
-  });
-  return r.ok ? r.json() : null;
-}
-
 export async function removeTestAccounts() {
-  if (!supabaseMode || !existsSync(ledger)) return { removed: 0, failed: [] };
-  const seen = new Set();
-  const failed = [];
-  let removed = 0;
-  for (const line of readFileSync(ledger, "utf8").split("\n").filter(Boolean)) {
-    const { id, email } = JSON.parse(line);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const token = (await sessionFor(email))?.access_token;
-    if (token) await api("DELETE", "/me", token).catch(() => {});
-    const r = await fetch(`${supabaseUrl}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: adminHeaders() });
-    if (r.ok || r.status === 404) removed += 1;
-    else failed.push(email);
-  }
-  writeFileSync(ledger, "");
+  if (!supabaseMode || !target.writes || !existsSync(ledger)) return { removed: 0, failed: [] };
+  const lines = readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  const { removed, failed, keep } = await removeAccounts(accounts, lines);
+  writeFileSync(ledger, keep.map((l) => JSON.stringify(l) + "\n").join(""));
   return { removed, failed };
 }
 
@@ -176,3 +145,15 @@ export const check = (cond, msg) => {
   console.log((cond ? "PASS " : "FAIL ") + msg);
   if (!cond) process.exitCode = 1;
 };
+
+export const untilBody = (page, ...words) =>
+  page
+    .waitForFunction(
+      (want) => {
+        const text = document.body.innerText.replace(/\s+/g, " ").toLowerCase();
+        return want.every((w) => text.includes(w));
+      },
+      words.map((w) => w.toLowerCase()),
+      { timeout: 15000 },
+    )
+    .catch(() => {});

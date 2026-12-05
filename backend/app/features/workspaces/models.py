@@ -17,6 +17,10 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = created_at()
 
+    @property
+    def shown_name(self) -> str:
+        return self.display_name.strip() or self.email
+
 
 class Workspace(Base):
     __tablename__ = "workspaces"
