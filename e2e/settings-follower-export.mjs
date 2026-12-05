@@ -34,6 +34,21 @@ await other.page
 const stored = await other.page.evaluate(() => localStorage.getItem("background-v1"));
 check(stored?.includes('"white"') && stored.includes("4:3"), "another device opens with the saved background: " + stored);
 
+const fadeShown = (page) =>
+  page.getByRole("button", { name: "Longer slide fade" }).first().locator("xpath=../..").locator("input").first().inputValue();
+for (let i = 0; i < 3; i++) await A.page.getByRole("button", { name: "Longer slide fade" }).first().click();
+const fadeMe = await untilText(() => api("GET", "/me", ada.token), (m) =>
+  m.workspaces.find((w) => w.kind === "personal").settings.fadeMs === 300,
+);
+check(fadeMe.workspaces.find((w) => w.kind === "personal").settings.fadeMs === 300, "a longer slide fade is saved to the workspace");
+await A.page.reload({ waitUntil: "networkidle" });
+check((await fadeShown(A.page)) === "0.3", "the slide fade is kept after a reload");
+const fadeOther = await signedInPage(browser, ada);
+await fadeOther.page.goto(`${base}/present?gathering=${set.id}`, { waitUntil: "networkidle" });
+await fadeOther.page.waitForFunction(() => localStorage.getItem("fade-ms-v1") === "300", null, { timeout: 15000 }).catch(() => {});
+check((await fadeShown(fadeOther.page)) === "0.3", "another device opens with the saved slide fade");
+await fadeOther.ctx.close();
+
 await api("POST", "/workspaces", ada.token, { name: "Look Church" });
 const deviceBackground = (page) => page.evaluate(() => localStorage.getItem("background-v1") ?? "");
 const isWhite43 = (s) => s.includes('"white"') && s.includes("4:3");
