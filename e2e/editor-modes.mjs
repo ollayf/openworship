@@ -107,6 +107,39 @@ c = await untilText(() => content(media.id), (x) => x.slides.some((s) => s.kind 
 check(c.slides.some((s) => s.kind === "video" && s.youtubeId === "dQw4w9WgXcQ"), "YouTube slide saved");
 check(c.slides.some((s) => s.kind === "image"), "image slide saved");
 
+const show = await api("POST", `/workspaces/${p.ws}/items`, p.token, {
+  kind: "media",
+  title: "Slideshow",
+  content: { slides: ["m1", "m2", "m3"].map((id) => ({ id, kind: "image", imageUrl: "/og-image.png" })) },
+});
+const showSet = await api("POST", `/workspaces/${p.ws}/sets`, p.token, { title: "Slides", entries: [{ item_id: show.id }] });
+const unfold = async () => {
+  const fold = page.getByRole("button", { name: "Show the media functions" }).first();
+  if (await fold.count()) await fold.click();
+};
+const autoShown = () =>
+  page.getByRole("button", { name: "Longer auto advance" }).first().locator("xpath=../..").locator("input").first().inputValue();
+await page.goto(`${base}/set/${show.id}`, { waitUntil: "networkidle" });
+await step("auto advance 3s", async () => {
+  await unfold();
+  await page.getByRole("button", { name: "Longer auto advance" }).first().click();
+  await page.getByRole("button", { name: "Longer auto advance" }).first().click();
+});
+c = await untilText(() => content(show.id), (x) => x.autoAdvanceMs === 3000);
+check(c.autoAdvanceMs === 3000, "auto advance saved on the media Item: " + c.autoAdvanceMs);
+await page.reload({ waitUntil: "networkidle" });
+await unfold();
+check((await autoShown().catch(() => "")) === "3", "auto advance is kept after a reload");
+await page.goto(`${base}/present?gathering=${showSet.id}`, { waitUntil: "networkidle" });
+await page.getByText("Slideshow").first().click();
+await unfold();
+check((await autoShown().catch(() => "")) === "3", "Present shows the chosen auto advance");
+const liveAt = () => page.locator("p", { hasText: /Slideshow · \d/ }).first().innerText().catch(() => "");
+await page.locator("main img, main [style*=background]").first().click();
+await page.waitForFunction(() => /Slideshow · 1/i.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+await page.waitForFunction(() => /Slideshow · 2/i.test(document.body.innerText), null, { timeout: 6000 }).catch(() => {});
+check(/· 2/.test(await liveAt()), "Present moves to the next slide by itself: " + (await liveAt()));
+
 console.log("did:", did.join(", "));
 if (LOG && existsSync(LOG)) {
   const lines = readFileSync(LOG, "utf8").slice(logStart).split("\n");

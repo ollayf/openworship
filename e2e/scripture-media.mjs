@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { base, out, api, person, launch, signedInPage, btns, check, untilBody } from "./lib.mjs";
 import { untilText } from "./browser-skill.mjs";
 const ada = await person(`ada-${Date.now()}@example.test`, "Ada");
@@ -9,6 +10,17 @@ await page.locator("[role=menuitem]", { hasText: /scripture/i }).first().click()
 
 let existing = null;
 const { youversion } = await (await fetch(`${base}/api/config`)).json();
+const readable = youversion ? ((await (await fetch(`${base}/api/scripture/versions`)).json()).youversion ?? []) : [];
+const NIV = 111;
+const nivReadable = readable.includes(NIV);
+const appSource = (path) => readFileSync(new URL(`../frontend/src/lib/${path}`, import.meta.url), "utf8");
+const catalogue = JSON.parse(appSource("youversion-catalog.json")).bibles.map(([id, tag, abbr]) => ({ id, tag, abbr }));
+const keyless = new Set([...appSource("bible.ts").matchAll(/\{ code: "([^"]+)"(?:, abbr: "([^"]+)")?/g)].flatMap((m) => [m[1], m[2]]));
+const once = (abbr) => catalogue.filter((b) => b.abbr === abbr).length === 1;
+const readableOther = readable
+  .map((id) => catalogue.find((b) => b.id === id))
+  .filter((b) => b && b.id !== NIV && once(b.abbr) && !keyless.has(b.abbr))
+  .sort((a, b) => (b.tag === "en") - (a.tag === "en"))[0];
 const text = async (p = page) => (await p.locator("body").innerText()).replace(/\s+/g, " ").toLowerCase();
 const scripture = async () => (await api("GET", `/workspaces/${ada.ws}/items`, ada.token)).find((i) => i.kind === "scripture" && i.id !== existing?.id);
 const saved = (want) => untilText(scripture, (item) => JSON.stringify(item?.content ?? {}).toLowerCase().includes(want.toLowerCase()));
@@ -20,9 +32,10 @@ const pick = async (p, abbr) => {
 
 const ref = page.getByPlaceholder(/john 3/i).first();
 const pill = page.locator('div.pill[tabindex="0"]').first();
-const fallback = youversion ? "NIV" : "ESV";
+const fallback = nivReadable ? "NIV" : "ESV";
+const keyNote = !youversion ? "without a YouVersion key" : nivReadable ? "whose YouVersion key may read NIV" : "whose YouVersion key may not read NIV";
 await page.waitForFunction((want) => document.querySelector('div.pill[tabindex="0"]')?.textContent?.trim() === want, fallback, { timeout: 15000 }).catch(() => {});
-check((await pill.innerText()).trim() === fallback, `a new scripture Item starts in ${fallback} on a server ${youversion ? "with" : "without"} a YouVersion key: ` + (await pill.innerText()).trim());
+check((await pill.innerText()).trim() === fallback, `a new scripture Item starts in ${fallback} on a server ${keyNote}: ` + (await pill.innerText()).trim());
 await ref.fill("John 3:16");
 await page.getByRole("button", { name: /^import$/i }).click();
 let scr = await saved("loved the world");
@@ -41,8 +54,17 @@ check(listed.includes("ESV") && listed.includes("KJV"), "the version picker offe
 await page.getByPlaceholder("Search versions").fill("NIV");
 await page.waitForTimeout(300);
 const found = await offered();
-if (youversion) check(found[0] === "NIV", "with a YouVersion key the picker offers NIV");
-else check(!listed.includes("NIV") && !found.includes("NIV"), "without a YouVersion key the picker does not offer NIV, in the list or in search: " + JSON.stringify(found));
+if (nivReadable) check(found[0] === "NIV", `on a server ${keyNote} the picker offers NIV`);
+else check(!listed.includes("NIV") && !found.includes("NIV"), `on a server ${keyNote} the picker does not offer NIV, in the list or in search: ` + JSON.stringify(found));
+if (youversion) {
+  check(!!readableOther, "the key may read a YouVersion version the app lists: " + JSON.stringify(readable.slice(0, 10)));
+  if (readableOther) {
+    await page.getByPlaceholder("Search versions").fill(readableOther.abbr);
+    await page.waitForTimeout(300);
+    const yv = await offered();
+    check(yv.includes(readableOther.abbr), `the picker offers ${readableOther.abbr}, which the key may read: ` + JSON.stringify(yv));
+  }
+}
 await page.getByPlaceholder("Search versions").fill("KJV");
 await page.keyboard.press("Enter");
 await page.waitForTimeout(300);

@@ -21,6 +21,15 @@ function decode(token: string): Session | null {
   }
 }
 
+export function storedLocalSession(): boolean {
+  try {
+    const t = localStorage.getItem(KEY);
+    return !!t && decode(t) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function createLocalSignIn(): SignInAdapter {
   const listeners = new Set<(e: SignInEvent, s: Session | null) => void>();
   const read = () => {
