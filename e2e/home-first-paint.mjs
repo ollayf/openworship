@@ -99,7 +99,7 @@ await anon.goto(base + "/", { waitUntil: "networkidle" });
 await anon.getByRole("button", { name: /new item/i }).first().click();
 await anon.locator("[role=menuitem]", { hasText: /new song/i }).first().click();
 await anon.waitForURL(/\/set\//, { timeout: 10000 }).catch(() => {});
-await anon.getByRole("link", { name: /back/i }).first().click();
+await anon.getByRole("link", { name: "Back", exact: true }).first().click();
 await anon.waitForURL(base + "/", { timeout: 10000 }).catch(() => {});
 const note = anon.locator("header p", { hasText: /without an account/i }).first();
 check((await note.textContent().catch(() => "")) === NOTE, "visitor: the note by Sign in says the work is not saved");
