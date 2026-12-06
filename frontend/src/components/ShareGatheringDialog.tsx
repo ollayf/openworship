@@ -157,6 +157,22 @@ export function ShareGatheringDialog({
   const twoPanel = liveView && showPreview && !phone;
   // Full width (his rule): no text-pretty, which left a gap on the right.
   const NOTE = "mono w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80";
+  const title = linkOn
+    ? liveView
+      ? `Share ${gatheringName} to your friends!`
+      : "Share your link!"
+    : step === "confirm"
+      ? `Go live with ${gatheringName}!`
+      : liveView
+        ? `${gatheringName} is live!`
+        : "Your link is off";
+  const phoneTitle = linkOn
+    ? liveView
+      ? `Share ${gatheringName}`
+      : "Share your link"
+    : title.replace(/!$/, "");
+  const LINK_OFF_WHY =
+    "Turn it on so anyone with it can follow this set on their own phone, without an account.";
   const LINK_OFF =
     "The link is off. Turn it on so anyone with it can follow this set on their own phone, without an account.";
   const FOLLOW_NOTE = "This set can be followed at this link until you turn it off.";
@@ -289,10 +305,10 @@ export function ShareGatheringDialog({
 
   const offBlock = (
     <div
-      className={`flex flex-col items-center gap-4 text-center ${phone ? "w-full" : "w-[25rem] max-w-full"}`}
+      className={`flex flex-col items-center gap-4 text-center ${phone || liveView ? "w-full" : "w-[25rem] max-w-full"}`}
     >
-      <p className="mono w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80">
-        {LINK_OFF}
+      <p className="mono w-0 min-w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80">
+        {liveView || phone ? LINK_OFF : LINK_OFF_WHY}
       </p>
       {onTurnOn && (
         <button
@@ -313,9 +329,7 @@ export function ShareGatheringDialog({
         Screen link
       </p>
       <div className="flex items-center overflow-hidden rounded-full border border-foreground">
-        <span className="flex-1 truncate px-4 font-mono text-sm uppercase text-foreground">
-          {screenUrl}
-        </span>
+        <span className="flex-1 truncate px-4 font-mono text-sm text-foreground">{screenUrl}</span>
         <button
           type="button"
           onClick={() => {
@@ -335,9 +349,7 @@ export function ShareGatheringDialog({
   const linkBlock = (
     <div>
       <div className="flex items-center overflow-hidden rounded-full border border-foreground">
-        <span className="flex-1 truncate px-4 font-mono text-sm uppercase text-foreground">
-          {shareUrl}
-        </span>
+        <span className="flex-1 truncate px-4 font-mono text-sm text-foreground">{shareUrl}</span>
         <button
           type="button"
           disabled={!shareUrl}
@@ -426,9 +438,7 @@ export function ShareGatheringDialog({
           className="left-0 top-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none border-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] phone-sheet pt-[calc(env(safe-area-inset-top,0px)+4.5rem)] data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100"
           aria-describedby={undefined}
         >
-          <DialogTitle className="sr-only">
-            {liveView ? `Share ${gatheringName}` : "Share your link"}
-          </DialogTitle>
+          <DialogTitle className="sr-only">{phoneTitle}</DialogTitle>
           {step === "confirm" ? (
             <div className="flex flex-1 items-center justify-center">
               {goLiveCircle("max-w-[16rem]")}
@@ -505,7 +515,7 @@ export function ShareGatheringDialog({
               split by a full-height line. */}
           <header className="shrink-0 border-b border-foreground py-5 pl-8 pr-14">
             <DialogTitle className="truncate text-2xl font-normal leading-tight">
-              Share {gatheringName} to your friends!
+              {title}
             </DialogTitle>
           </header>
           <div className="grid h-[min(51rem,78vh)] min-h-0 grid-cols-2 divide-x divide-foreground">
@@ -567,9 +577,7 @@ export function ShareGatheringDialog({
         >
           {/* Single column: Share with nothing live, and everything in the
               presenter (Go live, then the same view as its Share). */}
-          <DialogTitle className="pr-8 text-2xl font-normal leading-tight">
-            {liveView ? `Share ${gatheringName} to your friends!` : "Share your link!"}
-          </DialogTitle>
+          <DialogTitle className="pr-8 text-2xl font-normal leading-tight">{title}</DialogTitle>
           {step === "confirm" ? (
             // The Go Live circle, the note right under it.
             <div className="mt-8 flex justify-center">{goLiveCircle("max-w-[15rem]")}</div>
