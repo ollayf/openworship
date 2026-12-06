@@ -28,9 +28,10 @@ import { useSetLink } from "@/hooks/use-set-link";
 import { liveLinkUrl } from "@/lib/share-origin";
 import { useLibrary } from "@/lib/store";
 
-const SCREEN = "https://example.test/screen/abc";
-const OFF =
-  "The link is off. Turn it on so anyone with it can follow this set on their own phone, without an account.";
+const SCREEN = "https://example.test/screen/aBc-Xy_9";
+const WHY =
+  "Turn it on so anyone with it can follow this set on their own phone, without an account.";
+const OFF = `The link is off. ${WHY}`;
 
 function Harness({
   open,
@@ -81,6 +82,15 @@ function button(text: string): HTMLButtonElement {
 
 const press = (b: HTMLButtonElement) => act(async () => b.click());
 const text = () => document.body.textContent ?? "";
+const title = () => document.querySelector("[role=dialog] h2")?.textContent;
+
+function shownAs(address: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>("span")].find(
+    (el) => el.textContent === address,
+  );
+  if (!found) throw new Error(`no address ${address}`);
+  return found;
+}
 
 describe("Share dialog and the Set link", () => {
   let host: HTMLDivElement;
@@ -130,8 +140,10 @@ describe("Share dialog and the Set link", () => {
     await show();
     expect(api.ensureSetLink).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
-    expect(text()).toContain("Share your link!");
-    expect(text()).toContain(OFF);
+    expect(title()).toBe("Your link is off");
+    expect(text()).not.toContain("Share your link");
+    expect(text()).toContain(WHY);
+    expect(text()).not.toContain(OFF);
     expect(button("Turn on link")).toBeTruthy();
     expect(text()).not.toContain("/follow/");
     expect(text()).not.toContain("Download PNG");
@@ -146,9 +158,10 @@ describe("Share dialog and the Set link", () => {
     await press(button("Turn on link"));
     expect(api.ensureSetLink).toHaveBeenCalledWith("g1", false);
     expect(text()).toContain("/follow/abc123");
+    expect(title()).toBe("Share your link!");
     expect(text()).toContain("Download PNG");
     expect(text()).toContain("This set can be followed at this link until you turn it off.");
-    expect(text()).not.toContain(OFF);
+    expect(text()).not.toContain(WHY);
   });
 
   it("a failure to switch it on shows the notice and keeps the off state", async () => {
@@ -156,7 +169,7 @@ describe("Share dialog and the Set link", () => {
     await show();
     await press(button("Turn on link"));
     expect(notice.notify).toHaveBeenCalledWith("No set with this id", "error");
-    expect(text()).toContain(OFF);
+    expect(text()).toContain(WHY);
     expect(button("Turn on link").disabled).toBe(false);
   });
 
@@ -169,7 +182,8 @@ describe("Share dialog and the Set link", () => {
     await act(async () => {});
     expect(api.switchOffSetLink).toHaveBeenCalledWith("g1");
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(text()).toContain(OFF);
+    expect(title()).toBe("Your link is off");
+    expect(text()).toContain(WHY);
     expect(api.ensureSetLink).not.toHaveBeenCalled();
   });
 
@@ -179,6 +193,7 @@ describe("Share dialog and the Set link", () => {
       live = true;
     });
     await show({ step: "confirm", onGoLive });
+    expect(title()).toBe("Go live with Sunday!");
     await press(button("Go Live"));
     await show({ step: "confirm", onGoLive, live });
     expect(onGoLive).toHaveBeenCalled();
@@ -186,8 +201,28 @@ describe("Share dialog and the Set link", () => {
     expect(text()).toContain("Screen link");
     expect(text()).toContain(SCREEN);
     expect(text()).toContain(OFF);
+    expect(title()).toBe("Sunday is live!");
+    expect(text()).not.toContain("to your friends");
     expect(button("Turn on link")).toBeTruthy();
     expect(text()).not.toContain("Going Live...");
+  });
+
+  it("live with the link off, the off note and Turn on link fill the width the Screen link bar sets", async () => {
+    await show({ live: true });
+    const off = button("Turn on link").parentElement!;
+    expect(off.className.split(" ")).toContain("w-full");
+    expect(off.className).not.toContain("25rem");
+    const note = [...off.querySelectorAll("p")].find((p) => p.textContent === OFF)!;
+    expect(note.className.split(" ")).toEqual(expect.arrayContaining(["w-0", "min-w-full"]));
+  });
+
+  it("prints the Set link and the Screen link in their own case, as they must be typed", async () => {
+    setLink("R1_goZD6ttW");
+    await show({ live: true });
+    for (const address of [liveLinkUrl("R1_goZD6ttW"), SCREEN]) {
+      const el = shownAs(address);
+      expect(el.closest(".uppercase")).toBeNull();
+    }
   });
 
   it("while live with the link on, both links show as before", async () => {
@@ -197,6 +232,7 @@ describe("Share dialog and the Set link", () => {
     expect(text()).toContain(SCREEN);
     expect(button("Turn off link")).toBeTruthy();
     expect(button("New link")).toBeTruthy();
-    expect(text()).not.toContain(OFF);
+    expect(title()).toBe("Share Sunday to your friends!");
+    expect(text()).not.toContain(WHY);
   });
 });

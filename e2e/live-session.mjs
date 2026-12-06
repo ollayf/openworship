@@ -57,6 +57,8 @@ const screenUrl = base + new URL(sets[0].live.screen_url).pathname;
 const pageText = (await page.locator("body").innerText()).toLowerCase();
 check(pageText.includes("/screen/") && pageText.toLowerCase().includes("screen link"), "share dialog shows the screen link");
 check(pageText.includes("/follow/"), "share dialog shows the follower link");
+const shownText = await page.getByRole("dialog").innerText();
+check(shownText.includes(`/follow/${sets[0].link.code}`) && shownText.includes(`/screen/${sets[0].live.screen_url.split("/screen/")[1]}`), "share dialog prints both links in their own case, so they work typed as shown");
 await page.keyboard.press("Escape");
 
 const screenCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -112,6 +114,20 @@ const phoneOff = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].
 await phoneOn.click();
 const phoneLinked = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
 check(!phoneOff && !!phoneLinked[0].link, "on the phone, Share set opens with the Set link off, and Turn on link switches it on");
+
+await api("DELETE", `/sets/${sets[0].id}/link`, ada.token);
+await page.goto(`${base}/present?gathering=${sets[0].id}&view=mobile`, { waitUntil: "networkidle" });
+await page.locator('[aria-label="Go live"]').first().click({ timeout: 15000 });
+await page.getByRole("dialog").getByRole("button", { name: /^go live$/i }).click();
+await turnOn.waitFor({ timeout: 15000 });
+await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).waitFor({ timeout: 15000 });
+const onBox = await turnOn.boundingBox();
+const barBox = await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).locator("xpath=..").boundingBox();
+const presentTitle = await page.getByRole("dialog").getByRole("heading").innerText();
+check(Math.abs(onBox.width - barBox.width) <= 2 && Math.abs(onBox.x - barBox.x) <= 2 && presentTitle === `${sets[0].title} is live!`, "Present's live dialog with the link off: Turn on link lines up with the Screen link bar, under the title \"<set> is live!\"");
+await page.keyboard.press("Escape");
+const presentLive = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].live;
+if (presentLive) await api("POST", `/live/${presentLive.id}/end`, ada.token);
 console.log("OPERATOR ERRORS", JSON.stringify(page.errors.filter((e) => !e.includes("ERR_INTERNET_DISCONNECTED") && !e.includes("Failed to fetch"))));
 console.log("SCREEN ERRORS", JSON.stringify(screenErrors));
 await browser.close();

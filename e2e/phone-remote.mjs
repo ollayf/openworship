@@ -15,6 +15,7 @@ await untilBody(page, live.screen_code);
 await page.screenshot({ path: out + "s8-remote-link.png" });
 const body = (await page.locator("body").innerText()).toLowerCase();
 check(body.includes(live.screen_code.toLowerCase()), "remote shows this session's screen link");
+check((await page.locator("body").innerText()).includes(live.screen_url.split("/screen/")[1]), "the remote's screen link is printed in its own case, so it works typed as shown");
 const S = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const screen = await S.newPage();
 await screen.goto(live.screen_url, { waitUntil: "networkidle" });
