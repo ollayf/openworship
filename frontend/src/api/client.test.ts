@@ -5,13 +5,18 @@ const DELETED = { message: "This account was deleted.", code: "account_deleted" 
 
 let api: FakeApi;
 
-async function boot() {
+async function boot(signedIn = true) {
   vi.resetModules();
   api = installFakeApi();
-  localStorage.setItem(
-    "ow-local-session",
-    `x.${btoa(JSON.stringify({ sub: "ada", email: "ada@example.test", iat: 1, exp: 4e9 }))}.y`,
-  );
+  if (signedIn) {
+    localStorage.setItem(
+      "ow-local-session",
+      `x.${btoa(JSON.stringify({ sub: "ada", email: "ada@example.test", iat: 1, exp: 4e9 }))}.y`,
+    );
+    const { getSignIn } = await import("@/adapters/signin");
+    const { useAuthStore } = await import("@/lib/authStore");
+    useAuthStore.getState().setSession(await (await getSignIn()).current());
+  }
   const client = await import("@/api/client");
   await client.clientConfig();
   api.calls.length = 0;
@@ -76,6 +81,28 @@ describe("a refused request", () => {
     expect(err.message).toBe("This account was deleted.");
     expect(handler.mock.calls).toEqual([[false], [true]]);
     expect(meCalls()).toBe(2);
+  });
+
+  it("signs nobody out when a visitor, signed in to nothing, is refused", async () => {
+    const { get, setUnauthorizedHandler } = await boot(false);
+    const handler = vi.fn(async () => false);
+    setUnauthorizedHandler(handler);
+    api.failNext(401, "Sign in to use this.");
+    const err = await refusal(get("/scripture/bolls/get-text/ESV/43/3/"));
+    expect(err.status).toBe(401);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("still handles a refusal of a request that carried a sign-in before the app has read who is signed in", async () => {
+    const { get, setUnauthorizedHandler } = await boot();
+    const { useAuthStore } = await import("@/lib/authStore");
+    useAuthStore.getState().setSession(null);
+    const handler = vi.fn(async () => false);
+    setUnauthorizedHandler(handler);
+    api.failNext(401, "Sign in to use this.");
+    const err = await refusal(get("/me"));
+    expect(err.status).toBe(401);
+    expect(handler.mock.calls).toEqual([[false]]);
   });
 
   it("leaves a request made without a sign-in alone", async () => {

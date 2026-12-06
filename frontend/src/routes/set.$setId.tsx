@@ -143,7 +143,13 @@ import { NumberStepper } from "@/components/NumberStepper";
 import { useAuthStore, useIsSignedIn } from "@/lib/authStore";
 import { addedByLabel } from "@/lib/added-by";
 import { useNativeApp } from "@/hooks/use-native-app";
-import { ACCOUNT_NOTE_CLASS, REQUIRES_ACCOUNT } from "@/lib/account-notes";
+import {
+  ACCOUNT_NOTE_CLASS,
+  ITEM_GONE_WITHOUT_ACCOUNT,
+  NO_ACCOUNT_BROWSER,
+  REQUIRES_ACCOUNT,
+  VISITOR_WARNING_CLASS,
+} from "@/lib/account-notes";
 import { MEDIA_ACCEPT, MEDIA_ACCEPT_NO_VIDEO } from "@/lib/media";
 import { ShareSetDialog } from "@/components/ShareSetDialog";
 import {
@@ -209,6 +215,17 @@ function PanelCard({
       {label && <h3 className="mono mb-4 text-xs uppercase tracking-wider">{label}</h3>}
       {children}
     </section>
+  );
+}
+
+function VisitorNote() {
+  const isSignedIn = useIsSignedIn();
+  const nativeApp = useNativeApp();
+  if (isSignedIn || nativeApp !== null) return null;
+  return (
+    <p className={`shrink-0 border-b border-foreground px-6 py-2 ${VISITOR_WARNING_CLASS}`}>
+      {NO_ACCOUNT_BROWSER}
+    </p>
   );
 }
 
@@ -570,6 +587,7 @@ function SetEditor() {
   // route checks the user), so the media picker offers pictures and PDFs only.
   const nativeApp = useNativeApp();
   const signedInHere = useIsSignedIn();
+  const authLoading = useAuthStore((s) => s.isLoading);
   const noVideoUpload = nativeApp !== null && !signedInHere;
   const { setId } = Route.useParams();
   const { redirectTo } = Route.useSearch();
@@ -668,6 +686,11 @@ function SetEditor() {
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="text-center">
           <p className="text-muted-foreground">Item not found.</p>
+          {!signedInHere && !authLoading && nativeApp === null && (
+            <p className="mx-auto mt-2 max-w-sm text-muted-foreground">
+              {ITEM_GONE_WITHOUT_ACCOUNT}
+            </p>
+          )}
           <Link to="/" className="mt-3 inline-block underline">
             Back to catalogue
           </Link>
@@ -768,6 +791,7 @@ function SetEditor() {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
         <SetHeader {...headerProps} />
+        <VisitorNote />
         <div className="flex min-h-0 flex-1 divide-x divide-foreground">
           {/* Left: song editor. Multilanguage takes 3/4, as on watch, so the
               grid has room for its columns. */}
@@ -890,6 +914,7 @@ function SetEditor() {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
         <SetHeader {...headerProps} />
+        <VisitorNote />
         <div className="flex min-h-0 flex-1 divide-x divide-foreground">
           {/* Left: the importer stays persistent; below it a plain scripture
               shows its imported verses (editable) with the add-an-element bar,
@@ -1463,6 +1488,7 @@ function SetEditor() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <SetHeader {...headerProps} />
+      <VisitorNote />
 
       <div className="flex min-h-0 flex-1 divide-x divide-foreground">
         {mediaLeft}
@@ -2117,6 +2143,9 @@ function Importers({
    *  from a chip bar above the grid. */
   phone?: boolean;
 }) {
+  const signedIn = useIsSignedIn();
+  const inApp = useNativeApp() !== null;
+  const importLocked = !signedIn && !inApp;
   // Phone: the importer folds away (song search, scripture lookup).
   // A set that already has content opens with Settings (and Chords) folded.
   const [importOpen, setImportOpen] = useState(
@@ -3416,7 +3445,8 @@ function Importers({
                       phone ? "e.g. John 3:16-18" : "e.g. John 3, John 3:16-18, John 3:21-John 4:2"
                     }
                     onEnter={() => {
-                      if (ref.trim() && !busy && !scripture.frozen) importScripture();
+                      if (ref.trim() && !busy && !scripture.frozen && !importLocked)
+                        importScripture();
                     }}
                   />
                 </div>
@@ -3669,11 +3699,14 @@ function Importers({
             {!scripture.frozen && (
               <button
                 onClick={importScripture}
-                disabled={!ref.trim() || busy}
+                disabled={!ref.trim() || busy || importLocked}
                 className={`mono uppercase pill mt-3 w-full bg-foreground text-background transition hover:opacity-90 disabled:opacity-50 ${phone ? "py-2 text-xs tracking-wider" : "py-2.5 text-sm"}`}
               >
                 {busy ? "Fetching…" : "Import"}
               </button>
+            )}
+            {!scripture.frozen && importLocked && (
+              <p className={`mt-2 ${ACCOUNT_NOTE_CLASS}`}>{REQUIRES_ACCOUNT.scriptureImport}</p>
             )}
             {!scripture.frozen && !phone && (
               <AddElementBar setId={setId} onManualVerse={scripture.addManualVerse} />

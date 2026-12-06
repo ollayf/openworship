@@ -48,7 +48,12 @@ import { useNoAccount } from "@/lib/no-account";
 import { useNativeApp } from "@/hooks/use-native-app";
 import { useMyHandle } from "@/lib/profile";
 import { PhoneIntro } from "@/components/phone/PhoneIntro";
-import { ACCOUNT_NOTE_CLASS, NO_ACCOUNT_BROWSER, NO_ACCOUNT_NOTICE } from "@/lib/account-notes";
+import {
+  ACCOUNT_NOTE_CLASS,
+  NO_ACCOUNT_BROWSER,
+  NO_ACCOUNT_NOTICE,
+  VISITOR_WARNING_CLASS,
+} from "@/lib/account-notes";
 import { isIpadBrowser, isNativeApp } from "@/lib/native-app";
 import { parsePhoneTab, phoneHomeTab, PHONE_UI, type PhoneTab } from "@/lib/phone-layout";
 import { HOME_SEO_TITLE, homeTitle } from "@/lib/home-title";
@@ -804,7 +809,9 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
           </div>
           {/* Signed out, the library lives only here: say so by Sign in. */}
           {!isSignedIn && (
-            <p className={`mx-auto mt-4 w-full max-w-6xl px-6 ${ACCOUNT_NOTE_CLASS}`}>
+            <p
+              className={`mx-auto mt-4 w-full max-w-6xl px-6 ${nativeApp ? ACCOUNT_NOTE_CLASS : VISITOR_WARNING_CLASS}`}
+            >
               {nativeApp ? NO_ACCOUNT_NOTICE : NO_ACCOUNT_BROWSER}
             </p>
           )}
