@@ -52,6 +52,7 @@ import {
   ACCOUNT_NOTE_CLASS,
   NO_ACCOUNT_BROWSER,
   NO_ACCOUNT_NOTICE,
+  SIGN_OUT_KEEPS_WORK,
   VISITOR_WARNING_CLASS,
 } from "@/lib/account-notes";
 import { isIpadBrowser, isNativeApp } from "@/lib/native-app";
@@ -1307,6 +1308,7 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
           <AlertDialogDescription className="mt-4 text-base text-foreground">
             Any live sessions you've started will remain live and accessible to viewers until you
             end them.
+            {` ${SIGN_OUT_KEEPS_WORK}`}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
             <button
