@@ -44,8 +44,12 @@ try {
   await s.call("browser_click", { handle: A, selector: '[aria-label="Go live"] >> nth=0' });
   await wait(800);
   await s.call("browser_click", { handle: A, selector: "role=button[name=/^go live$/i] >> nth=-1" });
+  const started = (await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (sets) => !!sets[0].live))[0];
+  const offered = await untilText(() => text(A), (x) => x.includes("/screen/") && x.includes("turn on link"));
+  check(!!started.live && !started.link && offered.includes("turn on link"), "skill: Go live starts a session, leaves the set link off and offers to turn it on");
+  await s.call("browser_click", { handle: A, selector: "role=button[name=/^turn on link$/i] >> nth=0" });
   const live = (await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (sets) => !!sets[0].live && !!sets[0].link))[0];
-  check(!!live.live && !!live.link, "skill: Go live starts a session and switches the set link on");
+  check(!!live.live && !!live.link, "skill: Turn on link switches the set link on");
   const t = await untilText(() => text(A), (x) => x.includes("/screen/") && x.includes("/follow/"));
   check(t.includes("/screen/") && t.includes("/follow/"), "skill: share dialog shows screen and follower links");
   const shot = await s.call("browser_screenshot", { handle: A });

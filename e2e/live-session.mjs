@@ -13,6 +13,27 @@ let sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.to
 check(sets[0]?.entries.length === 1 && sets[0].entries[0].item_id === song.id, "drag-adding the song saved the entry");
 await page.screenshot({ path: out + "s3-gathering.png" });
 
+const shareSet = page.getByRole("button", { name: "Share set" });
+const turnOn = page.getByRole("dialog").getByRole("button", { name: /^turn on link$/i });
+await shareSet.click();
+await turnOn.waitFor({ timeout: 15000 });
+await page.keyboard.press("Escape");
+await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
+await page.waitForTimeout(1000);
+sets = await api("GET", `/workspaces/${ada.ws}/sets`, ada.token);
+check(!sets[0].link, "opening and closing the Share dialog of a Set whose link is off leaves it off");
+await shareSet.click();
+await turnOn.click();
+sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
+await untilBody(page, "/follow/");
+check(!!sets[0].link && (await page.getByRole("dialog").innerText()).toLowerCase().includes(`/follow/${sets[0].link.code}`.toLowerCase()), "Turn on link switches the Set link on and the dialog shows its address");
+await page.getByRole("dialog").getByRole("button", { name: /^turn off link$/i }).click();
+await turnOn.waitFor({ timeout: 15000 });
+sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !s[0].link);
+check(!sets[0].link && (await page.getByRole("dialog").count()) === 1, "Turn off link switches it off and the dialog stays open showing it off");
+await page.keyboard.press("Escape");
+await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
+
 await page.locator('[title="Go live"], [aria-label="Go live"]').first().click().catch(async () => {
 });
 await page.waitForTimeout(800);
@@ -20,11 +41,18 @@ await page.screenshot({ path: out + "s3-golive-dialog.png" });
 
 const goBtn = page.getByRole("button", { name: /go live/i }).last();
 await goBtn.click();
-sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live && !!s[0].link);
+sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live);
+await untilBody(page, "/screen/", "screen link");
+await turnOn.waitFor({ timeout: 15000 });
+await page.screenshot({ path: out + "s3-live-share-off.png" });
+check(!!sets[0].live, "going live started a live session");
+sets = await api("GET", `/workspaces/${ada.ws}/sets`, ada.token);
+check(!sets[0].link, "going live leaves the Set link off");
+await turnOn.click();
+sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
 await untilBody(page, "/screen/", "screen link", "/follow/");
 await page.screenshot({ path: out + "s3-live-share.png" });
-check(!!sets[0].live, "going live started a live session");
-check(!!sets[0].link, "share dialog switched the set link on");
+check(!!sets[0].link, "Turn on link in the live dialog switches the Set link on");
 const screenUrl = base + new URL(sets[0].live.screen_url).pathname;
 const pageText = (await page.locator("body").innerText()).toLowerCase();
 check(pageText.includes("/screen/") && pageText.toLowerCase().includes("screen link"), "share dialog shows the screen link");
@@ -73,6 +101,17 @@ const live = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].live
 await api("POST", `/live/${live.id}/end`, ada.token);
 await untilBody(screen, "ended");
 check((await screenText()).toLowerCase().includes("ended"), "ending the session tells the screen");
+
+await api("DELETE", `/sets/${sets[0].id}/link`, ada.token);
+const { page: phone } = await signedInPage(browser, ada, { width: 390, height: 844 });
+await phone.goto(base + "/", { waitUntil: "networkidle" });
+await phone.getByRole("button", { name: "Share set" }).first().click({ timeout: 15000 });
+const phoneOn = phone.getByRole("dialog").getByRole("button", { name: /^turn on link$/i });
+await phoneOn.waitFor({ timeout: 15000 });
+const phoneOff = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].link;
+await phoneOn.click();
+const phoneLinked = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
+check(!phoneOff && !!phoneLinked[0].link, "on the phone, Share set opens with the Set link off, and Turn on link switches it on");
 console.log("OPERATOR ERRORS", JSON.stringify(page.errors.filter((e) => !e.includes("ERR_INTERNET_DISCONNECTED") && !e.includes("Failed to fetch"))));
 console.log("SCREEN ERRORS", JSON.stringify(screenErrors));
 await browser.close();

@@ -97,10 +97,10 @@ it says so, after a reload.
 | 7 | Media | Upload a picture; import a PDF; add a YouTube slide; auto-advance | Picture shows, and its link carries `?e=…&s=…`; PDF pages become slides |
 | 8 | Message | Points, quote, bullets | Slides render |
 | 9 | Set | New set; add items; reorder; arrangement; hide a section; rename | Saved after reload |
-| 10 | Go live | Go live from the set; open the share dialog | Screen and Follower links shown |
+| 10 | Go live | Open the set's share dialog with its Set link off, close it; Go live from the set; press Turn on link | Opening and going live leave the Set link off (the dialog says so and offers Turn on link) and the Screen link shows; Turn on link shows the Follower link; Turn off link keeps the dialog open, showing it off |
 | 11 | Present | `/present?gathering=<set id>`; click slides; arrow keys; blackout; clear; `/output` in a second tab | Output follows |
 | 12 | Screen | Open the Screen link in a fresh tab, no account, after other pages have loaded | Follows each slide; pictures load; says it ended when the Live session ends |
-| 13 | Follower | Open the Set link, no account | Shows the Set; chords toggle |
+| 13 | Follower | Open the Set link from row 10, no account | Shows the Set; chords toggle |
 | 14 | Groups | Create a Group; invite; second account joins; roles; copy an Item into the Group | Member sees the Group catalogue; copied pictures still load |
 | 15 | Two editors | Both accounts edit the same Item | The later save is told someone else saved first; the editor refreshes |
 | 16 | Recently deleted | Delete an Item, then restore it | It comes back |

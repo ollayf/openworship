@@ -574,8 +574,8 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
   const primaryGathering = gatheringDisplayOrder.length
     ? gatherings[gatheringDisplayOrder[0]]
     : null;
-  // The persistent per-account/per-group share URL. Provisioned/loaded when the
-  // dialog opens; falls back to the gathering's own token if the account slug
+  // The persistent per-account/per-group share URL. Re-read when the dialog
+  // opens and switched on only by its Turn on link button; falls back to the gathering's own token if the account slug
   // can't be reached (signed out, or the migration isn't applied yet).
   const primaryShare = useSetLink({
     gatheringId: primaryGathering?.id ?? null,
@@ -913,6 +913,7 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
               gatheringName={primaryGathering.name}
               isLive={primaryGathering.is_live === null ? null : isLiveNow(primaryGathering)}
               screenUrl={primaryShare.screenUrl}
+              onTurnOn={primaryShare.turnOn}
               onTurnOff={primaryShare.turnOff}
               onRenew={primaryShare.renew}
             />
@@ -2083,6 +2084,7 @@ function GatheringCard({
         gatheringName={name}
         isLive={isLive}
         screenUrl={cardShare.screenUrl}
+        onTurnOn={cardShare.turnOn}
         onTurnOff={cardShare.turnOff}
         onRenew={cardShare.renew}
       />
