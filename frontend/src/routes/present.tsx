@@ -476,8 +476,8 @@ function Presenter() {
   const [showEndSessionDialog, setShowEndSessionDialog] = useState(false);
   const [showDeleteGatheringDialog, setShowDeleteGatheringDialog] = useState(false);
   const [isGoingLive, setIsGoingLive] = useState(false);
-  // Persistent per-account/per-group share URL (follows go-live). Provisioned/
-  // loaded when the dialog opens; falls back to the gathering token otherwise.
+  // Persistent per-account/per-group share URL (follows go-live). Re-read when
+  // the dialog opens and switched on only by its Turn on link button; falls back to the gathering token otherwise.
   const share = useSetLink({
     gatheringId: activeGathering?.id ?? null,
     enabled: showShareDialog || showGoLiveDialog,
@@ -1807,6 +1807,7 @@ function Presenter() {
             : isLiveNow(activeGathering)
         }
         screenUrl={share.screenUrl}
+        onTurnOn={share.turnOn}
         onTurnOff={share.turnOff}
         onRenew={share.renew}
       />
