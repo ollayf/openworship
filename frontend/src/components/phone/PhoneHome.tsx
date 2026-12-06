@@ -1165,13 +1165,11 @@ function SettingsTab({
                 { to: "/feedback", label: "Feedback" },
                 { to: "/terms", label: "Legal" },
               ],
-            ] as (
-              { to: string; label: string } | { href: string; label: string; giving?: boolean }
-            )[][]
+            ] as ({ to: string; label: string } | { href: string; label: string })[][]
           ).map((links, col) => (
             <ul key={col} className="flex flex-col gap-2.5">
               {links.map((l) => (
-                <li key={l.label} data-giving={"giving" in l && l.giving ? "" : undefined}>
+                <li key={l.label}>
                   {"to" in l ? (
                     <Link
                       to={l.to === "/?intro=true" ? "/" : l.to}

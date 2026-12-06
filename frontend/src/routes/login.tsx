@@ -7,6 +7,9 @@ import { APP_NAME } from "@/lib/appConfig";
 import { usePhoneLayout } from "@/hooks/use-phone-layout";
 import { useNativeApp } from "@/hooks/use-native-app";
 import { PHONE_UI } from "@/lib/phone-layout";
+import { useIsSignedIn } from "@/lib/authStore";
+import { useLibrary } from "@/lib/store";
+import { SIGN_IN_LOSES_WORK, VISITOR_WARNING_CLASS } from "@/lib/account-notes";
 import { PHONE_BTN_TEXT } from "@/lib/phone-buttons";
 import { clearBackToLogin, markBackToLogin } from "@/hooks/use-back-home";
 
@@ -43,6 +46,11 @@ function LoginPage() {
   const navigate = useNavigate();
   const native = useNativeApp();
   const nativeApp = native !== null;
+  const signedIn = useIsSignedIn();
+  const madeSomething = useLibrary(
+    (s) => (s.order?.length ?? 0) + (s.gatheringOrder?.length ?? 0) > 0,
+  );
+  const visitorMadeWork = !signedIn && !nativeApp && madeSomething;
   const bgReady = useImageReady(LOGIN_BG);
   const [email, setEmail] = useState("");
   const [mode, setMode] = useState<"local" | "supabase" | null>(null);
@@ -141,6 +149,13 @@ function LoginPage() {
           className={`flex w-full items-center justify-center px-8 ${nativeApp ? "pb-20" : "pb-8"} lg:px-16 lg:py-0`}
         >
           <div className="w-full max-w-sm">
+            {visitorMadeWork && (
+              <p
+                className={`mb-6 rounded-2xl bg-background px-5 py-4 text-center ${VISITOR_WARNING_CLASS}`}
+              >
+                {SIGN_IN_LOSES_WORK}
+              </p>
+            )}
             <div className="space-y-3">
               {mode === "local" ? (
                 <>
