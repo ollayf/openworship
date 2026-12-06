@@ -120,6 +120,13 @@ describe("the Item editor tells a visitor their work is not saved", () => {
       (p) => p.textContent === "Importing scripture requires an account.",
     );
     expect(why).toBeTruthy();
+    expect(why!.className.split(" ")).toEqual(
+      expect.arrayContaining(["mono", "uppercase", "text-xs", "text-foreground"]),
+    );
+    expect(document.body.textContent).not.toContain("Import a passage above");
+    expect(document.body.textContent).toContain(
+      "Add a manual verse, an image or a point to build a message.",
+    );
     const input = document.querySelector<HTMLInputElement>('input[placeholder^="e.g. John 3"]')!;
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -141,6 +148,9 @@ describe("the Item editor tells a visitor their work is not saved", () => {
     }));
     await show();
     expect(document.body.textContent).not.toContain("Importing scripture requires an account.");
+    expect(document.body.textContent).toContain(
+      "Import a passage above, or add an image or a point to build a message.",
+    );
   });
 
   it("explains Item not found to a visitor: made without an account, gone after a reload", async () => {

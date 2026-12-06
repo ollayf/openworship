@@ -25,6 +25,10 @@ export const VISITOR_WARNING_CLASS =
 export const SIGN_IN_LOSES_WORK =
   "What you made without an account will not be in your account. Signing in now loses it.";
 
+export const SIGN_OUT_KEEPS_WORK = "Your Items and Sets stay in your account.";
+
+export const VISITOR_SCRIPTURE_HINT = "Add a manual verse, an image or a point to build a message.";
+
 export const ITEM_GONE_WITHOUT_ACCOUNT =
   "Items made without an account are not saved, and are gone after a reload or in another tab.";
 

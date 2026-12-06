@@ -66,7 +66,12 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ShareSetDialog } from "@/components/ShareSetDialog";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
 import { useMyHandle } from "@/lib/profile";
-import { ACCOUNT_NOTE_CLASS, NO_ACCOUNT_SHORT, REQUIRES_ACCOUNT } from "@/lib/account-notes";
+import {
+  ACCOUNT_NOTE_CLASS,
+  NO_ACCOUNT_SHORT,
+  REQUIRES_ACCOUNT,
+  SIGN_OUT_KEEPS_WORK,
+} from "@/lib/account-notes";
 import { GroupPanelDialog } from "@/components/GroupPanelDialog";
 import { WorkspaceSettingsRows } from "@/components/WorkspaceSettingsRows";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -1290,6 +1295,7 @@ function SettingsTab({
           <AlertDialogDescription className="mt-4 text-base text-foreground">
             Any live sessions you've started will remain live and accessible to viewers until you
             end them.
+            {` ${SIGN_OUT_KEEPS_WORK}`}
             {unsynced && " Some changes haven't synced yet. Signing out will lose them."}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
