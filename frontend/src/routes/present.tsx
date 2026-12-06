@@ -14,6 +14,8 @@ import {
   loadGatheringSections,
 } from "@/lib/store";
 import { useAuthStore, useIsSignedIn } from "@/lib/authStore";
+import { useNativeApp } from "@/hooks/use-native-app";
+import { NO_ACCOUNT_BROWSER, VISITOR_WARNING_CLASS } from "@/lib/account-notes";
 import { canDeleteGathering } from "@/lib/group-catalogue";
 import { useTheme } from "@/hooks/use-theme";
 import { APP_NAME } from "@/lib/appConfig";
@@ -471,6 +473,8 @@ function Presenter() {
   }, [hideWarningShown]);
 
   const isSignedIn = useIsSignedIn();
+  const nativeApp = useNativeApp();
+  const browserVisitor = !isSignedIn && nativeApp === null;
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showGoLiveDialog, setShowGoLiveDialog] = useState(false);
   const [showEndSessionDialog, setShowEndSessionDialog] = useState(false);
@@ -1353,6 +1357,9 @@ function Presenter() {
                 </div>
               </div>
             </div>
+            {browserVisitor && (
+              <p className={`shrink-0 pt-4 ${VISITOR_WARNING_CLASS}`}>{NO_ACCOUNT_BROWSER}</p>
+            )}
           </aside>
         )}
 

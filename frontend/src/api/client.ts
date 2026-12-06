@@ -1,4 +1,5 @@
 import { getSignIn } from "@/adapters/signin";
+import { useAuthStore } from "@/lib/authStore";
 import { useServerConfig } from "@/lib/server-config";
 import type { ClientConfig } from "./types";
 
@@ -77,7 +78,12 @@ async function send(
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, null);
   }
-  if (res.status === 401 && opts.auth !== false && onUnauthorized) {
+  if (
+    res.status === 401 &&
+    opts.auth !== false &&
+    onUnauthorized &&
+    (headers.Authorization || useAuthStore.getState().session)
+  ) {
     if (await accountDeleted(res)) await onUnauthorized(true);
     else if (!retried && (await onUnauthorized(false))) return send(method, path, opts, true);
   }
