@@ -18,6 +18,7 @@ import { EditorBar } from "@/components/EditorBar";
 import { PillSwitch } from "@/components/PillSwitch";
 import { prepareImageFile } from "@/lib/image-upload";
 import { useLibrary } from "@/lib/store";
+import { VISITOR_SCRIPTURE_HINT } from "@/lib/account-notes";
 import { SlideView } from "@/components/SlideView";
 import { FIELD, RichText } from "@/components/RichText";
 import type { PointType, Slide } from "@/lib/types";
@@ -219,12 +220,20 @@ export function AddElementBar({
 
 /** Below a plain scripture set's verses: the empty-state hint, or the bottom
  *  bar of shortcuts once there are verses. */
-export function MessageElements({ hasVerses }: { hasVerses: boolean }) {
+export function MessageElements({
+  hasVerses,
+  canImport = true,
+}: {
+  hasVerses: boolean;
+  canImport?: boolean;
+}) {
   return hasVerses ? (
     <ScriptureHints />
   ) : (
     <p className="mono p-4 text-center text-[10px] uppercase leading-relaxed tracking-wider opacity-50">
-      Import a passage above, or add an image or a point to build a message.
+      {canImport
+        ? "Import a passage above, or add an image or a point to build a message."
+        : VISITOR_SCRIPTURE_HINT}
     </p>
   );
 }

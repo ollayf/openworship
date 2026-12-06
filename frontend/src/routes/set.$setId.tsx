@@ -3706,7 +3706,7 @@ function Importers({
               </button>
             )}
             {!scripture.frozen && importLocked && (
-              <p className={`mt-2 ${ACCOUNT_NOTE_CLASS}`}>{REQUIRES_ACCOUNT.scriptureImport}</p>
+              <p className={`mt-2 ${VISITOR_WARNING_CLASS}`}>{REQUIRES_ACCOUNT.scriptureImport}</p>
             )}
             {!scripture.frozen && !phone && (
               <AddElementBar setId={setId} onManualVerse={scripture.addManualVerse} />
@@ -3748,7 +3748,10 @@ function Importers({
                 />
               ))}
             {!scripture.frozen && (
-              <MessageElements hasVerses={!!(manualText.trim() || manualText2.trim())} />
+              <MessageElements
+                hasVerses={!!(manualText.trim() || manualText2.trim())}
+                canImport={!importLocked}
+              />
             )}
           </div>
         )}

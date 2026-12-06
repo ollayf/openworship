@@ -187,6 +187,12 @@ check(
   (await anon.getByText("Importing scripture requires an account.", { exact: true }).count()) > 0,
   "visitor: the scripture importer says Importing scripture requires an account, before anything is pressed",
 );
+await readable("the scripture importer", anon.getByText("Importing scripture requires an account.", { exact: true }).first());
+check(
+  (await anon.getByText("Add a manual verse, an image or a point to build a message.", { exact: true }).count()) > 0 &&
+    !(await anon.getByText(/import a passage above/i).count()),
+  "visitor: under the locked importer the editor offers only what a visitor can do",
+);
 const refInput = anon.locator('input[placeholder^="e.g. John 3"]').first();
 await refInput.fill("John 3:16-17");
 check(await importBtn.isDisabled(), "visitor: scripture Import cannot be pressed");
@@ -251,6 +257,19 @@ if (supabaseMode) {
       !(await before.getByText("Made before signing in").count()),
     "visitor: work made before signing in is not in the account afterwards, as the note says",
   );
+}
+const KEEPS = "Your Items and Sets stay in your account.";
+for (const [name, viewport, path] of [
+  ["desktop", DESKTOP, "/"],
+  ["phone", PHONE, "/?tab=settings"],
+]) {
+  const { ctx, page } = await signedInPage(browser, ada, viewport);
+  await page.goto(base + path, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
+  const said = ((await page.getByRole("alertdialog").textContent({ timeout: 10000 }).catch(() => "")) ?? "").replace(/\s+/g, " ");
+  check(said.includes(`until you end them. ${KEEPS}`), `${name}, signed in: the sign-out dialog says the Items and Sets stay in the account`);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await ctx.close();
 }
 const phoneVisitor = await (await browser.newContext({ viewport: PHONE })).newPage();
 await phoneVisitor.goto(base + "/", { waitUntil: "networkidle" });
