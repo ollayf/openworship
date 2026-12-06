@@ -42,6 +42,8 @@ class SetOut(BaseModel):
     entries: list[EntryOut]
     live: LiveSummary | None
     link: SetLinkOut | None
+    created_by: uuid.UUID | None
+    added_by: str | None
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None

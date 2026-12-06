@@ -1,0 +1,153 @@
+{
+ "song with a repeated chorus": [
+  {
+   "id": "a",
+   "kind": "lyric",
+   "section": "Verse 1",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "b",
+   "kind": "lyric",
+   "section": "Verse 1",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "c",
+   "kind": "lyric",
+   "section": "Chorus",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "d",
+   "kind": "lyric",
+   "section": "Verse 2",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "e",
+   "kind": "lyric",
+   "section": "Chorus",
+   "lines": [
+    "x"
+   ]
+  }
+ ],
+ "unnamed sections": [
+  {
+   "id": "a",
+   "kind": "lyric",
+   "section": "",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "b",
+   "kind": "lyric",
+   "section": "",
+   "sectionStart": true,
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "c",
+   "kind": "lyric",
+   "lines": [
+    "x"
+   ]
+  }
+ ],
+ "message": [
+  {
+   "id": "a",
+   "kind": "point",
+   "pointType": "statement",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "b",
+   "kind": "scripture",
+   "reference": "John 3:16 ESV",
+   "section": "John 3:16 ESV",
+   "importIndex": 0,
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "c",
+   "kind": "scripture",
+   "reference": "John 3:16 ESV",
+   "section": "John 3:16 ESV",
+   "importIndex": 1,
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "d",
+   "kind": "point",
+   "pointType": "statement",
+   "lines": [
+    "y"
+   ]
+  }
+ ],
+ "media with dividers": [
+  {
+   "id": "a",
+   "kind": "image",
+   "sectionBefore": "Welcome",
+   "imageUrl": "x"
+  },
+  {
+   "id": "b",
+   "kind": "image",
+   "sectionAfter": "Notices",
+   "imageUrl": "x"
+  },
+  {
+   "id": "c",
+   "kind": "image",
+   "imageUrl": "x"
+  },
+  {
+   "id": "d",
+   "kind": "blank",
+   "sectionAfter": ""
+  },
+  {
+   "id": "e",
+   "kind": "image",
+   "imageUrl": "x"
+  }
+ ],
+ "no sections": [
+  {
+   "id": "a",
+   "kind": "lyric",
+   "lines": [
+    "x"
+   ]
+  },
+  {
+   "id": "b",
+   "kind": "lyric",
+   "lines": [
+    "y"
+   ]
+  }
+ ]
+}

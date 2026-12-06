@@ -23,6 +23,14 @@
       "destination": "/api/index"
     },
     {
+      "source": "/.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(/.*)?",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/register",
+      "destination": "/api/index"
+    },
+    {
       "source": "/((?!assets/|fonts/|.*\\.[a-z0-9]+$).*)",
       "destination": "/index.html"
     }

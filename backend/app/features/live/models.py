@@ -36,6 +36,8 @@ class LiveSession(Base):
 
 class ListenerGrant(Base):
     __tablename__ = "listener_grants"
+    __table_args__ = (Index("listener_grants_checked_in", "topic", "checked_in_at"),)
     viewer_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     topic: Mapped[str] = mapped_column(Text, primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    checked_in_at: Mapped[datetime | None] = nullable_time()

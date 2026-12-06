@@ -18,6 +18,8 @@ import {
 } from "@/lib/workspaces";
 import type { InvitationOut } from "@/api/types";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
+import { AgentAccessDialog } from "@/components/AgentAccessDialog";
+import { usePhoneLayout } from "@/hooks/use-phone-layout";
 
 type Pending =
   | { kind: "remove"; member: GroupMember }
@@ -56,8 +58,11 @@ export function GroupPanelDialog({
   const [done, setDone] = useState<string | null>(null);
   const [nameDone, setNameDone] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
+  const phone = usePhoneLayout() === true;
 
   const refresh = async () => {
     setMembers(await fetchGroupMembers(group.id));
@@ -71,13 +76,17 @@ export function GroupPanelDialog({
     setDone(null);
     setPending(null);
     setNameDone(false);
+    setLinkCopied(false);
     setInvites([]);
     void fetchGroupMembers(group.id).then(setMembers);
     if (isAdmin) void listInvitations(group.id).then(setInvites);
   }, [open, group.id, group.name, isAdmin]);
 
   const copy = (inv: InvitationOut) => {
-    void navigator.clipboard?.writeText(inv.url);
+    navigator.clipboard
+      ?.writeText(inv.url)
+      .then(() => setLinkCopied(true))
+      .catch(() => setLinkCopied(false));
     setCopied(inv.id);
     setTimeout(() => setCopied((c) => (c === inv.id ? null : c)), 2000);
   };
@@ -278,6 +287,14 @@ export function GroupPanelDialog({
             <p className="mono mt-2 text-[10px] uppercase leading-relaxed tracking-wider text-muted-foreground">
               Send the link to the person you want to invite. It works once, for 14 days.
             </p>
+            {linkCopied && (
+              <p
+                role="status"
+                className="mono mt-2 text-[10px] uppercase tracking-wider text-muted-foreground"
+              >
+                Link copied. Paste it to the person you want to invite.
+              </p>
+            )}
             {invites.length > 0 && (
               <ul className="mt-3 space-y-2">
                 {invites.map((inv) => (
@@ -386,6 +403,19 @@ export function GroupPanelDialog({
           </div>
         )}
 
+        {isAdmin && !isInvite && !phone && (
+          <div className="flex min-h-11 items-center justify-between gap-4">
+            <div className="mono text-xs uppercase tracking-wider">Agent access</div>
+            <button
+              type="button"
+              onClick={() => setShowAgents(true)}
+              className="mono text-xs uppercase tracking-wider underline-offset-2 hover:underline"
+            >
+              Manage
+            </button>
+          </div>
+        )}
+
         {!isInvite && (
           <div className="mt-8">
             {pending && !memberPending ? (
@@ -407,6 +437,13 @@ export function GroupPanelDialog({
         onOpenChange={setShowDeleted}
         workspaceId={group.id}
       />
+      {isAdmin && (
+        <AgentAccessDialog
+          open={showAgents}
+          onOpenChange={setShowAgents}
+          startWorkspaceId={group.id}
+        />
+      )}
     </Dialog>
   );
 }

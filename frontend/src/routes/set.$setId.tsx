@@ -27,6 +27,7 @@ import {
 } from "@/lib/media";
 import { prepareImageFile, prepareRenderedImage } from "@/lib/image-upload";
 import { useScriptureVersions } from "@/hooks/use-scripture-versions";
+import { useSecondVersionAsked } from "@/hooks/use-second-version-asked";
 import { audienceLabel, useSetAudience } from "@/hooks/use-set-audience";
 import { languagesOfVersions, visibleVersions } from "@/lib/versions";
 import { searchSongs, preloadSongs, parseQuery, songPreview, type SongResult } from "@/lib/songs";
@@ -139,9 +140,16 @@ import {
   Undo2,
 } from "lucide-react";
 import { NumberStepper } from "@/components/NumberStepper";
-import { useIsSignedIn } from "@/lib/authStore";
+import { useAuthStore, useIsSignedIn } from "@/lib/authStore";
+import { addedByLabel } from "@/lib/added-by";
 import { useNativeApp } from "@/hooks/use-native-app";
-import { ACCOUNT_NOTE_CLASS, REQUIRES_ACCOUNT } from "@/lib/account-notes";
+import {
+  ACCOUNT_NOTE_CLASS,
+  ITEM_GONE_WITHOUT_ACCOUNT,
+  NO_ACCOUNT_BROWSER,
+  REQUIRES_ACCOUNT,
+  VISITOR_WARNING_CLASS,
+} from "@/lib/account-notes";
 import { MEDIA_ACCEPT, MEDIA_ACCEPT_NO_VIDEO } from "@/lib/media";
 import { ShareSetDialog } from "@/components/ShareSetDialog";
 import {
@@ -156,6 +164,8 @@ import { z } from "zod";
 import { APP_NAME } from "@/lib/appConfig";
 import { useLinkTheme } from "@/hooks/use-link-theme";
 import { setRemoveMode } from "@/lib/group-catalogue";
+import { restoreNote } from "@/lib/trash";
+import { itemQueue } from "@/lib/library-api";
 
 const searchSchema = z.object({
   redirectTo: z
@@ -208,6 +218,17 @@ function PanelCard({
   );
 }
 
+function VisitorNote() {
+  const isSignedIn = useIsSignedIn();
+  const nativeApp = useNativeApp();
+  if (isSignedIn || nativeApp !== null) return null;
+  return (
+    <p className={`shrink-0 border-b border-foreground px-6 py-2 ${VISITOR_WARNING_CLASS}`}>
+      {NO_ACCOUNT_BROWSER}
+    </p>
+  );
+}
+
 function SetHeader({
   phytoSet,
   redirectTo,
@@ -227,6 +248,8 @@ function SetHeader({
     kind: SetKind;
     shared?: boolean;
     shared_by?: string;
+    addedById?: string | null;
+    addedBy?: string | null;
     groupIds?: string[];
     versions?: string[];
     slides: Slide[];
@@ -243,6 +266,8 @@ function SetHeader({
   const isSignedIn = useIsSignedIn();
   const groups = useLibrary((s) => s.groups);
   const activeWorkspace = useLibrary((s) => s.activeWorkspace);
+  const myUserId = useAuthStore((s) => s.session?.user.id ?? null);
+  const addedBy = activeWorkspace !== "personal" ? addedByLabel(phytoSet, myUserId) : null;
   // Refetched when the share dialog closes, so the header follows a change.
   const audience = useSetAudience(phytoSet, showShareDialog);
   const unshareSetFromGroup = useLibrary((s) => s.unshareSetFromGroup);
@@ -266,6 +291,7 @@ function SetHeader({
     if (!phytoSet.name.trim()) {
       updateSet(phytoSet.id, { name: nameBeforeEditRef.current });
     }
+    itemQueue.flush(phytoSet.id);
     setBlankDefault(false);
     setEditingName(false);
   };
@@ -296,7 +322,7 @@ function SetHeader({
               ? "Remove the item out of the group and its sets. It stays in your personal catalogue."
               : removeMode === "remove-group-admin"
                 ? "This takes the item out of the group and its sets. It stays in its owner's personal catalogue."
-                : "This cannot be undone."}
+                : restoreNote()}
         </AlertDialogDescription>
         <div className="mt-8 flex gap-3">
           <button
@@ -440,9 +466,9 @@ function SetHeader({
           {deleteDialog}
           {shareDialog}
         </div>
-        {phytoSet.shared && (
+        {addedBy && (
           <p className="mono mt-2 truncate text-[10px] uppercase tracking-wider text-muted-foreground">
-            Shared by {phytoSet.shared_by ?? "someone"}
+            Added by {addedBy}
           </p>
         )}
       </header>
@@ -474,9 +500,9 @@ function SetHeader({
 
         {/* Who else sees it: the owner of a set shared with me, or, for my
             own set viewed in Personal, the groups and people it's shared with. */}
-        {phytoSet.shared ? (
+        {addedBy ? (
           <span className="mono shrink-0 text-[10px] uppercase tracking-wider text-muted-foreground">
-            Shared by {phytoSet.shared_by ?? "someone"}
+            Added by {addedBy}
           </span>
         ) : (
           activeWorkspace === "personal" &&
@@ -561,6 +587,7 @@ function SetEditor() {
   // route checks the user), so the media picker offers pictures and PDFs only.
   const nativeApp = useNativeApp();
   const signedInHere = useIsSignedIn();
+  const authLoading = useAuthStore((s) => s.isLoading);
   const noVideoUpload = nativeApp !== null && !signedInHere;
   const { setId } = Route.useParams();
   const { redirectTo } = Route.useSearch();
@@ -659,6 +686,11 @@ function SetEditor() {
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="text-center">
           <p className="text-muted-foreground">Item not found.</p>
+          {!signedInHere && !authLoading && nativeApp === null && (
+            <p className="mx-auto mt-2 max-w-sm text-muted-foreground">
+              {ITEM_GONE_WITHOUT_ACCOUNT}
+            </p>
+          )}
           <Link to="/" className="mt-3 inline-block underline">
             Back to catalogue
           </Link>
@@ -759,6 +791,7 @@ function SetEditor() {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
         <SetHeader {...headerProps} />
+        <VisitorNote />
         <div className="flex min-h-0 flex-1 divide-x divide-foreground">
           {/* Left: song editor. Multilanguage takes 3/4, as on watch, so the
               grid has room for its columns. */}
@@ -881,6 +914,7 @@ function SetEditor() {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
         <SetHeader {...headerProps} />
+        <VisitorNote />
         <div className="flex min-h-0 flex-1 divide-x divide-foreground">
           {/* Left: the importer stays persistent; below it a plain scripture
               shows its imported verses (editable) with the add-an-element bar,
@@ -1454,6 +1488,7 @@ function SetEditor() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
       <SetHeader {...headerProps} />
+      <VisitorNote />
 
       <div className="flex min-h-0 flex-1 divide-x divide-foreground">
         {mediaLeft}
@@ -2108,6 +2143,9 @@ function Importers({
    *  from a chip bar above the grid. */
   phone?: boolean;
 }) {
+  const signedIn = useIsSignedIn();
+  const inApp = useNativeApp() !== null;
+  const importLocked = !signedIn && !inApp;
   // Phone: the importer folds away (song search, scripture lookup).
   // A set that already has content opens with Settings (and Chords) folded.
   const [importOpen, setImportOpen] = useState(
@@ -2500,6 +2538,15 @@ function Importers({
     manualText2,
     setManualText2,
   } = scripture;
+  useSecondVersionAsked({
+    settingsOpen,
+    pickerOpen: version2Open,
+    setPickerOpen: setVersion2Open,
+    twoVersions: scripture.twoVersions,
+    second: translation2,
+    busy,
+    switchOff: () => scripture.setTwoVersions(false),
+  });
 
   // Late hydration (song): on a direct URL load Dexie may not have populated
   // the store yet, so the lazy initializer above saw no slides. Reconstruct
@@ -3390,12 +3437,16 @@ function Importers({
                   <PillInput
                     small={!!phone}
                     value={ref}
-                    onChange={setRef}
+                    onChange={(value) => {
+                      setRef(value);
+                      scripture.clearError();
+                    }}
                     placeholder={
                       phone ? "e.g. John 3:16-18" : "e.g. John 3, John 3:16-18, John 3:21-John 4:2"
                     }
                     onEnter={() => {
-                      if (ref.trim() && !busy && !scripture.frozen) importScripture();
+                      if (ref.trim() && !busy && !scripture.frozen && !importLocked)
+                        importScripture();
                     }}
                   />
                 </div>
@@ -3648,11 +3699,14 @@ function Importers({
             {!scripture.frozen && (
               <button
                 onClick={importScripture}
-                disabled={!ref.trim() || busy}
+                disabled={!ref.trim() || busy || importLocked}
                 className={`mono uppercase pill mt-3 w-full bg-foreground text-background transition hover:opacity-90 disabled:opacity-50 ${phone ? "py-2 text-xs tracking-wider" : "py-2.5 text-sm"}`}
               >
                 {busy ? "Fetching…" : "Import"}
               </button>
+            )}
+            {!scripture.frozen && importLocked && (
+              <p className={`mt-2 ${VISITOR_WARNING_CLASS}`}>{REQUIRES_ACCOUNT.scriptureImport}</p>
             )}
             {!scripture.frozen && !phone && (
               <AddElementBar setId={setId} onManualVerse={scripture.addManualVerse} />
@@ -3694,7 +3748,10 @@ function Importers({
                 />
               ))}
             {!scripture.frozen && (
-              <MessageElements hasVerses={!!(manualText.trim() || manualText2.trim())} />
+              <MessageElements
+                hasVerses={!!(manualText.trim() || manualText2.trim())}
+                canImport={!importLocked}
+              />
             )}
           </div>
         )}

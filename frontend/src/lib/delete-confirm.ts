@@ -25,3 +25,6 @@ export function deleteConfirmMatches(
   if (handle && normalizeHandle(t) === normalizeHandle(handle)) return true;
   return !!email && t.toLowerCase() === email.trim().toLowerCase();
 }
+
+export const DELETE_ACCOUNT_EFFECT =
+  "This permanently deletes your personal workspace with its items, sets and uploaded media, and any group where you are the only member. What you added to a group you share with others stays there. While you own a group that has other members, hand it to another member first. It cannot be undone.";

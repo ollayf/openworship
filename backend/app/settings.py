@@ -3,16 +3,23 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class UsageLimits(BaseModel):
+    minute: int = 60
+    hour: int = 600
+    day: int = 3000
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(BACKEND_DIR / ".env", BACKEND_DIR / ".env.local"),
         env_prefix="OW_",
+        env_nested_delimiter="__",
         extra="ignore",
     )
 
@@ -34,6 +41,7 @@ class Settings(BaseSettings):
     )
     supabase_jwt_secret: str = ""
     listen_grant_hours: int = 12
+    screen_connected_seconds: int = 45
     supabase_bucket: str = "media"
     public_origin: str = "http://localhost:5173"
     workspace_media_quota_bytes: int = 200 * 1024 * 1024
@@ -47,6 +55,8 @@ class Settings(BaseSettings):
     sentry_dsn: str = ""
     media_link_secret: str = ""
     media_link_hours: int = 12
+    usage_limits: dict[str, UsageLimits] = Field(default_factory=lambda: {"agent": UsageLimits()})
+    usage_keep_days: int = 90
 
     @property
     def resolved_media_link_secret(self) -> str:

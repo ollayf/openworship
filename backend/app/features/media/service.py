@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import uuid
 from typing import Any
 
@@ -12,8 +13,11 @@ from app.errors import bad_request, not_found
 from app.features.media import links
 from app.features.media.models import MediaFile
 from app.features.media.schemas import MediaOut, UsageOut
+from app.features.workspaces.models import Workspace
 from app.models_common import utcnow
 from app.settings import get_settings
+
+log = logging.getLogger(__name__)
 
 ALLOWED = {
     "image/jpeg": "jpg",
@@ -83,11 +87,12 @@ def upload(db: Session, access: Access, data: bytes, content_type: str) -> Media
         return _out(existing)
     _check_room(db, access, len(data))
     file_id = uuid.uuid4()
-    key = f"{access.workspace.id}/{file_id}.{ALLOWED[content_type]}"
+    workspace_id = access.workspace.id
+    key = f"{workspace_id}/{file_id}.{ALLOWED[content_type]}"
     get_storage().put(key, data, content_type)
     m = MediaFile(
         id=file_id,
-        workspace_id=access.workspace.id,
+        workspace_id=workspace_id,
         storage_key=key,
         content_type=content_type,
         bytes=len(data),
@@ -95,8 +100,24 @@ def upload(db: Session, access: Access, data: bytes, content_type: str) -> Media
         created_by=access.user.id,
     )
     db.add(m)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        remove_stored(db, [key])
+        if not _still_there(db, workspace_id):
+            raise not_found("Workspace not found") from None
+        raise
     return _out(m)
+
+
+def _still_there(db: Session, workspace_id: uuid.UUID) -> bool:
+    return (
+        db.scalar(
+            select(Workspace.id).where(Workspace.id == workspace_id, Workspace.deleted_at.is_(None))
+        )
+        is not None
+    )
 
 
 def delete_by_url(db: Session, access: Access, url: str) -> None:
@@ -165,9 +186,11 @@ def adopt(db: Session, access: Access, content: Any) -> Any:
     return links.renamed(content, names) if names else content
 
 
-def serve(key: str, expires: int, signature: str) -> tuple[str, Any, int]:
+def serve(db: Session, key: str, expires: int, signature: str) -> tuple[str, Any, int]:
     if not links.KEY.match(key) or not links.verify(key, expires, signature):
         raise not_found("This link has expired")
+    if db.scalar(select(MediaFile.id).where(MediaFile.storage_key == key)) is None:
+        raise not_found("File not found")
     remaining = max(60, expires - int(utcnow().timestamp()))
     storage = get_storage()
     direct = storage.direct_url(key, remaining)
@@ -177,3 +200,27 @@ def serve(key: str, expires: int, signature: str) -> tuple[str, Any, int]:
     if found is None:
         raise not_found("File not found")
     return "bytes", found, remaining
+
+
+def stored_keys(db: Session, workspace_ids: list[uuid.UUID]) -> list[str]:
+    if not workspace_ids:
+        return []
+    db.execute(
+        select(Workspace.id).where(Workspace.id.in_(workspace_ids)).with_for_update(of=Workspace)
+    )
+    return list(
+        db.scalars(select(MediaFile.storage_key).where(MediaFile.workspace_id.in_(workspace_ids)))
+    )
+
+
+def remove_stored(db: Session, keys: list[str]) -> None:
+    if not keys:
+        return
+    try:
+        kept = set(db.scalars(select(MediaFile.storage_key).where(MediaFile.storage_key.in_(keys))))
+        failed = get_storage().delete_many([key for key in keys if key not in kept])
+    except Exception:
+        log.exception("Could not remove stored files")
+        failed = keys
+    for key in failed:
+        log.error("Could not remove the stored file %s", key)

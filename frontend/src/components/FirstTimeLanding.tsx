@@ -23,6 +23,7 @@ import { NoAccountChoice } from "@/components/NoAccountChoice";
 import { useNoAccount } from "@/lib/no-account";
 import { useLibrary } from "@/lib/store";
 import { useNativeApp } from "@/hooks/use-native-app";
+import { NO_ACCOUNT_BROWSER, VISITOR_WARNING_CLASS } from "@/lib/account-notes";
 
 const linkCls = "mono uppercase transition-opacity duration-200 hover:opacity-60";
 const MOBILE_POPUP_DISMISSED_KEY = "phyto-mobile-popup-dismissed";
@@ -288,6 +289,7 @@ export function FirstTimeLanding({
   userEmail,
   syncStatus,
   onSignOut,
+  onSettings,
   signInOnly = false,
 }: {
   /** Phone, signed out: nothing to edit until you sign in, so the only
@@ -300,6 +302,7 @@ export function FirstTimeLanding({
   userEmail: string | null | undefined;
   syncStatus: SyncState;
   onSignOut: () => void;
+  onSettings: () => void;
 }) {
   // Tints the mobile overscroll/safe-area chrome (top + bottom) to match the page
   // instead of showing default white/dark bars — same fix used on /about and /legal.
@@ -646,6 +649,23 @@ export function FirstTimeLanding({
                 Sign out
               </button>
             )}
+            {isSignedIn && !phone && (
+              <button
+                onClick={onSettings}
+                className="pill mono uppercase border border-[var(--brand-white)] px-4 py-1.5 text-xs tracking-wider text-[var(--brand-white)] transition hover:bg-[var(--brand-white)] hover:text-[var(--brand-blue)]"
+              >
+                Settings
+              </button>
+            )}
+            {isSignedIn && phone && !hasBack && (
+              <Link
+                to="/"
+                search={{ tab: "settings" }}
+                className="pill mono uppercase border border-[var(--brand-white)] px-4 py-1.5 text-xs tracking-wider text-[var(--brand-white)] transition hover:bg-[var(--brand-white)] hover:text-[var(--brand-blue)]"
+              >
+                Settings
+              </Link>
+            )}
             {isSignedIn && !phone && syncStatus !== "offline" && userEmail && (
               <span className="mono text-xs uppercase tracking-wider text-[var(--brand-white)]/70">
                 {userEmail}
@@ -775,6 +795,9 @@ export function FirstTimeLanding({
             </>
           )}
         </div>
+        {!isSignedIn && !signInOnly && !phone && !nativeApp && (
+          <p className={`mx-auto mt-6 max-w-2xl ${VISITOR_WARNING_CLASS}`}>{NO_ACCOUNT_BROWSER}</p>
+        )}
 
         <button
           type="button"
@@ -1235,23 +1258,7 @@ export function FirstTimeLanding({
           <h2 className="mx-auto max-w-none text-3xl leading-tight md:text-5xl">
             This project will always be free and open source.
           </h2>
-          <p
-            data-giving
-            className="mx-auto mt-6 max-w-3xl text-base leading-relaxed text-[var(--brand-white)]/85 md:text-lg"
-          >
-            If you feel God's prompting, I invite you to partner with me financially by giving
-            generously and cheerfully!
-          </p>
           <div className="mt-10 flex flex-col items-stretch gap-4 md:flex-row md:flex-wrap md:items-center md:justify-center">
-            <a
-              href="/donate"
-              data-giving
-              target="_blank"
-              rel="noopener noreferrer"
-              className="pill flex items-center justify-between gap-3 border border-[var(--brand-white)] px-[30px] py-[12px] text-5xl tracking-[-0.045em] text-[var(--brand-white)] transition hover:bg-[var(--brand-white)] hover:text-[var(--brand-blue)]"
-            >
-              Donate <ArrowUpRight className="size-[1em]" />
-            </a>
             <Link
               to="/about"
               className="pill flex items-center justify-between gap-3 border border-[var(--brand-white)] px-[30px] py-[12px] text-5xl tracking-[-0.045em] text-[var(--brand-white)] transition hover:bg-[var(--brand-white)] hover:text-[var(--brand-blue)]"

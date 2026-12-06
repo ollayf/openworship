@@ -1,14 +1,16 @@
 import uuid
+from collections.abc import Sequence
 from datetime import timedelta
 
+from sqlalchemy import Row, exists, func, select
 from sqlalchemy import delete as sql_delete
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.access import Access, membership
 from app.codes import long_code
 from app.errors import bad_request, conflict, not_found
 from app.features.items import service as items
+from app.features.items.models import Item
 from app.features.live.models import LiveSession
 from app.features.sets.models import Set, SetEntry, SetLink
 from app.features.sets.schemas import (
@@ -83,6 +85,8 @@ def out(db: Session, s: Set) -> SetOut:
         if session
         else None,
         link=SetLinkOut(code=link.code, url=follow_url(link.code)) if link else None,
+        created_by=s.created_by,
+        added_by=s.adder.shown_name if s.adder else None,
         created_at=s.created_at,
         updated_at=s.updated_at,
         deleted_at=s.deleted_at,
@@ -102,6 +106,41 @@ def list_sets(db: Session, access: Access) -> list[SetOut]:
         .order_by(Set.created_at.desc())
     )
     return [out(db, s) for s in rows]
+
+
+def summaries(db: Session, access: Access, q: str | None, limit: int) -> tuple[Sequence[Row], int]:
+    where = [Set.workspace_id == access.workspace.id, Set.deleted_at.is_(None)]
+    if q and q.strip():
+        where.append(func.lower(Set.title).contains(q.strip().lower(), autoescape=True))
+    entries = (
+        select(func.count())
+        .select_from(SetEntry)
+        .join(Item, Item.id == SetEntry.item_id)
+        .where(SetEntry.set_id == Set.id, Item.deleted_at.is_(None))
+        .correlate(Set)
+        .scalar_subquery()
+    )
+    idle = utcnow() - timedelta(hours=get_settings().live_idle_hours)
+    live = exists().where(
+        LiveSession.set_id == Set.id,
+        LiveSession.ended_at.is_(None),
+        LiveSession.last_change_at >= idle,
+    )
+    rows = db.execute(
+        select(
+            Set.id,
+            Set.title,
+            Set.version,
+            entries.label("items"),
+            live.label("live"),
+            exists().where(SetLink.set_id == Set.id).label("linked"),
+        )
+        .where(*where)
+        .order_by(Set.created_at.desc())
+        .limit(limit)
+    ).all()
+    total = db.scalar(select(func.count()).select_from(Set).where(*where)) or 0
+    return rows, total
 
 
 def _write_entries(db: Session, s: Set, entries: list[EntryIn]) -> None:
@@ -133,6 +172,7 @@ def create(
 ) -> SetOut:
     if set_id is not None and db.get(Set, set_id) is not None:
         raise conflict("A set with this id already exists")
+    now = utcnow()
     s = Set(
         id=set_id or uuid.uuid4(),
         workspace_id=access.workspace.id,
@@ -140,7 +180,8 @@ def create(
         version=1,
         created_by=access.user.id,
         updated_by=access.user.id,
-        updated_at=utcnow(),
+        created_at=now,
+        updated_at=now,
     )
     db.add(s)
     db.flush()
@@ -161,6 +202,9 @@ def save(
     db: Session, user: User, set_id: uuid.UUID, title: str, entries: list[EntryIn], version: int
 ) -> SetOut:
     s, access = load(db, user, set_id)
+    db.refresh(s, with_for_update=True)
+    if s.deleted_at is not None:
+        raise not_found("Set not found")
     if version != s.version:
         raise conflict(
             "Someone else changed this set since you opened it. Your copy has been refreshed.",
@@ -236,3 +280,15 @@ def link_off(db: Session, user: User, set_id: uuid.UUID) -> None:
         live.publish_follow(db, s.id, "ended", {})
         db.delete(link)
         db.commit()
+
+
+def sets_using(db: Session, item_id: uuid.UUID) -> list[Set]:
+    return list(
+        db.scalars(
+            select(Set)
+            .join(SetEntry, SetEntry.set_id == Set.id)
+            .where(SetEntry.item_id == item_id, Set.deleted_at.is_(None))
+            .distinct()
+            .order_by(Set.title)
+        )
+    )

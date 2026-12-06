@@ -200,6 +200,14 @@ export function sectionOptions(slides: SectionSlide[]): SectionOption[] {
   });
 }
 
+export function sectionLabels(slides: SectionSlide[], keys: string[]): string[] {
+  const label = new Map(sectionOptions(slides).map((o) => [o.key, o.label]));
+  return keys.flatMap((k) => {
+    const found = label.get(k);
+    return found ? [found] : [];
+  });
+}
+
 /** True when the arrangement is just the written order with nothing removed or
  *  repeated, so there's no need to store it. */
 export function isWrittenOrder(slides: SectionSlide[], arrangement: Arrangement): boolean {

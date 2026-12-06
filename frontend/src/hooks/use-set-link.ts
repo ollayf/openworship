@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { ensureSetLink, setMeta, switchOffSetLink } from "@/lib/library-api";
 import { liveSessionOf, useLibrary } from "@/lib/store";
 import { useIsSignedIn } from "@/lib/authStore";
@@ -31,6 +31,11 @@ function provision(gatheringId: string, replace = false): Promise<void> {
   return p;
 }
 
+export async function switchOffLink(setId: string): Promise<void> {
+  await switchOffSetLink(setId);
+  adoptCode(setId, "", null);
+}
+
 export function useSetLink({
   gatheringId,
   enabled,
@@ -40,8 +45,8 @@ export function useSetLink({
 }): {
   slug: string;
   canCustomize: boolean;
-  ready: boolean;
   screenUrl: string;
+  turnOn?: () => Promise<void>;
   turnOff?: () => Promise<void>;
   renew?: () => Promise<void>;
   save?: undefined;
@@ -55,13 +60,16 @@ export function useSetLink({
       ? `${s.gatherings[gatheringId]?.is_live}:${s.gatherings[gatheringId]?.live_started_at}`
       : "",
   );
-  const [working, setWorking] = useState(false);
 
   useEffect(() => {
-    if (!enabled || !signedIn || !gatheringId || code) return;
-    setWorking(true);
-    void provision(gatheringId).finally(() => setWorking(false));
-  }, [enabled, signedIn, gatheringId, code]);
+    if (!enabled || !signedIn || !gatheringId) return;
+    void useLibrary.getState().refreshLiveState?.();
+  }, [enabled, signedIn, gatheringId]);
+
+  const turnOn = useCallback(async () => {
+    if (!gatheringId) return;
+    await provision(gatheringId);
+  }, [gatheringId]);
 
   const turnOff = useCallback(async () => {
     if (!gatheringId) return;
@@ -83,8 +91,8 @@ export function useSetLink({
   return {
     slug: code,
     canCustomize: false,
-    ready: !!code || (!working && !enabled),
     screenUrl: session?.screen_url ?? "",
+    turnOn: gatheringId && signedIn ? turnOn : undefined,
     turnOff: gatheringId && signedIn ? turnOff : undefined,
     renew: gatheringId && signedIn ? renew : undefined,
   };

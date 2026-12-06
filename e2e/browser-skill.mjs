@@ -1,10 +1,17 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { homedir } from "node:os";
+import { base, recordViewers, recordsViewers } from "./lib.mjs";
+import { viewersInProfile } from "./viewers.mjs";
 
 export function startSkill() {
   const state = new URL("./.skill-state/", import.meta.url).pathname;
+  const profile = process.env.CLAUDE_BROWSER_PROFILE_DIR ?? `${state}profile`;
+  const viewers = () => (recordsViewers ? viewersInProfile(profile, base) : []);
+  if (!process.env.CLAUDE_BROWSER_PROFILE_DIR) recordViewers(viewers());
   rmSync(`${state}profile`, { recursive: true, force: true });
+  const before = new Set(viewers());
+  const harvest = () => recordViewers(viewers().filter((id) => !before.has(id)));
   const proc = spawn("node", [`${homedir()}/.claude/skills/browser/server.mjs`], {
     stdio: ["pipe", "pipe", "inherit"],
     env: {
@@ -39,7 +46,8 @@ export function startSkill() {
       proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
     });
   const call = async (name, args = {}) => {
-    const msg = await rpc("tools/call", { name, arguments: args });
+    const msg = await rpc("tools/call", { name, arguments: name === "browser_click" ? { timeout_ms: 15000, ...args } : args });
+    harvest();
     const text = msg.result?.content?.[0]?.text ?? JSON.stringify(msg.error);
     if (msg.result?.isError || msg.error) throw new Error(`${name}: ${text}`);
     try {
@@ -57,12 +65,30 @@ export function startSkill() {
     async stop() {
       await call("browser_list_tabs").catch(() => null);
       proc.kill("SIGTERM");
-      const { execFileSync } = await import("node:child_process");
       try {
         execFileSync("pkill", ["-f", `user-data-dir=${state}profile`]);
       } catch {}
+      for (let i = 0; i < 40; i++) {
+        try {
+          execFileSync("pgrep", ["-f", `user-data-dir=${state}profile`]);
+        } catch {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      harvest();
     },
   };
 }
 
 export const pageText = (r) => JSON.stringify(r?.snapshot ?? r).toLowerCase();
+
+export async function untilText(read, ready, ms = 15000) {
+  const end = Date.now() + ms;
+  let text = await read();
+  while (!ready(text) && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 500));
+    text = await read();
+  }
+  return text;
+}

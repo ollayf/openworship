@@ -5,15 +5,19 @@ from typing import Any
 import httpx
 import jwt
 
-from app.adapters.signin.base import Identity, SignInError
+from app.adapters.signin.base import Identity, SignInError, SignInUnavailable
+from app.adapters.supabase_keys import server_headers
 
 PROVIDERS = ("google", "discord", "github")
 
 
 class SupabaseSignIn:
-    def __init__(self, url: str, jwt_secret: str, publishable_key: str = "") -> None:
+    def __init__(
+        self, url: str, jwt_secret: str, publishable_key: str = "", secret_key: str = ""
+    ) -> None:
         self._url = url.rstrip("/")
         self._publishable_key = publishable_key
+        self._secret_key = secret_key
         self._providers: tuple[float, list[str]] | None = None
         self._secret = jwt_secret
         self._jwks = (
@@ -68,3 +72,24 @@ class SupabaseSignIn:
         found = [p for p in PROVIDERS if external.get(p)]
         self._providers = (time.monotonic(), found)
         return found
+
+    def _person(self, call: Any, person: uuid.UUID) -> bool:
+        try:
+            res = call(
+                f"{self._url}/auth/v1/admin/users/{person}",
+                headers=server_headers(self._secret_key),
+                timeout=10,
+            )
+        except httpx.HTTPError as exc:
+            raise SignInUnavailable(str(exc)) from exc
+        if res.status_code == 404:
+            return False
+        if not res.is_success:
+            raise SignInUnavailable(f"Supabase Auth answered {res.status_code}")
+        return True
+
+    def exists(self, person: uuid.UUID) -> bool:
+        return self._person(httpx.get, person)
+
+    def remove(self, person: uuid.UUID) -> None:
+        self._person(httpx.delete, person)

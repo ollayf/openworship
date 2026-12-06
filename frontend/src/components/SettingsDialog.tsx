@@ -6,9 +6,14 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { WorkspaceSettingsRows } from "@/components/WorkspaceSettingsRows";
 import { useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { useLibrary } from "@/lib/store";
-import { deleteConfirmMatches, deleteConfirmTarget } from "@/lib/delete-confirm";
+import {
+  DELETE_ACCOUNT_EFFECT,
+  deleteConfirmMatches,
+  deleteConfirmTarget,
+} from "@/lib/delete-confirm";
 import { deleteAccount, fetchStorageUsage, formatBytes, type StorageUsage } from "@/lib/account";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
+import { AgentAccessDialog } from "@/components/AgentAccessDialog";
 
 /** A setting row: the same height as WorkspaceSettingsRows / Arrangements. */
 const SETTING_ROW = "flex min-h-11 items-center justify-between gap-4";
@@ -35,6 +40,7 @@ export function SettingsDialog({
 
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -111,6 +117,19 @@ export function SettingsDialog({
         )}
 
         {isSignedIn && (
+          <div className={SETTING_ROW}>
+            <div className={LABEL}>Agent access</div>
+            <button
+              type="button"
+              onClick={() => setShowAgents(true)}
+              className="mono text-xs uppercase tracking-wider underline-offset-2 hover:underline"
+            >
+              Manage
+            </button>
+          </div>
+        )}
+
+        {isSignedIn && (
           <div>
             <div>
               <div className={SETTING_ROW}>
@@ -142,9 +161,7 @@ export function SettingsDialog({
                 <div className="rounded-2xl border border-[var(--brand-red)] p-4">
                   <div className={LABEL}>Delete {confirmTarget.value}?</div>
                   <p className="mt-2 text-sm">
-                    This permanently deletes your items, sets, uploaded media, shares, and any
-                    groups you own (their members keep their own items). It cannot be undone. Type
-                    your {confirmTarget.kind} to confirm.
+                    {DELETE_ACCOUNT_EFFECT} Type your {confirmTarget.kind} to confirm.
                   </p>
                   <input
                     autoFocus
@@ -191,6 +208,7 @@ export function SettingsDialog({
         )}
       </DialogContent>
       <RecentlyDeletedDialog open={showDeleted} onOpenChange={setShowDeleted} />
+      <AgentAccessDialog open={showAgents} onOpenChange={setShowAgents} />
     </Dialog>
   );
 }

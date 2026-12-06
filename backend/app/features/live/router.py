@@ -38,3 +38,8 @@ def end(live_id: uuid.UUID, db: Db, user: CurrentUser) -> LiveOut:
 @router.post("/live/listen", status_code=204)
 def listen(body: ListenIn, db: Db, authorization: Annotated[str | None, Header()] = None) -> None:
     service.grant_listener(db, authorization, body.topic)
+
+
+@router.post("/live/check-in", status_code=204)
+def check_in(body: ListenIn, db: Db, authorization: Annotated[str | None, Header()] = None) -> None:
+    service.check_in(db, authorization, body.topic)

@@ -488,7 +488,7 @@ function ScreenLink() {
         </div>
         <div className="mt-8 flex w-full items-center overflow-hidden rounded-full border border-foreground">
           <span
-            className={`flex-1 truncate px-4 font-mono text-sm uppercase ${url ? "text-foreground" : "text-muted-foreground"}`}
+            className={`flex-1 truncate px-4 font-mono text-sm ${url ? "text-foreground" : "uppercase text-muted-foreground"}`}
           >
             {url || "Loading link"}
           </span>

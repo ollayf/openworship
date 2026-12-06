@@ -161,6 +161,22 @@ describe("fetchScripture", () => {
     ) as unknown as typeof fetch;
     await expect(fetchScripture("John 2:1", "yv:3034")).rejects.toThrow(/busy/);
   });
+
+  it("names the version and says what to do when the server has no YouVersion key", async () => {
+    global.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ detail: "YouVersion isn't set up on this server (no app key)." }),
+          { status: 503 },
+        ),
+    ) as unknown as typeof fetch;
+    await expect(fetchScripture("John 7:1", "yv:111")).rejects.toThrow(
+      "NIV needs a YouVersion key, which this server doesn't have. Pick another version.",
+    );
+    await expect(fetchScripture("John 7:1", "yv:1588")).rejects.toThrow(
+      "AMP needs a YouVersion key, which this server doesn't have. Pick another version.",
+    );
+  });
 });
 
 it("resolves a book typed in a YouVersion Bible's language from its book names", async () => {

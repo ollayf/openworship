@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PHONE_UI } from "@/lib/phone-layout";
 import { blockLinkHoldMenu } from "@/lib/link-hold";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -24,6 +24,8 @@ import { setUnauthorizedHandler } from "@/api/client";
 import { isViewerPath } from "@/lib/share-origin";
 import { useAuthStore } from "@/lib/authStore";
 import { useLibrary } from "@/lib/store";
+import { forgetDeletedAccount } from "@/lib/account";
+import { notify } from "@/lib/notice";
 import { startLiveReporting } from "@/lib/live-report";
 import { readLocalPersonalSettings } from "@/lib/workspace-settings";
 import { Button } from "@/components/ui/button";
@@ -98,7 +100,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({ meta: [{ title: `${APP_NAME} | home gatherings` }] }),
+  head: () => ({ meta: [{ title: APP_NAME }] }),
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,
@@ -120,10 +122,12 @@ function RootComponent() {
   const { session, setSession } = useAuthStore();
   const migrateInlineImages = useLibrary((s) => s.migrateInlineImages);
   const [launch, setLaunch] = useState(false);
+  const firstPathname = useRef(pathname);
 
   useEffect(() => {
     registerAppServiceWorker();
-    const tv = pathname === "/output" || pathname.startsWith("/screen/");
+    const first = firstPathname.current;
+    const tv = first === "/output" || first.startsWith("/screen/");
     let storage: Storage | null = null;
     try {
       storage = window.sessionStorage;
@@ -143,8 +147,17 @@ function RootComponent() {
     let stopped = false;
     let lost = false;
 
-    setUnauthorizedHandler(async () => {
+    setUnauthorizedHandler(async (accountDeleted) => {
       if (lost) return false;
+      if (accountDeleted) {
+        const here = window.location.pathname;
+        if (isViewerPath(here) || here === "/output") return false;
+        lost = true;
+        await forgetDeletedAccount();
+        notify("This account was deleted.");
+        navigate({ to: "/" });
+        return false;
+      }
       try {
         const adapter = await getSignIn();
         if (await adapter.renew()) {
@@ -200,7 +213,7 @@ function RootComponent() {
       unsubscribe?.();
       setUnauthorizedHandler(null);
     };
-  }, [setSession]);
+  }, [setSession, navigate]);
 
   const profile = useProfile((st) => st.profile);
   useEffect(() => {

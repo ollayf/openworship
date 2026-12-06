@@ -9,6 +9,10 @@ export type DeletedRow =
 
 export const TRASH_DAYS = 30;
 
+export function restoreNote(count = 1): string {
+  return `You can restore ${count === 1 ? "it" : "them"} from Recently deleted for ${TRASH_DAYS} days.`;
+}
+
 export async function fetchDeleted(workspaceId: string): Promise<DeletedRow[] | null> {
   try {
     const [items, sets] = await Promise.all([

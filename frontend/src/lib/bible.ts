@@ -115,6 +115,10 @@ export function yvIdOf(key: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
+export function needsYouversion(key: string): boolean {
+  return yvIdOf(key) !== undefined;
+}
+
 export function versionInfo(key: string): VersionInfo | undefined {
   const v = BY_KEY.get(canonicalVersion(key));
   if (v?.yvId === undefined) return v;
@@ -217,10 +221,30 @@ export function searchTranslationGroups(
     const english = yv ? (yvTitles(yv)?.english ?? "") : "";
     return [t.abbr, t.label, english].some((s) => fold(s).includes(q));
   };
-  return groups
+  const found = groups
     .map((g) =>
       fold(g.language).includes(q) ? g : { ...g, translations: g.translations.filter(matches) },
     )
+    .filter((g) => g.translations.length > 0);
+  const exact = (t: TranslationEntry) => fold(t.abbr) === q;
+  const hasExact = (g: TranslationGroup) => g.translations.some(exact);
+  if (!found.some(hasExact)) return found;
+  return [...found.filter(hasExact), ...found.filter((g) => !hasExact(g))].map((g) => ({
+    ...g,
+    translations: [...g.translations.filter(exact), ...g.translations.filter((t) => !exact(t))],
+  }));
+}
+
+export function keylessTranslationGroups(groups: TranslationGroup[]): TranslationGroup[] {
+  return offeredTranslationGroups(groups, (code) => !needsYouversion(code));
+}
+
+export function offeredTranslationGroups(
+  groups: TranslationGroup[],
+  offered: (code: string) => boolean,
+): TranslationGroup[] {
+  return groups
+    .map((g) => ({ ...g, translations: g.translations.filter((t) => offered(t.code)) }))
     .filter((g) => g.translations.length > 0);
 }
 
@@ -372,7 +396,13 @@ for (const b of BOOKS) for (const n of b.names) BOOK_LOOKUP.set(n, b.id);
 function bookDisplayName(id: number) {
   const b = BOOKS.find((x) => x.id === id);
   if (!b) return "";
-  return b.names[0].replace(/\b\w/g, (c) => c.toUpperCase());
+  return b.names[0].replace(/\b(?!of\b)\w/g, (c) => c.toUpperCase());
+}
+
+const BOLLS_TITLED_BOOKS = new Set(["NKJV"]);
+
+function plainBookName(id: number) {
+  return id === 19 ? "Psalm" : bookDisplayName(id);
 }
 
 function lookupBook(raw: string): number | null {
@@ -412,6 +442,57 @@ function makeRef(
   };
 }
 
+const ONE_CHAPTER_BOOKS = new Set([31, 57, 63, 64, 65]);
+
+function oneChapter(
+  bookId: number,
+  startChapter: number,
+  startVerse: number | null,
+  bareEnd: number | null,
+): { startChapter: number; startVerse: number | null; endVerse: number | null } | null {
+  if (!ONE_CHAPTER_BOOKS.has(bookId) || startVerse !== null) return null;
+  if (bareEnd !== null) return { startChapter: 1, startVerse: startChapter, endVerse: bareEnd };
+  if (startChapter > 1)
+    return { startChapter: 1, startVerse: startChapter, endVerse: startChapter };
+  return null;
+}
+
+const LIST_MARK = /[,;\uff0c\uff1b]/;
+const BARE = /^\d+(?:\s*[:\uff1a]\s*\d+)?(?:\s*[-\u2013\u2014~]\s*\d+(?:[:\uff1a]\d+)?)?$/;
+const REF_HEAD = /^(.*?[^\d\s:\uff1a.,\-\u2013\u2014~])\s*(\d+)(?:\s*[:\uff1a]\s*(\d+))?/;
+const RANGE_END_CHAPTER = /[-\u2013\u2014~]\s*(\d+)[:\uff1a]\s*\d+\s*$/;
+
+export function splitReferences(input: string): string[] {
+  const parts = input
+    .split(LIST_MARK)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return [input.trim()];
+  const out: string[] = [];
+  let book: string | null = null;
+  let chapter = "";
+  let hadVerse = false;
+  for (let part of parts) {
+    if (BARE.test(part)) {
+      if (book === null) return [input.trim()];
+      const colon = /[:\uff1a]/.test(part);
+      part = colon || !hadVerse ? `${book} ${part}` : `${book} ${chapter}:${part}`;
+    }
+    out.push(part);
+    const head = REF_HEAD.exec(part);
+    if (!head) {
+      book = null;
+      continue;
+    }
+    book = head[1].trim();
+    chapter = head[2];
+    hadVerse = head[3] !== undefined;
+    const end = RANGE_END_CHAPTER.exec(part);
+    if (end) chapter = end[1];
+  }
+  return out;
+}
+
 export function parseReference(input: string): ParsedRef | null {
   const m = input.trim().match(BOOK_RE);
   if (!m) return null;
@@ -439,6 +520,9 @@ export function parseReference(input: string): ParsedRef | null {
     endVerse = Number(m[9]);
   }
 
+  const single = m[4] ? null : oneChapter(bookId, startChapter, startVerse, m[9] ? endVerse : null);
+  if (single)
+    return makeRef(bookId, 1, single.startVerse, 1, single.endVerse ?? single.startVerse!);
   return makeRef(bookId, startChapter, startVerse, endChapter, endVerse);
 }
 
@@ -454,7 +538,7 @@ export async function parseReferenceLocalized(
   translations: string[],
 ): Promise<ParsedRef | null> {
   const m = input.trim().match(LOC_BOOK_RE);
-  if (!m) return null;
+  if (!m || /[:\uff1a,;\uff0c\uff1b]/.test(m[1])) return null;
   const bookId = lookupBook(m[1]) ?? (await resolveLocalizedBookId(m[1], translations));
   if (!bookId) return null;
   const startChapter = Number(m[2]);
@@ -472,6 +556,9 @@ export async function parseReferenceLocalized(
     endVerse = Number(m[6]);
   }
 
+  const single = m[4] ? null : oneChapter(bookId, startChapter, startVerse, m[6] ? endVerse : null);
+  if (single)
+    return makeRef(bookId, 1, single.startVerse, 1, single.endVerse ?? single.startVerse!);
   return makeRef(bookId, startChapter, startVerse, endChapter, endVerse);
 }
 
@@ -488,6 +575,8 @@ async function fetchChapter(translation: string, bookId: number, chapter: number
       `/scripture/bolls/get-text/${encodeURIComponent(translation)}/${bookId}/${chapter}/`,
     );
   } catch (e) {
+    if (e instanceof ApiError && e.status === 429)
+      throw new Error("The Bible service is busy. Try again in a few seconds.");
     if (e instanceof ApiError && e.status !== 0)
       throw new Error(`Lookup failed (${e.status}). Translation may be unavailable.`);
     throw e;
@@ -732,7 +821,10 @@ export async function fetchScripture(
     }
   }
   if (collected.length === 0) throw new Error("No verses found in that range.");
-  if (yv === undefined) bookName = (await loadBooks(translation)).get(parsed.bookId) ?? "";
+  if (yv === undefined)
+    bookName = BOLLS_TITLED_BOOKS.has(translation)
+      ? plainBookName(parsed.bookId)
+      : ((await loadBooks(translation)).get(parsed.bookId) ?? "");
   bookName ||= bookDisplayName(parsed.bookId);
 
   let reference: string;

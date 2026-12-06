@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -48,37 +48,20 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: node --test "../e2e/tests/*.test.mjs"
+
+  deploy-dev:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [backend, frontend]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+    secrets: inherit
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [backend, frontend]
-    runs-on: ubuntu-latest
-    environment: production
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    env:
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.12"
-          enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Apply database migrations
-        working-directory: backend
-        env:
-          OW_DATABASE_URL: ${{ secrets.OW_DATABASE_URL }}
-        run: |
-          uv sync --locked
-          uv run python scripts/migrate.py "$OW_DATABASE_URL"
-      - run: npm install --global vercel@latest
-      - run: vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
-      - run: vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
-        env:
-          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
-      - run: vercel deploy --prebuilt --prod --token="${{ secrets.VERCEL_TOKEN }}"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+    secrets: inherit

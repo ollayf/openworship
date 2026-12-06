@@ -22,13 +22,14 @@ from sqlalchemy import text
 
 from app.adapters import get_signin
 from app.db import get_engine
+from app.features.scripture import passages
 from app.main import create_app
 
 migrate.upgrade(dev_db.url("openworship_test"))
 
 TABLES = (
-    "listener_grants, feedback, invitations, media_files, set_links, live_sessions, set_entries, "
-    "sets, items, memberships, workspaces, users"
+    "agent_changes, agent_keys, usage_lines, listener_grants, feedback, invitations, media_files, "
+    "set_links, live_sessions, set_entries, sets, items, memberships, workspaces, users"
 )
 
 
@@ -36,6 +37,7 @@ TABLES = (
 def clean_db():
     with get_engine().begin() as conn:
         conn.execute(text(f"truncate {TABLES} cascade"))
+    passages.KEPT.clear()
     yield
 
 
@@ -45,10 +47,10 @@ def app():
 
 
 class Person:
-    def __init__(self, client: TestClient, email: str):
+    def __init__(self, client: TestClient, email: str, name: str | None = None):
         self.client = client
         self.email = email
-        self.token = get_signin().issue(email, email.split("@")[0])
+        self.token = get_signin().issue(email, email.split("@")[0] if name is None else name)
         self.headers = {"Authorization": f"Bearer {self.token}"}
         me = self.get("/api/me").json()
         self.id = me["user"]["id"]

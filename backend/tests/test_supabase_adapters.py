@@ -6,7 +6,7 @@ import jwt
 import pytest
 
 from app.adapters.live_channel.supabase import SupabaseLiveChannel
-from app.adapters.signin.base import SignInError
+from app.adapters.signin.base import SignInError, SignInUnavailable
 from app.adapters.signin.supabase import SupabaseSignIn
 from app.adapters.storage.supabase import SupabaseStorage
 
@@ -70,6 +70,7 @@ def test_listener_access_names_the_grant_and_carries_no_secret():
         "publishableKey": "sb_publishable_x",
         "topic": "screen-abc",
         "grant": "/api/live/listen",
+        "checkIn": "/api/live/check-in",
     }
 
 
@@ -162,6 +163,18 @@ def test_supabase_mode_wires_supabase_adapters(monkeypatch):
         assert isinstance(adapters.get_signin(), SupabaseSignIn)
         assert isinstance(adapters.get_live_channel(), SupabaseLiveChannel)
         assert isinstance(adapters.get_storage(), SupabaseStorage)
+        asked = {}
+
+        def fake_delete(url, headers, timeout):
+            asked.update(url=url, headers=headers)
+            return httpx.Response(200, json={}, request=httpx.Request("DELETE", url))
+
+        monkeypatch.setattr(httpx, "delete", fake_delete)
+        gone = uuid.uuid4()
+        adapters.get_signin().remove(gone)
+        assert asked["url"] == f"{URL}/auth/v1/admin/users/{gone}"
+        # check-commit: fake-secret
+        assert asked["headers"] == {"apikey": "sb_secret_y"}
         from app.main import create_app
 
         app = create_app()
@@ -231,3 +244,105 @@ def test_providers_fall_back_to_all_when_supabase_is_unreachable(monkeypatch):
 
     monkeypatch.setattr(httpx, "get", down)
     assert SupabaseSignIn(URL, "", "k").providers() == ["google", "discord", "github"]
+
+
+def answers(monkeypatch, method, status):
+    calls = []
+
+    def fake(url, headers, timeout):
+        calls.append({"url": url, "headers": headers})
+        return httpx.Response(status, json={}, request=httpx.Request(method.upper(), url))
+
+    monkeypatch.setattr(httpx, method, fake)
+    return calls
+
+
+def test_exists_asks_the_auth_admin_api_with_the_secret_key(monkeypatch):
+    s = SupabaseSignIn(URL, SECRET, "sb_publishable_x", "sb_secret_y")
+    person = uuid.uuid4()
+    calls = answers(monkeypatch, "get", 200)
+    assert s.exists(person) is True
+    assert [c["url"] for c in calls] == [f"{URL}/auth/v1/admin/users/{person}"]
+    # check-commit: fake-secret
+    assert calls[0]["headers"] == {"apikey": "sb_secret_y"}
+    answers(monkeypatch, "get", 404)
+    assert s.exists(person) is False
+
+
+def test_remove_deletes_the_person_at_the_auth_admin_api(monkeypatch):
+    s = SupabaseSignIn(URL, SECRET, "sb_publishable_x", "eyJ.legacy.key")
+    person = uuid.uuid4()
+    calls = answers(monkeypatch, "delete", 200)
+    s.remove(person)
+    assert [c["url"] for c in calls] == [f"{URL}/auth/v1/admin/users/{person}"]
+    legacy = "eyJ.legacy.key"
+    assert calls[0]["headers"] == {"apikey": legacy, "Authorization": f"Bearer {legacy}"}
+
+
+def test_removing_a_person_who_is_already_gone_is_not_a_failure(monkeypatch):
+    answers(monkeypatch, "delete", 404)
+    SupabaseSignIn(URL, SECRET, "", "sb_secret_y").remove(uuid.uuid4())
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 500, 503])
+def test_a_refusing_auth_server_is_unavailable_not_a_missing_person(monkeypatch, status):
+    s = SupabaseSignIn(URL, SECRET, "", "sb_secret_y")
+    answers(monkeypatch, "get", status)
+    with pytest.raises(SignInUnavailable):
+        s.exists(uuid.uuid4())
+    answers(monkeypatch, "delete", status)
+    with pytest.raises(SignInUnavailable):
+        s.remove(uuid.uuid4())
+
+
+def test_an_unreachable_auth_server_is_unavailable(monkeypatch):
+    def down(*a, **k):
+        raise httpx.ConnectTimeout("down")
+
+    s = SupabaseSignIn(URL, SECRET, "", "sb_secret_y")
+    monkeypatch.setattr(httpx, "get", down)
+    with pytest.raises(SignInUnavailable):
+        s.exists(uuid.uuid4())
+    monkeypatch.setattr(httpx, "delete", down)
+    with pytest.raises(SignInUnavailable):
+        s.remove(uuid.uuid4())
+
+
+def test_storage_removes_many_files_in_batches(monkeypatch):
+    from app.adapters.storage.supabase import DELETE_BATCH
+
+    sent = []
+
+    def fake_request(method, url, json, headers, timeout):
+        sent.append(
+            {"method": method, "url": url, "prefixes": json["prefixes"], "headers": headers}
+        )
+        return httpx.Response(200, json=[], request=httpx.Request(method, url))
+
+    monkeypatch.setattr(httpx, "request", fake_request)
+    keys = [f"ws/{n}.png" for n in range(DELETE_BATCH + 1)]
+    assert SupabaseStorage(URL, "eyJ.legacy.key", "media").delete_many(keys) == []
+    assert [(s["method"], s["url"]) for s in sent] == [
+        ("DELETE", f"{URL}/storage/v1/object/media")
+    ] * 2
+    assert sent[0]["prefixes"] == keys[:DELETE_BATCH] and sent[1]["prefixes"] == keys[DELETE_BATCH:]
+    legacy = "eyJ.legacy.key"
+    assert sent[0]["headers"] == {"apikey": legacy, "Authorization": f"Bearer {legacy}"}
+
+
+def test_storage_names_the_files_it_could_not_remove(monkeypatch):
+    def fake_request(method, url, json, headers, timeout):
+        if "ws/bad.png" in json["prefixes"]:
+            return httpx.Response(500, json={}, request=httpx.Request(method, url))
+        if "ws/down.png" in json["prefixes"]:
+            raise httpx.ConnectTimeout("down")
+        return httpx.Response(200, json=[], request=httpx.Request(method, url))
+
+    monkeypatch.setattr(httpx, "request", fake_request)
+    monkeypatch.setattr("app.adapters.storage.supabase.DELETE_BATCH", 1)
+    st = SupabaseStorage(URL, "k", "media")
+    assert st.delete_many(["ws/ok.png", "ws/bad.png", "ws/down.png"]) == [
+        "ws/bad.png",
+        "ws/down.png",
+    ]
+    assert st.delete_many([]) == []

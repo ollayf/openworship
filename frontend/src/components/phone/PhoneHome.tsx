@@ -15,7 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { flushPushes, useLibrary } from "@/lib/store";
-import { deleteConfirmMatches, deleteConfirmTarget } from "@/lib/delete-confirm";
+import {
+  DELETE_ACCOUNT_EFFECT,
+  deleteConfirmMatches,
+  deleteConfirmTarget,
+} from "@/lib/delete-confirm";
 import { deleteAccount, signOutAndClearDevice } from "@/lib/account";
 import { useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { useSyncStatus } from "@/hooks/use-sync-status";
@@ -62,7 +66,12 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ShareSetDialog } from "@/components/ShareSetDialog";
 import { RecentlyDeletedDialog } from "@/components/RecentlyDeletedDialog";
 import { useMyHandle } from "@/lib/profile";
-import { ACCOUNT_NOTE_CLASS, NO_ACCOUNT_SHORT, REQUIRES_ACCOUNT } from "@/lib/account-notes";
+import {
+  ACCOUNT_NOTE_CLASS,
+  NO_ACCOUNT_SHORT,
+  REQUIRES_ACCOUNT,
+  SIGN_OUT_KEEPS_WORK,
+} from "@/lib/account-notes";
 import { GroupPanelDialog } from "@/components/GroupPanelDialog";
 import { WorkspaceSettingsRows } from "@/components/WorkspaceSettingsRows";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -72,6 +81,7 @@ import { BackgroundEditor } from "@/components/BackgroundEditor";
 import { clearBackToSettings, markBackToSettings } from "@/hooks/use-back-home";
 import { fetchWorkspaceSettings, saveWorkspaceSettings } from "@/lib/workspace-settings";
 import { workspaceLabel } from "@/lib/workspace-label";
+import { restoreNote } from "@/lib/trash";
 import { VersionWarning } from "@/components/VersionWarning";
 import { PhoneScreen, PhoneTitleHeader } from "@/components/phone/PhoneChrome";
 import { PhoneShareSheet } from "@/components/phone/PhoneShareSheet";
@@ -407,7 +417,7 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
           title="Sets"
           actions={
             <>
-              {isSignedIn && primary?.share_token && (
+              {isSignedIn && primary && (
                 <button
                   type="button"
                   onClick={() => setSheet({ id: primary.id, step: "share" })}
@@ -897,7 +907,7 @@ function CatalogueTab({ sharedOutIds }: { sharedOutIds: Set<string> }) {
           <AlertDialogDescription className="mt-4 text-base text-foreground">
             {activeGroup
               ? "This takes them out of the group and its sets. They stay in their owners' personal catalogues."
-              : "This will permanently delete the selected items. This cannot be undone."}
+              : `This will delete the selected items. ${restoreNote(selected.size)}`}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">
             <button
@@ -1160,13 +1170,11 @@ function SettingsTab({
                 { to: "/feedback", label: "Feedback" },
                 { to: "/terms", label: "Legal" },
               ],
-            ] as (
-              { to: string; label: string } | { href: string; label: string; giving?: boolean }
-            )[][]
+            ] as ({ to: string; label: string } | { href: string; label: string })[][]
           ).map((links, col) => (
             <ul key={col} className="flex flex-col gap-2.5">
               {links.map((l) => (
-                <li key={l.label} data-giving={"giving" in l && l.giving ? "" : undefined}>
+                <li key={l.label}>
                   {"to" in l ? (
                     <Link
                       to={l.to === "/?intro=true" ? "/" : l.to}
@@ -1241,9 +1249,7 @@ function SettingsTab({
             ?
           </AlertDialogTitle>
           <AlertDialogDescription className="mt-4 text-base text-foreground">
-            This permanently deletes your items, sets, uploaded media, shares, and any groups you
-            own (their members keep their own items). It cannot be undone. Type your{" "}
-            {confirmTarget.kind} to confirm.
+            {DELETE_ACCOUNT_EFFECT} Type your {confirmTarget.kind} to confirm.
           </AlertDialogDescription>
           <input
             type={confirmTarget.kind === "email" ? "email" : "text"}
@@ -1289,6 +1295,7 @@ function SettingsTab({
           <AlertDialogDescription className="mt-4 text-base text-foreground">
             Any live sessions you've started will remain live and accessible to viewers until you
             end them.
+            {` ${SIGN_OUT_KEEPS_WORK}`}
             {unsynced && " Some changes haven't synced yet. Signing out will lose them."}
           </AlertDialogDescription>
           <div className="mt-8 flex gap-3">

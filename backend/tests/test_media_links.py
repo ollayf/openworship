@@ -1,9 +1,12 @@
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from sqlalchemy import delete
 from test_other import PNG
 
+from app.db import get_engine
 from app.features.media import links
+from app.features.media.models import MediaFile
 
 
 def upload(person, ws, data=PNG):
@@ -92,23 +95,6 @@ def test_copying_to_a_group_copies_the_file(ada, client):
     assert ada.get(f"/api/workspaces/{g['id']}/media/usage").json()["used"] == len(PNG)
 
 
-def test_import_brings_files_only_from_your_own_workspaces(ada, ben, client):
-    file = upload(ada, ada.personal)
-    ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()
-    exported = ada.get(f"/api/workspaces/{ada.personal}/export").json()
-    g = ada.post("/api/workspaces", json={"name": "Band"}).json()
-    r = ada.post(f"/api/workspaces/{g['id']}/import", json={"file": exported, "mode": "merge"})
-    assert r.status_code == 200
-    mine = ada.get(f"/api/workspaces/{g['id']}/items").json()
-    assert client.get(image_url(mine[0])).content == PNG
-
-    r = ben.post(f"/api/workspaces/{ben.personal}/import", json={"file": exported, "mode": "merge"})
-    assert r.status_code == 200
-    theirs = ben.get(f"/api/workspaces/{ben.personal}/items").json()
-    assert "s=" not in image_url(theirs[0])
-    assert ben.get(f"/api/workspaces/{ben.personal}/media/usage").json()["used"] == 0
-
-
 def test_screen_gets_signed_links_and_background(ada, client):
     file = upload(ada, ada.personal)
     item = ada.post(f"/api/workspaces/{ada.personal}/items", json=picture_item(file["url"])).json()
@@ -130,3 +116,71 @@ def test_delete_accepts_a_signed_link(ada):
     file = upload(ada, ada.personal)
     ada.post(f"/api/workspaces/{ada.personal}/media/delete", json={"url": file["url"]})
     assert ada.get(f"/api/workspaces/{ada.personal}/media/usage").json()["used"] == 0
+
+
+def test_only_a_real_media_path_counts_as_one():
+    ws = "00000000-0000-0000-0000-000000000001"
+    file = "00000000-0000-0000-0000-000000000002"
+    good = f"{ws}/{file}.png"
+    assert links.key_of(links.PREFIX + good) == good
+    assert links.key_of(f"https://ow.test{links.PREFIX}{good}?e=1&s=x") == good
+    for bad in (
+        f"{'-' * 36}/{file}.png",
+        f"{ws}/{'-' * 36}.png",
+        f"{ws.replace('-', 'a')}/{file}.png",
+        f"{ws.upper().replace('0', 'A')}/{file}.png",
+        f"{good}\n",
+        f"x{good}",
+    ):
+        assert links.key_of(links.PREFIX + bad) is None, bad
+        assert links.KEY.match(bad) is None, bad
+
+
+def test_a_malformed_media_path_in_settings_cannot_break_me(ada, ben):
+    from sqlalchemy import text
+
+    from app.db import get_engine
+
+    g = ada.post("/api/workspaces", json={"name": "Band"}).json()
+    code = ada.post(f"/api/workspaces/{g['id']}/invitations", json={}).json()["code"]
+    ben.post(f"/api/invitations/{code}/accept")
+    file = "00000000-0000-0000-0000-000000000002"
+    bad = f"{links.PREFIX}{'-' * 36}/{file}.png"
+    r = ada.patch(
+        f"/api/workspaces/{g['id']}/settings",
+        json={"settings": {"background": {"imageUrl": bad}}},
+    )
+    assert r.status_code == 200 and r.json()["settings"]["background"]["imageUrl"] == bad
+    for person in (ada, ben):
+        me = person.get("/api/me")
+        assert me.status_code == 200
+        shown = next(w for w in me.json()["workspaces"] if w["id"] == g["id"])
+        assert shown["settings"]["background"]["imageUrl"] == bad
+
+    with get_engine().begin() as conn:
+        conn.execute(
+            text(
+                "update workspaces set settings = jsonb_build_object('background', "
+                "jsonb_build_object('imageUrl', cast(:bad as text))) where id = :id"
+            ),
+            {"bad": bad + "\n", "id": g["id"]},
+        )
+    assert ada.get("/api/me").status_code == 200 and ben.get("/api/me").status_code == 200
+    item = picture_item(bad)
+    made = ada.post(f"/api/workspaces/{g['id']}/items", json=item)
+    assert made.status_code == 201 and image_url(made.json()) == bad
+    assert ada.get(f"/api/workspaces/{g['id']}/items").status_code == 200
+
+
+def test_a_link_stops_once_its_file_has_no_row(ada, client):
+    file = upload(ada, ada.personal)
+    assert client.get(file["url"]).status_code == 200
+    with get_engine().begin() as conn:
+        conn.execute(delete(MediaFile).where(MediaFile.storage_key == links.key_of(file["url"])))
+    assert client.get(file["url"]).status_code == 404
+
+
+def test_a_picture_is_kept_only_in_the_viewers_own_browser(ada, client):
+    file = upload(ada, ada.personal)
+    kept = client.get(file["url"]).headers["cache-control"]
+    assert kept.startswith("private, max-age=") and "public" not in kept

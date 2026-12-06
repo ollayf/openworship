@@ -81,9 +81,9 @@ export function ExportGatheringButton({
       : (s.gatherings[gatheringId ?? ""]?.setIds.length ?? 0) > 0,
   );
   const gatheringName = useLibrary((s) =>
-    setId ? (s.sets[setId]?.name ?? "set") : (s.gatherings[gatheringId ?? ""]?.name ?? "gathering"),
+    setId ? (s.sets[setId]?.name ?? "item") : (s.gatherings[gatheringId ?? ""]?.name ?? "set"),
   );
-  const what = setId ? "set" : "gathering";
+  const what = setId ? "item" : "set";
   const [open, setOpen] = useState(false);
   const [slides, setSlides] = useState<ExportSlide[] | null>(null);
   const [format, setFormat] = useState<ExportFormat>("pdf");
@@ -244,7 +244,7 @@ export function ExportGatheringButton({
                 }}
                 disabled={busy || !slides || slides.length === 0}
                 aria-label={exportLabel}
-                className={`mono relative mt-6 flex aspect-square w-full items-center justify-center rounded-full border border-foreground text-sm uppercase tracking-wider transition-colors disabled:cursor-default ${breathing ? "animate-breathe" : ""} ${
+                className={`mono relative mx-auto mt-6 flex aspect-square w-full min-w-24 max-w-[calc(60vh-20rem)] items-center justify-center rounded-full border border-foreground text-sm uppercase tracking-wider transition-colors disabled:cursor-default ${breathing ? "animate-breathe" : ""} ${
                   busy
                     ? ""
                     : "hover:bg-foreground hover:text-background disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-foreground"

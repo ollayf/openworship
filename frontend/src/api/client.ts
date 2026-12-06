@@ -1,4 +1,6 @@
 import { getSignIn } from "@/adapters/signin";
+import { useAuthStore } from "@/lib/authStore";
+import { useServerConfig } from "@/lib/server-config";
 import type { ClientConfig } from "./types";
 
 export class ApiError extends Error {
@@ -26,12 +28,29 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { body?: unknown; form?: FormData; auth?: boolean; signal?: AbortSignal };
+type Options = {
+  body?: unknown;
+  form?: FormData;
+  auth?: boolean;
+  signal?: AbortSignal;
+  keepalive?: boolean;
+};
 
-let onUnauthorized: (() => Promise<boolean>) | null = null;
+type UnauthorizedHandler = (accountDeleted: boolean) => Promise<boolean>;
 
-export function setUnauthorizedHandler(fn: (() => Promise<boolean>) | null) {
+let onUnauthorized: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(fn: UnauthorizedHandler | null) {
   onUnauthorized = fn;
+}
+
+async function accountDeleted(res: Response): Promise<boolean> {
+  try {
+    const data = await res.clone().json();
+    return data?.detail?.code === "account_deleted";
+  } catch {
+    return false;
+  }
 }
 
 async function send(
@@ -51,15 +70,22 @@ async function send(
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
+  const keepalive = !!opts.keepalive && typeof body === "string" && body.length < 60_000;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body, signal: opts.signal });
+    res = await fetch(`/api${path}`, { method, headers, body, signal: opts.signal, keepalive });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, null);
   }
-  if (res.status === 401 && opts.auth !== false && !retried && onUnauthorized) {
-    if (await onUnauthorized()) return send(method, path, opts, true);
+  if (
+    res.status === 401 &&
+    opts.auth !== false &&
+    onUnauthorized &&
+    (headers.Authorization || useAuthStore.getState().session)
+  ) {
+    if (await accountDeleted(res)) await onUnauthorized(true);
+    else if (!retried && (await onUnauthorized(false))) return send(method, path, opts, true);
   }
   return res;
 }
@@ -85,9 +111,15 @@ export const del = <T>(path: string, opts?: Options) => api<T>("DELETE", path, o
 let config: Promise<ClientConfig> | null = null;
 
 export function clientConfig(): Promise<ClientConfig> {
-  config ??= api<ClientConfig>("GET", "/config", { auth: false }).catch((e) => {
-    config = null;
-    throw e;
-  });
+  config ??= api<ClientConfig>("GET", "/config", { auth: false }).then(
+    (loaded) => {
+      useServerConfig.setState({ config: loaded });
+      return loaded;
+    },
+    (e) => {
+      config = null;
+      throw e;
+    },
+  );
   return config;
 }

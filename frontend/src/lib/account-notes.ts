@@ -17,7 +17,20 @@ export const NO_ACCOUNT_WARNING = "Deleting the app loses your data permanently"
 
 /** Signed-out desktop home in a browser, near Sign in. */
 export const NO_ACCOUNT_BROWSER =
-  "Without an account, your library is saved only in this browser. Clearing your browser data deletes it for good. Export a .phyto file to keep a backup, or sign in to keep a copy in your account.";
+  "Not saved without an account. Your work is gone when you close or reload this page, or sign in later. Sign in first to keep it.";
+
+export const VISITOR_WARNING_CLASS =
+  "mono w-full text-xs uppercase leading-snug tracking-wider text-foreground";
+
+export const SIGN_IN_LOSES_WORK =
+  "What you made without an account will not be in your account. Signing in now loses it.";
+
+export const SIGN_OUT_KEEPS_WORK = "Your Items and Sets stay in your account.";
+
+export const VISITOR_SCRIPTURE_HINT = "Add a manual verse, an image or a point to build a message.";
+
+export const ITEM_GONE_WITHOUT_ACCOUNT =
+  "Items made without an account are not saved, and are gone after a reload or in another tab.";
 
 /** The app's Settings top row, by Sign in. */
 export const NO_ACCOUNT_SHORT =
@@ -27,4 +40,5 @@ export const NO_ACCOUNT_SHORT =
 export const REQUIRES_ACCOUNT = {
   moreGatherings: "More than one gathering requires an account.",
   videoUpload: "Uploading videos requires an account.",
+  scriptureImport: "Importing scripture requires an account.",
 } as const;

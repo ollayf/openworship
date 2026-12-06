@@ -196,4 +196,87 @@ describe("Supabase live channel", () => {
     l.close();
     vi.unstubAllGlobals();
   });
+
+  describe("Screen check-ins", () => {
+    const access = {
+      kind: "supabase" as const,
+      url: "https://x.supabase.co",
+      publishableKey: "sb_publishable_x",
+      topic: "screen-abc",
+      grant: "/api/live/listen",
+      checkIn: "/api/live/check-in",
+    };
+    const answering = (checkInStatus: number) =>
+      vi.fn(
+        async (url: string, _init?: RequestInit) =>
+          new Response(null, { status: url === access.checkIn ? checkInStatus : 204 }),
+      );
+    const checkIns = (f: ReturnType<typeof answering>) =>
+      f.mock.calls.filter(([url]) => url === access.checkIn).length;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    });
+
+    it("checks in once subscribed, then every 15 seconds, until the page closes", async () => {
+      const fetchMock = answering(204);
+      vi.stubGlobal("fetch", fetchMock);
+      const l = listenSupabase(access, { onMessage: () => {} }, { checkIn: true });
+      await vi.waitFor(() => expect(checkIns(fetchMock)).toBe(1));
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/live/check-in",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ topic: "screen-abc" }),
+          headers: expect.objectContaining({ Authorization: "Bearer tok" }),
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(checkIns(fetchMock)).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(checkIns(fetchMock)).toBe(2);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(checkIns(fetchMock)).toBe(3);
+      l.close();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(checkIns(fetchMock)).toBe(3);
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it("stops checking in once the Live session has ended", async () => {
+      const fetchMock = answering(404);
+      vi.stubGlobal("fetch", fetchMock);
+      const l = listenSupabase(access, { onMessage: () => {} }, { checkIn: true });
+      await vi.waitFor(() => expect(checkIns(fetchMock)).toBe(1));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(checkIns(fetchMock)).toBe(1);
+      l.close();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it("asks for a new grant when a check-in is refused for want of one", async () => {
+      const fetchMock = answering(403);
+      vi.stubGlobal("fetch", fetchMock);
+      const grants = () => fetchMock.mock.calls.filter(([url]) => url === access.grant).length;
+      const l = listenSupabase(access, { onMessage: () => {} }, { checkIn: true });
+      await vi.waitFor(() => expect(grants()).toBe(2));
+      l.close();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it("never checks in for a Follower", async () => {
+      const fetchMock = answering(204);
+      vi.stubGlobal("fetch", fetchMock);
+      const l = listenSupabase({ ...access, topic: "follow-abc" }, { onMessage: () => {} });
+      await vi.waitFor(() => expect(calls.channel).toBeDefined());
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(checkIns(fetchMock)).toBe(0);
+      l.close();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+  });
 });

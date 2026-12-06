@@ -595,24 +595,12 @@ html[data-phone-ui] .has-dock [data-editor-scroll] > [data-rich-cells] {
   overflow: visible;
 }
 
-/* Inside the phyto app (lib/native-app.ts): no giving links or asks. */
-[data-giving] {
-  display: none !important;
-}
 /* The intro's top wordmark: the app's launch animation already shows it. */
 html[data-native-app] .intro-wordmark {
   display: none;
 }
 html[data-native-app] .intro-wordmark + h1 {
   margin-top: 0;
-}
-/* Legal pages in the app: the giving sections are hidden, so the numbers
-   after them step down (components/LegalNum.tsx). */
-.legal-num > span {
-  display: none;
-}
-.legal-num::before {
-  content: attr(data-app-num);
 }
 
 /* Full-screen phone sheets (Go live, Share): the close X clears the status
