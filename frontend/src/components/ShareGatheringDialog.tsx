@@ -24,6 +24,7 @@ export function ShareGatheringDialog({
   gatheringName,
   isLive,
   screenUrl,
+  onTurnOn,
   onTurnOff,
   onRenew,
   gatheringId,
@@ -55,6 +56,7 @@ export function ShareGatheringDialog({
   gatheringName: string;
   isLive: boolean | null;
   screenUrl?: string;
+  onTurnOn?: () => Promise<void>;
   onTurnOff?: () => Promise<void>;
   onRenew?: () => Promise<void>;
   /** Phone, while live: a Present button above Share link and Visit link. */
@@ -74,26 +76,19 @@ export function ShareGatheringDialog({
   useEffect(() => {
     if (open) setWentLive(false);
   }, [open]);
-  // The QR code and link appear together, once the link is known. Going live
-  // holds on "Going Live..." until then (or 8 seconds, so it never sticks).
-  const ready = !!shareUrl;
+  const linkOn = !!shareUrl;
   const [shown, setShown] = useState(true);
   const reveal = `transition-opacity duration-500 ease-out ${
-    ready && shown ? "opacity-100" : "pointer-events-none opacity-0"
+    shown ? "opacity-100" : "pointer-events-none opacity-0"
   }`;
   useEffect(() => {
     if (!wentLive || step !== "confirm") return;
-    const done = () => {
-      // Fade the QR code, link and End Session in over the Go Live circle.
-      setShown(false);
-      setStep("share");
-      setGoingLive(false);
-      requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
-    };
-    if (ready) return done();
-    const t = setTimeout(done, 8000);
-    return () => clearTimeout(t);
-  }, [wentLive, step, ready]);
+    // Fade the QR code, link and End Session in over the Go Live circle.
+    setShown(false);
+    setStep("share");
+    setGoingLive(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+  }, [wentLive, step]);
   const [copiedShare, setCopiedShare] = useState(false);
   // The phone's own share menu (Messages, WhatsApp...), where there is one.
   const canNativeShare = phone && typeof navigator !== "undefined" && !!navigator.share;
@@ -162,6 +157,9 @@ export function ShareGatheringDialog({
   const twoPanel = liveView && showPreview && !phone;
   // Full width (his rule): no text-pretty, which left a gap on the right.
   const NOTE = "mono w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80";
+  const LINK_OFF =
+    "The link is off. Turn it on so anyone with it can follow this set on their own phone, without an account.";
+  const FOLLOW_NOTE = "This set can be followed at this link until you turn it off.";
   const STAYS_LIVE =
     "This set will stay live until you end it or go live on another one. If it's left running, it ends on its own after six hours without a slide change.";
   const swatch = (selected: boolean): React.CSSProperties => ({
@@ -171,8 +169,6 @@ export function ShareGatheringDialog({
   });
 
   // The QR code with its colours and download, side by side.
-  // Drawn (hidden) before the link is known too, so it keeps its size and the
-  // whole block appears at once.
   const qrBlock = (
     // The right column is centred on the QR code: colours, then Download PNG
     // a short step below them.
@@ -291,13 +287,56 @@ export function ShareGatheringDialog({
     </div>
   );
 
+  const offBlock = (
+    <div
+      className={`flex flex-col items-center gap-4 text-center ${phone ? "w-full" : "w-[25rem] max-w-full"}`}
+    >
+      <p className="mono w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80">
+        {LINK_OFF}
+      </p>
+      {onTurnOn && (
+        <button
+          type="button"
+          disabled={linkBusy}
+          onClick={() => void linkAction(onTurnOn)}
+          className="mono w-full rounded-full bg-foreground py-3 text-xs uppercase tracking-wider text-background transition hover:opacity-90 disabled:opacity-40"
+        >
+          {linkBusy ? "Turning on..." : "Turn on link"}
+        </button>
+      )}
+    </div>
+  );
+
+  const screenBlock = liveView && screenUrl && (
+    <div className="mt-6">
+      <p className="mono mb-2 text-[10px] uppercase tracking-wider text-foreground/80">
+        Screen link
+      </p>
+      <div className="flex items-center overflow-hidden rounded-full border border-foreground">
+        <span className="flex-1 truncate px-4 font-mono text-sm uppercase text-foreground">
+          {screenUrl}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(screenUrl);
+            setCopiedScreen(true);
+            setTimeout(() => setCopiedScreen(false), 2000);
+          }}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-90"
+          aria-label="Copy screen URL"
+        >
+          {copiedScreen ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+        </button>
+      </div>
+    </div>
+  );
+
   const linkBlock = (
     <div>
       <div className="flex items-center overflow-hidden rounded-full border border-foreground">
-        <span
-          className={`flex-1 truncate px-4 font-mono text-sm uppercase ${shareUrl ? "text-foreground" : "text-muted-foreground"}`}
-        >
-          {shareUrl || "Loading link"}
+        <span className="flex-1 truncate px-4 font-mono text-sm uppercase text-foreground">
+          {shareUrl}
         </span>
         <button
           type="button"
@@ -329,12 +368,7 @@ export function ShareGatheringDialog({
             <button
               type="button"
               disabled={linkBusy || !shareUrl}
-              onClick={() =>
-                void linkAction(async () => {
-                  await onTurnOff();
-                  onOpenChange(false);
-                })
-              }
+              onClick={() => void linkAction(onTurnOff)}
               className="mono text-[10px] uppercase tracking-wider text-muted-foreground underline underline-offset-2 transition hover:text-foreground disabled:opacity-40"
             >
               Turn off link
@@ -342,30 +376,7 @@ export function ShareGatheringDialog({
           )}
         </div>
       )}
-      {liveView && screenUrl && (
-        <div className="mt-6">
-          <p className="mono mb-2 text-[10px] uppercase tracking-wider text-foreground/80">
-            Screen link
-          </p>
-          <div className="flex items-center overflow-hidden rounded-full border border-foreground">
-            <span className="flex-1 truncate px-4 font-mono text-sm uppercase text-foreground">
-              {screenUrl}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(screenUrl);
-                setCopiedScreen(true);
-                setTimeout(() => setCopiedScreen(false), 2000);
-              }}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-90"
-              aria-label="Copy screen URL"
-            >
-              {copiedScreen ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
-      )}
+      {screenBlock}
     </div>
   );
 
@@ -379,7 +390,6 @@ export function ShareGatheringDialog({
         setGoingLive(true);
         try {
           await onGoLive();
-          // The effect above moves on once the link is ready.
           setWentLive(true);
         } catch (err) {
           console.error("Go live failed", err);
@@ -435,44 +445,55 @@ export function ShareGatheringDialog({
                   Present
                 </button>
               )}
-              {/* Share link (the phone's share sheet) and Visit link (opens it). */}
-              <div className="mb-4 flex gap-2">
-                {canNativeShare && (
-                  <button
-                    type="button"
-                    disabled={!shareUrl}
-                    onClick={() => {
-                      navigator.share({ title: gatheringName, url: shareUrl }).catch(() => {});
-                    }}
-                    className="mono flex-1 rounded-full bg-foreground py-3 text-xs uppercase tracking-wider text-background transition active:opacity-80 disabled:opacity-40"
-                  >
-                    Share link
-                  </button>
-                )}
-                {/* In the app it opens inside the app; elsewhere in a new tab. */}
-                <a
-                  href={shareUrl ? (nativeApp ? inAppPath(shareUrl) : shareUrl) : undefined}
-                  target={nativeApp ? undefined : "_blank"}
-                  rel={nativeApp ? undefined : "noopener noreferrer"}
-                  onClick={(e) => {
-                    if (!nativeApp || !shareUrl) return;
-                    e.preventDefault();
-                    onOpenChange(false);
-                    navigate({ href: inAppPath(shareUrl) });
-                  }}
-                  aria-disabled={!shareUrl}
-                  className={`mono flex-1 rounded-full border border-foreground py-3 text-center text-xs uppercase tracking-wider transition active:bg-foreground active:text-background ${shareUrl ? "" : "pointer-events-none opacity-40"}`}
-                >
-                  Visit link
-                </a>
-              </div>
-              {linkBlock}
-              <div className="mt-10">{qrBlock}</div>
+              {linkOn ? (
+                <>
+                  {/* Share link (the phone's share sheet) and Visit link (opens it). */}
+                  <div className="mb-4 flex gap-2">
+                    {canNativeShare && (
+                      <button
+                        type="button"
+                        disabled={!shareUrl}
+                        onClick={() => {
+                          navigator.share({ title: gatheringName, url: shareUrl }).catch(() => {});
+                        }}
+                        className="mono flex-1 rounded-full bg-foreground py-3 text-xs uppercase tracking-wider text-background transition active:opacity-80 disabled:opacity-40"
+                      >
+                        Share link
+                      </button>
+                    )}
+                    {/* In the app it opens inside the app; elsewhere in a new tab. */}
+                    <a
+                      href={shareUrl ? (nativeApp ? inAppPath(shareUrl) : shareUrl) : undefined}
+                      target={nativeApp ? undefined : "_blank"}
+                      rel={nativeApp ? undefined : "noopener noreferrer"}
+                      onClick={(e) => {
+                        if (!nativeApp || !shareUrl) return;
+                        e.preventDefault();
+                        onOpenChange(false);
+                        navigate({ href: inAppPath(shareUrl) });
+                      }}
+                      aria-disabled={!shareUrl}
+                      className={`mono flex-1 rounded-full border border-foreground py-3 text-center text-xs uppercase tracking-wider transition active:bg-foreground active:text-background ${shareUrl ? "" : "pointer-events-none opacity-40"}`}
+                    >
+                      Visit link
+                    </a>
+                  </div>
+                  {linkBlock}
+                  <div className="mt-10">{qrBlock}</div>
+                </>
+              ) : (
+                <>
+                  {offBlock}
+                  {screenBlock}
+                </>
+              )}
             </div>
           )}
-          <p className="mono mt-8 w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80">
-            {liveView ? STAYS_LIVE : "This set can be followed at this link until you turn it off."}
-          </p>
+          {(liveView || linkOn) && (
+            <p className="mono mt-8 w-full text-[10px] uppercase leading-snug tracking-wider text-foreground/80">
+              {liveView ? STAYS_LIVE : FOLLOW_NOTE}
+            </p>
+          )}
           {/* No End Session here: the red live button on the card ends it. */}
         </DialogContent>
       ) : twoPanel ? (
@@ -504,8 +525,17 @@ export function ShareGatheringDialog({
               ) : (
                 // The QR code and link sit midway down, between the top and the note.
                 <div className={`flex flex-1 flex-col justify-center pb-12 ${reveal}`}>
-                  {qrBlock}
-                  <div className="mt-12">{linkBlock}</div>
+                  {linkOn ? (
+                    <>
+                      {qrBlock}
+                      <div className="mt-12">{linkBlock}</div>
+                    </>
+                  ) : (
+                    <>
+                      {offBlock}
+                      {screenBlock}
+                    </>
+                  )}
                 </div>
               )}
               {/* The note and the End Session row hold the same place before
@@ -547,14 +577,23 @@ export function ShareGatheringDialog({
             // As wide as the QR code and its colours, so the link bar ends
             // under the last swatch instead of running past it.
             <div className={`w-fit ${reveal}`}>
-              <div className="mt-8">{qrBlock}</div>
-              <div className="mt-14">{linkBlock}</div>
+              {linkOn ? (
+                <>
+                  <div className="mt-8">{qrBlock}</div>
+                  <div className="mt-14">{linkBlock}</div>
+                </>
+              ) : (
+                <div className="mt-8">
+                  {offBlock}
+                  {screenBlock}
+                </div>
+              )}
             </div>
           )}
           {/* Wraps to the content's width rather than widening the dialog. */}
-          <p className={`${NOTE} mt-8 w-0 min-w-full`}>
-            {liveView ? STAYS_LIVE : "This set can be followed at this link until you turn it off."}
-          </p>
+          {(liveView || linkOn) && (
+            <p className={`${NOTE} mt-8 w-0 min-w-full`}>{liveView ? STAYS_LIVE : FOLLOW_NOTE}</p>
+          )}
         </DialogContent>
       )}
     </Dialog>

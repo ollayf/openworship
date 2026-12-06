@@ -412,7 +412,7 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
           title="Sets"
           actions={
             <>
-              {isSignedIn && primary?.share_token && (
+              {isSignedIn && primary && (
                 <button
                   type="button"
                   onClick={() => setSheet({ id: primary.id, step: "share" })}

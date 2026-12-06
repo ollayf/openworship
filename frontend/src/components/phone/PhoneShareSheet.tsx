@@ -51,6 +51,7 @@ export function PhoneShareSheet({
       gatheringName={g.name}
       isLive={isLive}
       screenUrl={share.screenUrl}
+      onTurnOn={share.turnOn}
       onTurnOff={share.turnOff}
       onRenew={share.renew}
       onPresent={
