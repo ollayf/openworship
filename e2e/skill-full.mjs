@@ -83,7 +83,7 @@ try {
   const B = await signIn(benEmail, "Ben");
   await s.call("browser_open", { url: `${base}/join/${inv.code}`, purpose: "join" }).then(async ({ handle }) => {
     const invite = await untilText(() => text(handle), (t) => t.includes("join skill church"));
-    check(invite.includes("join skill church"), "skill: invite link shows the group");
+    check(invite.includes("join skill church"), "skill: invite link shows the group" + (invite.includes("join skill church") ? "" : `: ${invite.slice(0, 160)}`));
     await s.call("browser_click", { handle, selector: "role=button[name=/^join$/i]" });
     const joined = await untilText(() => text(handle), (t) => t.includes("group hymn"));
     check(joined.includes("group hymn"), "skill: after joining, the group's catalogue shows");
