@@ -4,6 +4,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.features.items.content import chords
+
 STAGE_W = 1920
 STAGE_H = 1080
 PAD_X = 96
@@ -36,7 +38,6 @@ UNSURE = (
     "link to see whether it fits"
 )
 
-CHORD = re.compile(r"\(([A-G][#b♯♭]?[^()\s]{0,8})\)")
 INLINE_MARK = re.compile(r"\*\*|__|~~")
 
 NOTE = (
@@ -83,7 +84,7 @@ def lines_that_fit(font_scale: float = 1.0) -> int:
 
 
 def _clean(text: str) -> str:
-    return INLINE_MARK.sub("", CHORD.sub("", text))
+    return INLINE_MARK.sub("", chords.strip(text))
 
 
 def unsure(text: str) -> bool:

@@ -30,6 +30,10 @@ import {
 import { DotsGrip } from "@/components/DragBits";
 import { PhoneViewer } from "@/components/PhoneViewer";
 import { PhoneBackHeader, PhoneScreen } from "@/components/phone/PhoneChrome";
+import { NewSongRow, SongLookupRows } from "@/components/SongLookupRows";
+import { useSongLookup } from "@/hooks/use-song-lookup";
+import { addSongToSet } from "@/lib/song-lookup";
+import type { SongResult } from "@/lib/songs";
 
 const NONE: Record<string, string[]> = {};
 // "Set is empty." in the Phone and Desktop views: one spot, one look.
@@ -233,6 +237,12 @@ export function PhoneGathering({
   const newSetHere = (kind: SetKind, name = query.trim()) => {
     const id = createSet({ name, kind, slides: [] });
     addSetToGathering(gatheringId, id);
+    setQuery("");
+    navigate({ to: "/set/$setId", params: { setId: id }, search: { redirectTo: here } });
+  };
+  const lookup = useSongLookup(query, searching);
+  const addLookedUp = (song: SongResult) => {
+    const id = addSongToSet(gatheringId, song);
     setQuery("");
     navigate({ to: "/set/$setId", params: { setId: id }, search: { redirectTo: here } });
   };
@@ -562,22 +572,23 @@ export function PhoneGathering({
                     </span>
                   </button>
                 ))}
+                <SongLookupRows
+                  lookup={lookup}
+                  onPick={addLookedUp}
+                  rowClassName="px-4 py-3 active:bg-muted"
+                  headClassName="px-4 pb-1 pt-2"
+                  divided={matches.length > 0}
+                />
               </div>
               {/* Always last, under the scrolling list: a new song named as
                   typed, added here, then opened in its editor (back returns
                   to this gathering). */}
-              {query.trim() !== "" && (
-                <button
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => newSetHere("song")}
-                  className={`mono flex w-full shrink-0 items-center gap-2 px-4 py-3 text-left text-xs uppercase tracking-wider active:bg-muted ${matches.length ? "border-t border-foreground/20" : ""}`}
-                >
-                  <Plus className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 truncate">
-                    New Song <span className="normal-case">“{query.trim()}”</span>
-                  </span>
-                </button>
-              )}
+              <NewSongRow
+                query={query}
+                onNew={(name) => newSetHere("song", name)}
+                rowClassName="px-4 py-3 active:bg-muted"
+                divided={matches.length > 0 || lookup.busy || lookup.results.length > 0}
+              />
             </div>
           )}
 

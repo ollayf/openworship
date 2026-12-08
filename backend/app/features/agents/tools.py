@@ -15,6 +15,7 @@ from app.features.agents.models import AgentKey
 from app.features.agents.sections import section_keys
 from app.features.items import content as content_defs
 from app.features.items import service as items
+from app.features.items.content import chords
 from app.features.items.content.base import MAX_SLIDES
 from app.features.items.models import Item
 from app.features.items.schemas import ItemOut
@@ -932,8 +933,29 @@ def _new_content(
     if kind == "message":
         content = _expand_message(ctx, content, scripture)
     if kind == "song":
-        content = _languages(content)
+        content = _chords_shown(ctx, _languages(content))
     return content, None
+
+
+def _chords_shown(ctx: Context, content: dict[str, Any]) -> dict[str, Any]:
+    if content.get("chords") is not None:
+        return content
+    lines = [
+        line
+        for slide in content.get("slides") or []
+        if isinstance(slide, dict)
+        for line in slide.get("lines") or []
+        if isinstance(line, str)
+    ]
+    key = chords.guess_key(lines)
+    if key is None:
+        return content
+    ctx.notes.append(
+        f'content.chords was left out, so it is set to {{"key": "{key}", "display": "letters"}}, '
+        "the key worked out from the chords. Send content.chords to give the key they are "
+        "written in if that is wrong."
+    )
+    return {**content, "chords": {"key": key, "display": "letters"}}
 
 
 def run_create_item(ctx: Context, args: CreateItemArgs) -> Reply:

@@ -40,6 +40,10 @@ import { Dialog, DialogContent, DialogTitle, DialogClose } from "@/components/ui
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hadSession } from "@/adapters/signin";
 import { markGatheringEditReturn, takeGatheringEditReturn } from "@/lib/gathering-edit-return";
+import { NewSongRow, SongLookupRows } from "@/components/SongLookupRows";
+import { useSongLookup } from "@/hooks/use-song-lookup";
+import { addSongToSet } from "@/lib/song-lookup";
+import type { SongResult } from "@/lib/songs";
 import type { Set as PhytoSet, SetKind } from "@/lib/types";
 import { Footer } from "@/components/Footer";
 import { PhoneHome } from "@/components/phone/PhoneHome";
@@ -1780,6 +1784,14 @@ function GatheringCard({
     const q = addQuery.trim().toLowerCase();
     return allSets.filter((d) => !q || d.name.toLowerCase().includes(q)).slice(0, 8);
   }, [allSets, addQuery]);
+  const lookup = useSongLookup(addQuery, editMode && showResults);
+  const navigate = useNavigate();
+  const openNewSong = (song: SongResult | string) => {
+    const id = addSongToSet(gatheringId, song);
+    setAddQuery("");
+    markGatheringEditReturn(gatheringId);
+    navigate({ to: "/set/$setId", params: { setId: id } });
+  };
 
   // A ring would sit outside the card and clip against whatever is above it, so
   // the drop state thickens the card's own border instead. Padding drops by the
@@ -2043,7 +2055,7 @@ function GatheringCard({
               className="mono uppercase w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
             />
           </div>
-          {showResults && matches.length > 0 && (
+          {showResults && (matches.length > 0 || addQuery.trim() !== "") && (
             <div className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-2xl border border-foreground bg-popover shadow-md">
               {matches.map((m) => (
                 <button
@@ -2061,6 +2073,19 @@ function GatheringCard({
                   </span>
                 </button>
               ))}
+              <SongLookupRows
+                lookup={lookup}
+                onPick={openNewSong}
+                rowClassName="px-3 py-2 hover:bg-muted"
+                headClassName="px-3 pb-1 pt-2"
+                divided={matches.length > 0}
+              />
+              <NewSongRow
+                query={addQuery}
+                onNew={openNewSong}
+                rowClassName="px-3 py-2 hover:bg-muted"
+                divided={matches.length > 0 || lookup.busy || lookup.results.length > 0}
+              />
             </div>
           )}
         </div>
