@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CircleStop, WifiOff } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
+import { ApiError } from "@/api/client";
 import { DissolveSlide } from "@/components/SlideView";
 import {
   AlertDialog,
@@ -13,7 +14,9 @@ import { notify } from "@/lib/notice";
 import {
   END_BODY,
   END_QUESTION,
+  END_OFFLINE,
   OFFLINE_COMPUTER,
+  OFFLINE_SHORT,
   QR_OFFLINE,
   OFFLINE_PHONE,
   SESSION_ENDED,
@@ -33,11 +36,13 @@ export function OfflineNote({ phone = false }: { phone?: boolean }) {
     return (
       <span
         role="status"
-        className="pointer-events-auto flex max-w-[13rem] shrink-0 items-center gap-1.5 rounded-full bg-[var(--brand-red)] px-3 py-1 text-[13px] leading-tight text-white lg:max-w-none lg:whitespace-nowrap"
+        aria-label={OFFLINE_COMPUTER}
         title={OFFLINE_COMPUTER}
+        className="pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--brand-red)] px-3 py-1 text-[13px] leading-tight text-white"
       >
         <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
-        {OFFLINE_COMPUTER}
+        <span className="xl:hidden">{OFFLINE_SHORT}</span>
+        <span className="hidden xl:inline">{OFFLINE_COMPUTER}</span>
       </span>
     );
   }
@@ -91,6 +96,7 @@ export function TakeControlDialog() {
 export function EndSessionButton({ compact = false }: { compact?: boolean }) {
   const role = useControl((s) => s.role);
   const liveId = useControl((s) => s.liveId);
+  const online = useControl((s) => s.online);
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(false);
   if (role !== "control" || !liveId) return null;
@@ -98,14 +104,15 @@ export function EndSessionButton({ compact = false }: { compact?: boolean }) {
     <>
       <button
         type="button"
-        onClick={() => setAsking(true)}
+        onClick={() => (online ? setAsking(true) : notify(END_OFFLINE))}
         aria-label="End session"
+        aria-disabled={!online}
         title="End session"
         className={`pill mono uppercase flex shrink-0 items-center gap-2 border border-[var(--brand-red)] text-[var(--brand-red)] transition hover:bg-[var(--brand-red)] hover:text-[var(--brand-white)] active:bg-[var(--brand-red)] active:text-[var(--brand-white)] ${
           compact
             ? "h-8 px-3 text-[10px] tracking-wider"
             : "h-10 px-3 text-xs tracking-wider lg:px-4"
-        }`}
+        } ${online ? "" : "opacity-40"}`}
       >
         <CircleStop className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden />
         <span className={compact ? "" : "hidden lg:inline"}>End session</span>
@@ -123,11 +130,21 @@ export function EndSessionButton({ compact = false }: { compact?: boolean }) {
               type="button"
               disabled={ending}
               onClick={async () => {
+                if (!useControl.getState().online) {
+                  setAsking(false);
+                  notify(END_OFFLINE);
+                  return;
+                }
                 setEnding(true);
                 try {
                   await endSession();
                   setAsking(false);
                 } catch (e) {
+                  if (e instanceof ApiError && e.status === 0) {
+                    setAsking(false);
+                    notify(END_OFFLINE);
+                    return;
+                  }
                   notify(e instanceof Error ? e.message : "Couldn't end the session", "error");
                 } finally {
                   setEnding(false);

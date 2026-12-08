@@ -413,6 +413,17 @@ describe("round 3: changes reach a controlling device at once", () => {
   });
 });
 
+describe("round 4: the connection flag without a session", () => {
+  it("a signed-out visitor is marked online again when the connection returns", async () => {
+    useAuthStore.setState({ session: null });
+    present(G, "computer");
+    window.dispatchEvent(new Event("offline"));
+    expect(useControl.getState().online).toBe(false);
+    window.dispatchEvent(new Event("online"));
+    expect(useControl.getState().online).toBe(true);
+  });
+});
+
 describe("round 2: requests that hang or fail", () => {
   it("a beat that hangs counts as offline after the timeout", async () => {
     present(G, "computer");

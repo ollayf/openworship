@@ -502,6 +502,7 @@ function Presenter() {
   useEffect(() => () => leave(), []);
   useEffect(() => shareStageSets(), []);
   const controlRole = useControl((s) => s.role);
+  const controlOnline = useControl((s) => s.online);
   const driving = canDrive({ role: controlRole });
   const drivingRef = useRef(driving);
   drivingRef.current = driving;
@@ -805,7 +806,7 @@ function Presenter() {
   useEffect(() => listenVideoTime(), []);
 
   const openOutput = () => {
-    if (navigator.onLine === false) {
+    if (!controlOnline || navigator.onLine === false) {
       notify(OUTPUT_OFFLINE);
       return;
     }
@@ -1025,7 +1026,7 @@ function Presenter() {
                   localStorage.setItem("presenter-slide-w", String(v));
                 }}
                 style={{ width: 96 }}
-                className="mr-3 hidden lg:block"
+                className="mr-3 hidden xl:block"
                 title="Slide size"
                 aria-label="Slide size"
               />
@@ -1046,9 +1047,10 @@ function Presenter() {
             {effectiveViewMode === "slides" && (
               <button
                 onClick={openOutput}
-                className="pill mono uppercase flex h-10 shrink-0 items-center gap-2 border border-foreground px-3 text-sm transition hover:bg-foreground hover:text-background lg:px-5"
+                className={`pill mono uppercase flex h-10 shrink-0 items-center gap-2 border border-foreground px-3 text-sm transition hover:bg-foreground hover:text-background lg:px-5 ${controlOnline ? "" : "opacity-40"}`}
                 title="Output window"
                 aria-label="Output"
+                aria-disabled={!controlOnline}
               >
                 <span className="hidden lg:inline">Output</span>{" "}
                 <ArrowUpRight className="h-4 w-4" />
