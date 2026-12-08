@@ -295,7 +295,11 @@ async function start(id: number, take = false) {
 function listenOnline() {
   if (listening || typeof window === "undefined") return;
   listening = true;
-  window.addEventListener("online", () => wake());
+  window.addEventListener("online", () => {
+    const { role } = useControl.getState();
+    if (role === "off" || role === "ended") useControl.setState({ online: true });
+    wake();
+  });
   window.addEventListener("offline", () => useControl.setState({ online: false }));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) wake();
@@ -387,7 +391,7 @@ export async function endSession(): Promise<void> {
   if (!gatheringId) return;
   if (s.liveId) {
     try {
-      await post<LiveOut>(`/live/${s.liveId}/end`);
+      await timed((signal) => post<LiveOut>(`/live/${s.liveId}/end`, undefined, { signal }));
     } catch (e) {
       if (!(e instanceof ApiError && (e.status === 404 || e.status === 410))) throw e;
     }

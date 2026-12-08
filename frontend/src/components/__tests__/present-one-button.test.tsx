@@ -31,6 +31,7 @@ vi.mock("@/hooks/use-phone-layout", () => ({ usePhoneLayout: () => false }));
 import { Route } from "@/routes/present";
 import { useLibrary } from "@/lib/store";
 import { useControl } from "@/lib/live-control";
+import { useNotices } from "@/lib/notice";
 import { PhoneViewer } from "@/components/PhoneViewer";
 import { MediaAutoAdvance } from "@/components/MediaAutoAdvance";
 import { useLive } from "@/lib/store";
@@ -151,6 +152,59 @@ describe("Present with one button", () => {
     expect(qr.closest(".opacity-30")).not.toBeNull();
     expect(body()).toContain("Phones can't join until the connection is back");
     expect(body()).not.toContain("Scan to change slides from your phone");
+  });
+
+  it("offline, the pill is short below 1280 px and keeps the full words as its name", async () => {
+    signedIn.value = true;
+    await show();
+    await as({
+      gatheringId: "g1",
+      role: "control",
+      liveId: "l1",
+      joinUrl: "http://x/live/abc",
+      online: false,
+    });
+    const pill = document.querySelector('[role="status"][aria-label]')!;
+    expect(pill.getAttribute("aria-label")).toBe("Offline: phones and Screens aren't updating");
+    expect(pill.getAttribute("title")).toBe("Offline: phones and Screens aren't updating");
+    const short = [...pill.querySelectorAll("span")].find((el) => el.textContent === "Offline")!;
+    expect(short.className.split(" ")).toContain("xl:hidden");
+    const full = [...pill.querySelectorAll("span")].find(
+      (el) => el.textContent === "Offline: phones and Screens aren't updating",
+    )!;
+    expect(full.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "xl:inline"]));
+  });
+
+  it("offline, End session and Output are dimmed and say why when pressed", async () => {
+    signedIn.value = true;
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    useNotices.setState({ notices: [] });
+    await show();
+    await as({
+      gatheringId: "g1",
+      role: "control",
+      liveId: "l1",
+      joinUrl: "http://x/live/abc",
+      online: false,
+    });
+    const end = document.querySelector<HTMLButtonElement>('button[aria-label="End session"]')!;
+    const output = document.querySelector<HTMLButtonElement>('button[aria-label="Output"]')!;
+    for (const b of [end, output]) {
+      expect(b.getAttribute("aria-disabled")).toBe("true");
+      expect(b.className).toContain("opacity-40");
+    }
+    await act(async () => end.click());
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    await act(async () => output.click());
+    expect(open).not.toHaveBeenCalled();
+    const said = useNotices.getState().notices.map((n) => n.text);
+    expect(said).toContain(
+      "The session can't end while offline. End it once the connection is back.",
+    );
+    expect(said).toContain(
+      "Output can't open while offline. An Output window that is already open keeps working.",
+    );
   });
 
   it("asks before taking another computer's place", async () => {
