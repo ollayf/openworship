@@ -2,6 +2,7 @@ import base64
 import json
 import time
 import uuid
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -2211,3 +2212,102 @@ def test_a_long_items_view_is_about_as_large_as_its_content(ada, client, lines):
     assert [s["n"] for s in data["slides"]] == [8] and data["slides_with_warnings"] == 1
     assert len(view["content"][0]["text"]) < whole + 4_000
     assert len(json.dumps(data, ensure_ascii=False)) < whole + 4_000
+
+
+def test_the_chord_rule_is_the_apps(ada):
+    from app.features.items.content import chords
+
+    fixtures = Path(__file__).parent / "fixtures"
+    cases = json.loads((fixtures / "chords.json").read_text())
+    expected = json.loads((fixtures / "chords-expected.json").read_text())
+    songs = json.loads((fixtures.parents[2] / "frontend/public/songs-en.json").read_text())
+    assert {t: chords.is_chord(t) for t in cases["tokens"]} == expected["tokens"]
+    assert {line: chords.chords_in(line) for line in cases["lines"]} == expected["lines"]
+    keys = {
+        str(i): key
+        for i, s in enumerate(songs)
+        if (key := chords.guess_key(s["lyrics"].split("\n"))) is not None
+    }
+    assert keys == expected["keys"]
+
+
+def test_the_guides_chord_lines_are_what_the_server_reads(ada, client, lines):
+    from app.features.agents import guide
+    from app.features.items.content import chords
+
+    text = agent_for(ada, client).call("guide", topic="song")["content"][0]["text"]
+    flat = " ".join(text.split())
+    assert f'"{chords.EXAMPLE}"' in flat
+    assert chords.chords_in(chords.EXAMPLE) == ["G", "D/F#", "G"]
+    assert all(chords.is_chord(c) and f"({c})" in flat for c in chords.SAMPLES)
+    assert ", ".join(chords.QUALITIES) in flat
+    assert not chords.is_chord("Chorus") and not chords.is_chord("x2")
+    assert not chords.is_chord("E♭")
+    assert guide.CHORD_RULES in text
+
+
+def test_an_agents_chords_are_shown_without_content_chords(ada, client, lines):
+    agent = agent_for(ada, client)
+    slides = [
+        {
+            "id": "v1",
+            "kind": "lyric",
+            "section": "Verse 1",
+            "lines": ["Bless the (C)Lord O my (G)soul", "(D/F#)O my (Em7)soul (x2)"],
+        },
+        {
+            "id": "c1",
+            "kind": "lyric",
+            "section": "Chorus",
+            "lines": ["(Dsus4)Sing like (Bb)never (F#m)before", "(Chorus) (G)again"],
+        },
+    ]
+    result = agent.call("create_item", kind="song", title="Reasons", content={"slides": slides})
+    assert result["isError"] is False
+    made = result["structuredContent"]
+    stored = ada.get(f"/api/items/{made['id']}").json()["content"]
+    assert stored["chords"] == {"key": "G", "display": "letters"}
+    assert stored["slides"][0]["lines"][1] == "(D/F#)O my (Em7)soul (x2)"
+    assert any("content.chords was left out" in n for n in made["notes"])
+    assert '{"key": "G", "display": "letters"}' in result["content"][0]["text"]
+
+    given = {"slides": slides, "chords": {"key": "D", "display": "numbers"}}
+    kept = agent.ok("create_item", kind="song", title="Given", content=given)
+    assert ada.get(f"/api/items/{kept['id']}").json()["content"]["chords"] == given["chords"]
+    assert not any("content.chords" in n for n in kept.get("notes", []))
+
+    plain = agent.ok("create_item", kind="song", title="Plain", content=song()["content"])
+    assert "chords" not in ada.get(f"/api/items/{plain['id']}").json()["content"]
+
+    two = agent.ok(
+        "create_item",
+        kind="song",
+        title="Cristo",
+        content={
+            "songLayout": "multilang",
+            "langs": ["es", "en"],
+            "slides": [
+                {
+                    "id": "a",
+                    "kind": "lyric",
+                    "section": "Chorus",
+                    "linesByLang": {
+                        "es": "(Am)Cristo, mi Se(F)ñor\n(C)Tú eres mi can(G)ción",
+                        "en": "Christ, my Lord\nYou are my song",
+                    },
+                }
+            ],
+        },
+    )
+    stored_two = ada.get(f"/api/items/{two['id']}").json()["content"]
+    assert stored_two["chords"] == {"key": "C", "display": "letters"}
+
+    changed = [dict(slides[0], lines=["Plain words now"])]
+    v = ada.get(f"/api/items/{plain['id']}").json()["version"]
+    agent.ok(
+        "update_item",
+        id=plain["id"],
+        version=v,
+        content={"slides": [*changed, {**slides[1], "id": "c9"}]},
+    )
+    assert ada.get(f"/api/items/{plain['id']}").json()["content"]["chords"]["display"] == "letters"
