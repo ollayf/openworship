@@ -201,7 +201,8 @@ describe("Share dialog and the Set link", () => {
     expect(text()).toContain("Screen link");
     expect(text()).toContain(SCREEN);
     expect(text()).toContain(OFF);
-    expect(title()).toBe("Sunday is live!");
+    expect(title()).toBe("Share Sunday");
+    expect(title()).not.toContain("is live");
     expect(text()).not.toContain("to your friends");
     expect(button("Turn on link")).toBeTruthy();
     expect(text()).not.toContain("Going Live...");

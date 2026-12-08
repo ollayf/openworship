@@ -58,3 +58,10 @@ export function rankBySearch<T extends Searchable>(list: T[], q: string): T[] {
   }
   return groups.flat();
 }
+
+export function noCatalogueMatchLine(alreadyInSet: string[]): string {
+  if (alreadyInSet.length === 1) return `“${alreadyInSet[0]}” is already in this Set`;
+  if (alreadyInSet.length > 1)
+    return `${alreadyInSet.length} matching items are already in this Set`;
+  return "No items in your catalogue match";
+}

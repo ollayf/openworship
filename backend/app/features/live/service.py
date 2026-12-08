@@ -84,6 +84,9 @@ def out(
         held=_held(session),
         control=control,
         content=content,
+        channel=None
+        if session.ended_at
+        else get_live_channel().listener_access(join_topic(session.join_code)),
     )
 
 

@@ -4,6 +4,19 @@ vi.mock("@/adapters/signin", () => ({
   getSignIn: async () => ({ token: async () => "t" }),
 }));
 
+type Pushed = {
+  topic: string;
+  onMessage: (m: { event: string; payload: Record<string, unknown> }) => void;
+};
+const channels = vi.hoisted(() => ({ open: [] as Pushed[] }));
+vi.mock("@/adapters/live-channel", () => ({
+  listen: (access: { topic: string }, h: Pushed) => {
+    const entry = { topic: access.topic, onMessage: h.onMessage };
+    channels.open.push(entry);
+    return { close: () => channels.open.splice(channels.open.indexOf(entry), 1) };
+  },
+}));
+
 import { setMeta } from "@/lib/library-api";
 import { useLibrary, useLive } from "@/lib/store";
 import { useAuthStore } from "@/lib/authStore";
@@ -39,6 +52,7 @@ function gathering(): Gathering {
 }
 
 type Out = {
+  id?: string;
   seq: number;
   state: Record<string, unknown>;
   control?: string;
@@ -64,6 +78,7 @@ function liveOut(o: Out) {
     held: ["computer"],
     control: "yes",
     content: "1:",
+    channel: { kind: "local", path: "/api/live-channel", topic: "join-join" },
     ...o,
   };
 }
@@ -114,7 +129,7 @@ beforeEach(() => {
         );
       }
       if (url.endsWith("/state")) {
-        server = { seq: server.seq + 1, state: body.state };
+        server = { ...server, seq: server.seq + 1, state: body.state };
         return Response.json(liveOut(server));
       }
       if (url.endsWith("/end")) return Response.json(liveOut({ ...server, ended_at: "now" }));
@@ -339,6 +354,65 @@ describe("round 2: the computer's slide wins, stale taps do not", () => {
   });
 });
 
+describe("round 3: changes reach a controlling device at once", () => {
+  const push = (event: string, payload: Record<string, unknown> = {}) =>
+    channels.open.forEach((c) => c.onMessage({ event, payload }));
+
+  it("listens to the session's channel while controlling, and stops on leaving", async () => {
+    present(G, "phone");
+    await settle();
+    expect(channels.open.map((c) => c.topic)).toEqual(["join-join"]);
+    leave();
+    expect(channels.open).toEqual([]);
+  });
+
+  it("a slide change pushed by the session is followed at once, before the next beat", async () => {
+    present(G, "phone");
+    await settle();
+    await settle();
+    push("state", { seq: server.seq + 1, state: { setId: "b", slideId: "pushed" } });
+    await settle();
+    expect(useLive.getState()).toMatchObject({ setId: "b", slideId: "pushed" });
+  });
+
+  it("an Item change pushed by the session reloads the library at once, without moving the slide", async () => {
+    const refresh = vi.fn(async () => {});
+    const whole = vi.fn(async () => {});
+    useLibrary.setState({ refreshWorkspace: refresh, refreshLibrary: whole });
+    present(G, "phone");
+    await settle();
+    push("content");
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(useLive.getState().slideId).toBe("s1");
+    server = { ...server, content: "2:" };
+    await settle(BEAT_MS);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(whole).not.toHaveBeenCalled();
+  });
+
+  it("an end pushed by the session stops controlling at once", async () => {
+    present(G, "phone");
+    await settle();
+    push("ended");
+    await settle();
+    expect(useControl.getState().role).toBe("ended");
+  });
+
+  it("the first slide report goes out without first asking the server for its number", async () => {
+    const fresh = "33333333-3333-4333-8333-333333333333";
+    server = { id: fresh, seq: 0, state: {} };
+    present(G, "computer");
+    await settle();
+    await settle();
+    const firstPut = calls.findIndex((c) => c.url === `/api/live/${fresh}/state`);
+    expect(firstPut).toBeGreaterThan(-1);
+    expect(
+      calls.slice(0, firstPut).some((c) => c.method === "GET" && c.url === `/api/live/${fresh}`),
+    ).toBe(false);
+  });
+});
+
 describe("round 2: requests that hang or fail", () => {
   it("a beat that hangs counts as offline after the timeout", async () => {
     present(G, "computer");
@@ -368,7 +442,7 @@ describe("round 2: requests that hang or fail", () => {
     const refresh = vi.fn(async () => {
       throw new Error("offline");
     });
-    useLibrary.setState({ refreshLibrary: refresh });
+    useLibrary.setState({ refreshWorkspace: refresh });
     present(G, "computer");
     await settle();
     await settle(BEAT_MS);
@@ -385,7 +459,7 @@ describe("round 2: requests that hang or fail", () => {
 describe("Set changes and the end", () => {
   it("reloads the library when the Set or its Items change", async () => {
     const refresh = vi.fn(async () => {});
-    useLibrary.setState({ refreshLibrary: refresh });
+    useLibrary.setState({ refreshWorkspace: refresh });
     present(G, "computer");
     await settle();
     await settle(BEAT_MS);

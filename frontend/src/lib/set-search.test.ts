@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankBySearch, searchRank, setMatchesSearch } from "./set-search";
+import { rankBySearch, searchRank, setMatchesSearch, noCatalogueMatchLine } from "./set-search";
 
 const set = (name: string, ...lines: string[]) => ({ name, slides: [{ lines }] });
 
@@ -58,5 +58,17 @@ describe("set search", () => {
   it("leaves the list alone with no search", () => {
     const list = [oceans, holy];
     expect(rankBySearch(list, "")).toBe(list);
+  });
+});
+
+describe("the line when nothing in the catalogue matches", () => {
+  it("says so when the match is already in the Set", () => {
+    expect(noCatalogueMatchLine(["Way Maker"])).toBe("“Way Maker” is already in this Set");
+    expect(noCatalogueMatchLine(["Way Maker", "Way Up"])).toBe(
+      "2 matching items are already in this Set",
+    );
+  });
+  it("says nothing matches when nothing does", () => {
+    expect(noCatalogueMatchLine([])).toBe("No items in your catalogue match");
   });
 });

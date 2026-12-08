@@ -34,6 +34,8 @@ import { ShareGatheringDialog } from "@/components/ShareGatheringDialog";
 import { useSetLink } from "@/hooks/use-set-link";
 import { canDrive, leave, present, useControl } from "@/lib/live-control";
 import { slotFor } from "@/lib/device";
+import { OUTPUT_OFFLINE } from "@/lib/live-words";
+import { notify } from "@/lib/notice";
 import { isLiveNow } from "@/lib/live-session";
 import {
   EndSessionButton,
@@ -94,7 +96,8 @@ import {
   guessKey,
 } from "@/lib/chords";
 import { stripInlineFormat } from "@/lib/inline-format";
-import { searchRank } from "@/lib/set-search";
+import { noCatalogueMatchLine, searchRank } from "@/lib/set-search";
+import { shareStageSets } from "@/lib/stage-sets";
 import { create } from "zustand";
 import { groupSlides, hiddenSlideIds } from "@/lib/sections";
 import {
@@ -497,6 +500,7 @@ function Presenter() {
     present(activeGatheringId, slotFor(false));
   }, [activeGatheringId, isSignedIn]);
   useEffect(() => () => leave(), []);
+  useEffect(() => shareStageSets(), []);
   const controlRole = useControl((s) => s.role);
   const driving = canDrive({ role: controlRole });
   const drivingRef = useRef(driving);
@@ -715,6 +719,16 @@ function Presenter() {
           // Name matches first, then sets that match in their words.
           .sort((a, b) => searchRank(sets[a]!, q) - searchRank(sets[b]!, q))
       : [];
+  const alreadyInSet =
+    activeGathering && q && catalogueResults.length === 0
+      ? activeGathering.setIds
+          .map((id) => sets[id])
+          .filter(
+            (s): s is PhytoSet =>
+              !!s && (s.name.toLowerCase().includes(q) || setMatchesLyric(s, q)),
+          )
+          .map((s) => s.name)
+      : [];
   const lookup = useSongLookup(
     query,
     !!activeGathering && (kindFilter === "all" || kindFilter === "song"),
@@ -790,7 +804,13 @@ function Presenter() {
   // The playbar follows Stage Output's reports.
   useEffect(() => listenVideoTime(), []);
 
-  const openOutput = () => window.open("/output", "_blank", "noopener,noreferrer");
+  const openOutput = () => {
+    if (navigator.onLine === false) {
+      notify(OUTPUT_OFFLINE);
+      return;
+    }
+    window.open("/output", "_blank", "noopener,noreferrer");
+  };
 
   // Where the set editor should return to when opened from here.
   const presenterHere = gatheringFromUrl
@@ -826,8 +846,8 @@ function Presenter() {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Top bar */}
       <header className="sticky top-0 z-30 border-b border-foreground bg-background">
-        <div className="relative flex items-center justify-between gap-4 px-6 py-4">
-          <div className="flex shrink-0 items-center gap-2">
+        <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-4 px-6 py-4">
+          <div className="flex shrink-0 items-center gap-2 justify-self-start">
             <Link
               to="/"
               className="pill flex h-10 w-10 items-center justify-center bg-foreground text-background transition hover:opacity-90"
@@ -865,12 +885,9 @@ function Presenter() {
                 />
               </div>
             )}
-            <span className="pl-2">
-              <OfflineNote />
-            </span>
           </div>
 
-          <div className="pointer-events-none absolute left-1/2 flex max-w-[50%] -translate-x-1/2 items-center justify-center gap-3">
+          <div className="flex min-w-0 items-center justify-center gap-3">
             {activeGathering ? (
               <>
                 {editingGatheringName ? (
@@ -964,6 +981,7 @@ function Presenter() {
                     </span>
                   </>
                 )}
+                <OfflineNote />
               </>
             ) : activeSet ? (
               /* Standalone set (not in a gathering): its name + category + edit
@@ -992,7 +1010,7 @@ function Presenter() {
           </div>
 
           {/* Outlined icon group: 6px apart. */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 justify-self-end whitespace-nowrap">
             {/* Slide-size slider — slides mode only, just left of Output. */}
             {effectiveViewMode === "slides" && (
               <input
@@ -1007,7 +1025,7 @@ function Presenter() {
                   localStorage.setItem("presenter-slide-w", String(v));
                 }}
                 style={{ width: 96 }}
-                className="mr-3"
+                className="mr-3 hidden lg:block"
                 title="Slide size"
                 aria-label="Slide size"
               />
@@ -1015,10 +1033,12 @@ function Presenter() {
             {isSignedIn && activeGathering && (
               <button
                 onClick={() => setShowShareDialog(true)}
-                className="pill mono uppercase flex h-10 items-center gap-2 border border-foreground px-4 text-xs tracking-wider transition hover:bg-foreground hover:text-background"
+                className="pill mono uppercase flex h-10 shrink-0 items-center gap-2 border border-foreground px-3 text-xs tracking-wider transition hover:bg-foreground hover:text-background lg:px-4"
+                aria-label="Share"
+                title="Share"
               >
                 <Share2 className="h-4 w-4" aria-hidden />
-                Share
+                <span className="hidden lg:inline">Share</span>
               </button>
             )}
             {activeGathering && <EndSessionButton />}
@@ -1026,10 +1046,12 @@ function Presenter() {
             {effectiveViewMode === "slides" && (
               <button
                 onClick={openOutput}
-                className="pill mono uppercase flex h-10 items-center gap-2 border border-foreground px-5 text-sm transition hover:bg-foreground hover:text-background"
+                className="pill mono uppercase flex h-10 shrink-0 items-center gap-2 border border-foreground px-3 text-sm transition hover:bg-foreground hover:text-background lg:px-5"
                 title="Output window"
+                aria-label="Output"
               >
-                Output <ArrowUpRight className="h-4 w-4" />
+                <span className="hidden lg:inline">Output</span>{" "}
+                <ArrowUpRight className="h-4 w-4" />
               </button>
             )}
           </div>
@@ -1040,11 +1062,11 @@ function Presenter() {
         className={`grid flex-1 gap-0 ${
           effectiveViewMode === "mobile"
             ? sidebarOpen
-              ? "md:grid-cols-[240px_1fr]"
-              : "md:grid-cols-[1fr]"
+              ? "md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]"
+              : "md:grid-cols-[minmax(0,1fr)]"
             : sidebarOpen
-              ? "md:grid-cols-[240px_1fr_320px]"
-              : "md:grid-cols-[1fr_320px]"
+              ? "md:grid-cols-[200px_minmax(0,1fr)_280px] lg:grid-cols-[240px_minmax(0,1fr)_320px]"
+              : "md:grid-cols-[minmax(0,1fr)_280px] lg:grid-cols-[minmax(0,1fr)_320px]"
         }`}
       >
         {/* Sidebar */}
@@ -1167,7 +1189,7 @@ function Presenter() {
                   </div>
                   {catalogueResults.length === 0 && (
                     <p className="mono mb-4 px-2 text-[10px] uppercase text-muted-foreground">
-                      No items in your catalogue match
+                      {noCatalogueMatchLine(alreadyInSet)}
                     </p>
                   )}
                   <div className="space-y-1">
@@ -2052,7 +2074,7 @@ const SECTION_PAD = 8;
 function SlideGridForPresenter({
   phytoSet,
   live,
-  slideW,
+  slideW: wantedW,
   hiddenKeys = [],
   manageMode = false,
   onToggleSection,
@@ -2093,6 +2115,10 @@ function SlideGridForPresenter({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const slideW =
+    containerWidth > 0
+      ? Math.min(wantedW, Math.max(80, containerWidth - SECTION_PAD * 2))
+      : wantedW;
 
   if (!useSections) {
     return (

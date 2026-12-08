@@ -67,8 +67,11 @@ check(
   "a signed-in person who may present goes straight to the phone remote, no question",
 );
 await phone.screenshot({ path: out + "p2-phone-remote.png" });
+const tappedAt = Date.now();
 await slide3.click();
 await untilBody(output, "Third slide words");
+const tapTook = Date.now() - tappedAt;
+check(tapTook < 2500, `the phone's first tap reaches the computer's Output within about 2 s (${tapTook} ms)`);
 await untilBody(laptop, "Amazing Grace · 3");
 check((await text(output)).includes("Third slide words"), "the computer's Output follows the phone's slide");
 check((await text(laptop)).toLowerCase().includes("amazing grace · 3"), "the computer's Present follows the phone's slide");
@@ -89,10 +92,12 @@ await api("PUT", `/items/${song.id}`, ada.token, {
 await untilBody(output, "Third slide words, changed");
 const outputTook = Date.now() - changedAt;
 await untilBody(phone, "Third slide words, changed");
+const phoneTook = Date.now() - changedAt;
 check(
-  (await text(output)).includes("Third slide words, changed") && outputTook < 6000,
+  (await text(output)).includes("Third slide words, changed") && outputTook < 2500,
   `a change to an Item reaches the computer's Output without moving the slide (${outputTook} ms)`,
 );
+check(phoneTook < 2500, `a change to an Item reaches the phone remote within about 2 s (${phoneTook} ms)`);
 check((await liveNow()).state.slideId === "s3", "the Set change does not move the current slide");
 check((await text(phone)).includes("Third slide words, changed"), "the change reaches the phone remote");
 
