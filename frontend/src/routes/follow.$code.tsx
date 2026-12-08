@@ -1,23 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect } from "react";
 import { signOut } from "@/lib/auth";
 import { signOutAndClearDevice } from "@/lib/account";
 import { usePhoneLayout } from "@/hooks/use-phone-layout";
 import { isLiveNow } from "@/lib/live-session";
 import { PhoneViewer } from "@/components/PhoneViewer";
-import type { PhoneSet } from "@/lib/phone-viewer";
-import { visibleVersions } from "@/lib/versions";
 import { useLibrary } from "@/lib/store";
 import { useIsSignedIn, useUserEmail } from "@/lib/authStore";
 import { NO_GATHERINGS, ownLiveGathering, PHONE_UI } from "@/lib/phone-layout";
-import { ApiError, get } from "@/api/client";
-import type { FollowView } from "@/api/types";
-import { listen, type ChannelAccess } from "@/adapters/live-channel";
-import { publicItemToSet, publicSections } from "@/lib/public-view";
-import type { Set as PhytoSet } from "@/lib/types";
-import { MEDIA_LINK_REFRESH_MS } from "@/lib/media-links";
-
-type Status = "loading" | "not-found" | "ready";
+import { usePublicFollow } from "@/hooks/use-public-follow";
+import { FollowerMessage } from "@/components/FollowerViewer";
+import { useFollowerSets } from "@/hooks/use-follower-sets";
 
 export const Route = createFileRoute("/follow/$code")({
   head: () => ({
@@ -26,127 +19,18 @@ export const Route = createFileRoute("/follow/$code")({
   component: Follower,
 });
 
-function toPhoneSet(set: PhytoSet): PhoneSet {
-  return {
-    id: set.id,
-    title: set.name,
-    type: set.kind,
-    slides: set.slides,
-    chords: set.chords,
-    ...(set.songLayout === "multilang" && set.langs?.length
-      ? { langs: set.langs, langsShown: set.langsShown }
-      : {}),
-    versions: visibleVersions({ versions: set.versions, slides: set.slides }),
-  };
-}
-
 function Follower() {
   const { code } = Route.useParams();
-  const [status, setStatus] = useState<Status>("loading");
-  const [view, setView] = useState<FollowView | null>(null);
-  const [liveSetId, setLiveSetId] = useState<string | null>(null);
-  const [isLive, setIsLive] = useState(false);
-  const seqRef = useRef(-1);
-
-  useEffect(() => {
-    let stopped = false;
-    let listener: { close(): void } | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-    let topic = "";
-    seqRef.current = -1;
-
-    const adopt = (seq: number, state: Record<string, unknown> | null) => {
-      if (seq < seqRef.current) return;
-      seqRef.current = seq;
-      setLiveSetId(typeof state?.setId === "string" ? state.setId : null);
-    };
-
-    const load = async () => {
-      if (retry) clearTimeout(retry);
-      retry = null;
-      try {
-        const v = await get<FollowView>(`/public/follow/${encodeURIComponent(code)}`, {
-          auth: false,
-        });
-        if (stopped) return;
-        setView(v);
-        setStatus("ready");
-        setIsLive(!!v.live);
-        if (v.live) adopt(v.live.seq, v.live.state as Record<string, unknown>);
-        else {
-          seqRef.current = -1;
-          setLiveSetId(null);
-        }
-        const access = v.channel as unknown as ChannelAccess;
-        if (!listener || access.topic !== topic) {
-          listener?.close();
-          topic = access.topic;
-          listener = listen(access, {
-            onMessage: (m) => {
-              if (m.event === "state") {
-                setIsLive(true);
-                adopt(
-                  Number(m.payload.seq ?? 0),
-                  (m.payload.state ?? {}) as Record<string, unknown>,
-                );
-              } else {
-                void load();
-              }
-            },
-            onStatus: (connected) => {
-              if (connected && !stopped) void load();
-            },
-          });
-        }
-      } catch (e) {
-        if (stopped) return;
-        if (e instanceof ApiError && e.status === 404) {
-          setStatus("not-found");
-          setView(null);
-          listener?.close();
-          listener = null;
-          return;
-        }
-        retry = setTimeout(load, 8000);
-      }
-    };
-    void load();
-    const onVisible = () => {
-      if (!document.hidden && !stopped) void load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    const relink = setInterval(() => {
-      if (!stopped) void load();
-    }, MEDIA_LINK_REFRESH_MS);
-    return () => {
-      stopped = true;
-      clearInterval(relink);
-      if (retry) clearTimeout(retry);
-      document.removeEventListener("visibilitychange", onVisible);
-      listener?.close();
-    };
-  }, [code]);
+  const { status, view, liveSetId, liveSlide, isLive } = usePublicFollow(
+    `/public/follow/${encodeURIComponent(code)}`,
+  );
 
   const title = view?.set.title ?? null;
   useEffect(() => {
     document.title = title || "Set";
   }, [title]);
 
-  const { sets, hiddenBySet, arrangementsBySet, itemIds } = useMemo(() => {
-    if (!view) return { sets: [], hiddenBySet: {}, arrangementsBySet: {}, itemIds: [] };
-    const byId = new Map(view.set.items.map((i) => [i.id, publicItemToSet(i)]));
-    const ordered = view.set.entries
-      .map((e) => byId.get(e.item_id))
-      .filter((s): s is PhytoSet => !!s);
-    const unique = [...new Map(ordered.map((s) => [s.id, s])).values()];
-    const { hidden, arranged } = publicSections(view.set);
-    return {
-      sets: unique.map(toPhoneSet),
-      hiddenBySet: hidden,
-      arrangementsBySet: arranged,
-      itemIds: unique.map((s) => s.id),
-    };
-  }, [view]);
+  const { sets, hiddenBySet, arrangementsBySet, itemIds } = useFollowerSets(view?.set);
 
   const isSignedIn = useIsSignedIn();
   const localGatherings = useLibrary((s) => s.gatherings ?? NO_GATHERINGS);
@@ -157,26 +41,18 @@ function Follower() {
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-black text-white">
+      <FollowerMessage>
         <p className="text-sm opacity-50">Loading…</p>
-      </div>
+      </FollowerMessage>
     );
   }
 
   if (status === "not-found") {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-black text-white">
-        <p>This link has been switched off.</p>
-      </div>
-    );
+    return <FollowerMessage>This link has been switched off.</FollowerMessage>;
   }
 
   if (sets.length === 0) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-black text-white">
-        <p>This set hasn&apos;t started yet!</p>
-      </div>
-    );
+    return <FollowerMessage>This set hasn&apos;t started yet!</FollowerMessage>;
   }
 
   return (
@@ -185,6 +61,8 @@ function Follower() {
       hiddenBySet={hiddenBySet}
       arrangementsBySet={arrangementsBySet}
       activeId={isLive ? liveSetId : null}
+      liveSlideId={isLive ? liveSlide.id : null}
+      liveSlideOcc={liveSlide.occ}
       menuExtra={PHONE_UI ? <LinkAccountMenu ownId={ownId} /> : undefined}
     />
   );

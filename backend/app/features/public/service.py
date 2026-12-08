@@ -10,7 +10,7 @@ from app.features.items.models import Item
 from app.features.items.service import by_ids
 from app.features.live.models import LiveSession
 from app.features.live.schemas import LiveState
-from app.features.live.service import follow_topic, screen_topic
+from app.features.live.service import follow_topic, join_topic, screen_topic
 from app.features.media import links
 from app.features.public import preview as preview_links
 from app.features.public.schemas import (
@@ -21,6 +21,7 @@ from app.features.public.schemas import (
     PublicLive,
     PublicSet,
     ScreenView,
+    SessionView,
 )
 from app.features.sets.models import Set, SetLink
 from app.features.sets.service import active_session, entries_of
@@ -105,6 +106,21 @@ def follow(db: Session, code: str) -> FollowView:
         if session
         else None,
         channel=get_live_channel().listener_access(follow_topic(code)),
+    )
+
+
+def session(db: Session, code: str) -> SessionView:
+    live = db.scalar(select(LiveSession).where(LiveSession.join_code == code))
+    if live is None or live.ended_at is not None or active_session(db, live.set_id) is None:
+        raise not_found("This session has ended")
+    s = db.get(Set, live.set_id)
+    if s is None or s.deleted_at is not None:
+        raise not_found("This session has ended")
+    _live_workspace(db, s.workspace_id, "set")
+    return SessionView(
+        set=_public_set(db, s),
+        live=PublicLive(seq=live.seq, state=LiveState.model_validate(live.state or {})),
+        channel=get_live_channel().listener_access(join_topic(code)),
     )
 
 

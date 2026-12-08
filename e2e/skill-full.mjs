@@ -41,12 +41,11 @@ try {
   let A = await signIn(adaEmail, "Ada");
   const home = await untilText(() => text(A), (t) => t.includes("sunday"));
   check(home.includes("sunday"), "skill: home lists the set");
-  await s.call("browser_click", { handle: A, selector: '[aria-label="Go live"] >> nth=0' });
-  await wait(800);
-  await s.call("browser_click", { handle: A, selector: "role=button[name=/^go live$/i] >> nth=-1" });
+  await s.call("browser_click", { handle: A, selector: 'role=link[name="Present"] >> nth=0' });
   const started = (await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (sets) => !!sets[0].live))[0];
+  await s.call("browser_click", { handle: A, selector: 'role=button[name="Share"] >> nth=0', timeout_ms: 15000 });
   const offered = await untilText(() => text(A), (x) => x.includes("/screen/") && x.includes("turn on link"));
-  check(!!started.live && !started.link && offered.includes("turn on link"), "skill: Go live starts a session, leaves the set link off and offers to turn it on");
+  check(!!started.live && !started.link && offered.includes("turn on link"), "skill: Present starts a session, leaves the set link off, and Share offers to turn it on");
   await s.call("browser_click", { handle: A, selector: "role=button[name=/^turn on link$/i] >> nth=0" });
   const live = (await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (sets) => !!sets[0].live && !!sets[0].link))[0];
   check(!!live.live && !!live.link, "skill: Turn on link switches the set link on");
@@ -71,7 +70,8 @@ try {
   const ft = await untilText(() => text(F), (x) => x.includes("amazing grace") && x.includes("my chains are gone"));
   check(ft.includes("amazing grace") && ft.includes("my chains are gone"), "skill: follower page shows the whole set");
 
-  await s.call("browser_click", { handle: P, selector: "[aria-label='End session'], role=button[name=/end session/i] >> nth=0", timeout_ms: 5000 }).catch(() => {});
+  await s.call("browser_click", { handle: P, selector: 'role=button[name="End session"] >> nth=0', timeout_ms: 5000 }).catch(() => {});
+  await s.call("browser_click", { handle: P, selector: 'role=alertdialog >> role=button[name="End session"]', timeout_ms: 5000 }).catch(() => {});
   await api("POST", `/live/${live.live.id}/end`, ada.token).catch(() => {});
   const ended = await untilText(() => text(S), (x) => x.includes("ended"));
   check(ended.includes("ended"), "skill: ending the session tells the screen");

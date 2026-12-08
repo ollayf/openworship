@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { canDrive, useControl } from "@/lib/live-control";
 import { autoAdvanceStep } from "@/lib/media-auto-advance";
 import { useLibrary, useLive } from "@/lib/store";
 
@@ -10,13 +11,14 @@ export function MediaAutoAdvance() {
   const blackout = useLive((s) => s.blackout);
   const videoEnded = useLive((s) => s.videoEnded);
   const phytoSet = useLibrary((s) => (setId ? s.sets[setId] : null));
+  const drives = useControl(canDrive);
   useEffect(() => {
     // For a video, the effect re-runs when `videoEnded` flips to true (set
     // by the output window or the screen link).
     const step = autoAdvanceStep(phytoSet, slideId, { blackout, videoEnded });
-    if (!phytoSet || !step) return;
+    if (!drives || !phytoSet || !step) return;
     const t = setTimeout(() => useLive.getState().go(phytoSet.id, step.nextSlideId), step.ms);
     return () => clearTimeout(t);
-  }, [phytoSet, slideId, blackout, videoEnded]);
+  }, [drives, phytoSet, slideId, blackout, videoEnded]);
   return null;
 }

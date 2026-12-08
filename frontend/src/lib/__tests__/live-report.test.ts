@@ -6,7 +6,7 @@ vi.mock("@/adapters/signin", () => ({
 
 import { setMeta } from "@/lib/library-api";
 import { useLibrary, useLive } from "@/lib/store";
-import { apiState, operatorTarget, reportNow } from "@/lib/live-report";
+import { apiState, operatorTarget, reportNow, setReportTarget } from "@/lib/live-report";
 import type { Gathering } from "@/lib/types";
 
 const G = "11111111-1111-4111-8111-111111111111";
@@ -41,12 +41,14 @@ beforeEach(() => {
       id: LIVE,
       screen_code: "code",
       screen_url: "http://x/screen/code",
+      join_url: "http://x/live/join",
       started_at: new Date().toISOString(),
       operator_id: null,
     },
     link: null,
   });
   useLibrary.setState({ gatherings: { [G]: gathering() } });
+  setReportTarget(() => ({ liveId: LIVE, gatheringId: G, device: "device-0001" }));
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -61,15 +63,20 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setReportTarget(() => null);
   vi.unstubAllGlobals();
   setMeta.clear();
 });
 
 describe("live reporting", () => {
-  it("targets the live gathering that holds the live item", () => {
-    expect(operatorTarget({ setId: "b" })).toEqual({ gatheringId: G, liveId: LIVE });
+  it("targets only the session this device controls, for an item of its Set", () => {
+    expect(operatorTarget({ setId: "b" })).toEqual({
+      gatheringId: G,
+      liveId: LIVE,
+      device: "device-0001",
+    });
     expect(operatorTarget({ setId: "zzz" })).toBeNull();
-    useLibrary.setState({ gatherings: { [G]: gathering({ is_live: false }) } });
+    setReportTarget(() => null);
     expect(operatorTarget({ setId: "b" })).toBeNull();
   });
 
@@ -88,6 +95,7 @@ describe("live reporting", () => {
     const first = calls.find((c) => c.url.endsWith("/state"))!;
     expect(first.url).toBe(`/api/live/${LIVE}/state`);
     expect((first.body as { seq: number }).seq).toBe(5);
+    expect((first.body as { device: string }).device).toBe("device-0001");
     useLive.setState({ slideId: "s2" });
     reportNow();
     await vi.waitFor(() => expect(calls.filter((c) => c.url.endsWith("/state")).length).toBe(2));

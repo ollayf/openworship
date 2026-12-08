@@ -69,9 +69,11 @@ export function ExportGatheringButton({
   gatheringId,
   setId,
   className = "",
+  label,
 }: {
   gatheringId?: string;
   setId?: string;
+  label?: string;
   /** Border/hover styling of the neighbouring buttons. */
   className?: string;
 }) {
@@ -155,15 +157,26 @@ export function ExportGatheringButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`pill flex h-10 w-10 items-center justify-center transition hover:bg-foreground hover:text-background ${className}`}
-        title={`Export ${what}`}
-        aria-label={`Export ${what}`}
-      >
-        <Upload className="h-4 w-4" />
-      </button>
+      {label ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`pill mono uppercase flex h-10 items-center gap-1.5 px-3 text-xs tracking-wider transition hover:bg-foreground hover:text-background ${className}`}
+        >
+          <Upload className="h-4 w-4" aria-hidden />
+          {label}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`pill flex h-10 w-10 items-center justify-center transition hover:bg-foreground hover:text-background ${className}`}
+          title={`Export ${what}`}
+          aria-label={`Export ${what}`}
+        >
+          <Upload className="h-4 w-4" />
+        </button>
+      )}
 
       <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
         <DialogContent

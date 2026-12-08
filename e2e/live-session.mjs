@@ -34,25 +34,21 @@ check(!sets[0].link && (await page.getByRole("dialog").count()) === 1, "Turn off
 await page.keyboard.press("Escape");
 await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
 
-await page.locator('[title="Go live"], [aria-label="Go live"]').first().click().catch(async () => {
-});
-await page.waitForTimeout(800);
-await page.screenshot({ path: out + "s3-golive-dialog.png" });
-
-const goBtn = page.getByRole("button", { name: /go live/i }).last();
-await goBtn.click();
+await page.locator("main section").first().getByRole("link", { name: "Present", exact: true }).click();
+await page.waitForURL(/\/present\?gathering=/);
 sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live);
+check(!!sets[0].live, "pressing Present started a live session");
+await page.getByRole("button", { name: "Share", exact: true }).click();
 await untilBody(page, "/screen/", "screen link");
 await turnOn.waitFor({ timeout: 15000 });
 await page.screenshot({ path: out + "s3-live-share-off.png" });
-check(!!sets[0].live, "going live started a live session");
 sets = await api("GET", `/workspaces/${ada.ws}/sets`, ada.token);
-check(!sets[0].link, "going live leaves the Set link off");
+check(!sets[0].link, "presenting leaves the Set link off");
 await turnOn.click();
 sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
 await untilBody(page, "/screen/", "screen link", "/follow/");
 await page.screenshot({ path: out + "s3-live-share.png" });
-check(!!sets[0].link, "Turn on link in the live dialog switches the Set link on");
+check(!!sets[0].link, "Turn on link in Present's Share switches the Set link on");
 const screenUrl = base + new URL(sets[0].live.screen_url).pathname;
 const pageText = (await page.locator("body").innerText()).toLowerCase();
 check(pageText.includes("/screen/") && pageText.toLowerCase().includes("screen link"), "share dialog shows the screen link");
@@ -60,6 +56,7 @@ check(pageText.includes("/follow/"), "share dialog shows the follower link");
 const shownText = await page.getByRole("dialog").innerText();
 check(shownText.includes(`/follow/${sets[0].link.code}`) && shownText.includes(`/screen/${sets[0].live.screen_url.split("/screen/")[1]}`), "share dialog prints both links in their own case, so they work typed as shown");
 await page.keyboard.press("Escape");
+await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
 
 const screenCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const screen = await screenCtx.newPage();
@@ -67,7 +64,6 @@ const screenErrors = [];
 screen.on("pageerror", (e) => screenErrors.push(String(e)));
 await screen.goto(screenUrl, { waitUntil: "networkidle" });
 await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
-await page.goto(`${base}/present?gathering=${sets[0].id}`, { waitUntil: "networkidle" });
 await page.getByText("Amazing grace how sweet the sound").first().waitFor({ timeout: 15000 }).catch(() => {});
 await page.screenshot({ path: out + "s3-present.png" });
 
@@ -90,12 +86,16 @@ check((await screenText()).toLowerCase().includes("my chains are gone"), "next s
 await ctx.setOffline(true);
 await page.keyboard.press("ArrowLeft");
 await page.waitForTimeout(1500);
+await untilBody(page, "Offline: phones and Screens aren't updating");
+check((await page.locator("body").innerText()).toLowerCase().includes("offline: phones and screens aren't updating"), "offline: Present shows the offline icon and note");
+await page.screenshot({ path: out + "s3-present-offline.png" });
 await untilBody(output, "amazing grace how sweet");
 check((await outputText()).toLowerCase().includes("amazing grace how sweet"), "offline: projector window still follows the operator");
 check((await screenText()).toLowerCase().includes("my chains are gone"), "offline: remote screen holds the last slide");
 await output.screenshot({ path: out + "s3-output-offline.png" });
 await ctx.setOffline(false);
 await untilBody(screen, "amazing grace how sweet");
+check((await output.locator("body").innerText()).toLowerCase().indexOf("offline") === -1, "Output never shows the offline note");
 check((await screenText()).toLowerCase().includes("amazing grace how sweet"), "back online: screen catches up");
 await screen.screenshot({ path: out + "s3-screen-caught-up.png" });
 
@@ -117,14 +117,14 @@ check(!phoneOff && !!phoneLinked[0].link, "on the phone, Share set opens with th
 
 await api("DELETE", `/sets/${sets[0].id}/link`, ada.token);
 await page.goto(`${base}/present?gathering=${sets[0].id}&view=mobile`, { waitUntil: "networkidle" });
-await page.locator('[aria-label="Go live"]').first().click({ timeout: 15000 });
-await page.getByRole("dialog").getByRole("button", { name: /^go live$/i }).click();
+await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live);
+await page.getByRole("button", { name: "Share", exact: true }).click({ timeout: 15000 });
 await turnOn.waitFor({ timeout: 15000 });
 await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).waitFor({ timeout: 15000 });
 const onBox = await turnOn.boundingBox();
 const barBox = await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).locator("xpath=..").boundingBox();
 const presentTitle = await page.getByRole("dialog").getByRole("heading").innerText();
-check(Math.abs(onBox.width - barBox.width) <= 2 && Math.abs(onBox.x - barBox.x) <= 2 && presentTitle === `${sets[0].title} is live!`, "Present's live dialog with the link off: Turn on link lines up with the Screen link bar, under the title \"<set> is live!\"");
+check(Math.abs(onBox.width - barBox.width) <= 2 && Math.abs(onBox.x - barBox.x) <= 2 && presentTitle === `${sets[0].title} is live!`, "Present's Share with the link off: Turn on link lines up with the Screen link bar, under the title \"<set> is live!\"");
 await page.keyboard.press("Escape");
 const presentLive = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].live;
 if (presentLive) await api("POST", `/live/${presentLive.id}/end`, ada.token);

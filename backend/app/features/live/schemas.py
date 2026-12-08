@@ -26,6 +26,9 @@ class LiveState(BaseModel):
     refresh: int | None = None
 
 
+Slot = Literal["computer", "phone"]
+
+
 class LiveOut(BaseModel):
     id: uuid.UUID
     set_id: uuid.UUID
@@ -33,17 +36,40 @@ class LiveOut(BaseModel):
     operator_id: uuid.UUID | None
     screen_code: str
     screen_url: str
+    join_code: str
+    join_url: str
     state: LiveState
     seq: int
     started_at: datetime
     last_change_at: datetime
     ended_at: datetime | None
     screens: int | None = None
+    held: list[Slot] = Field(default_factory=list)
+    control: Literal["yes", "ask", "no"] | None = None
+    content: str | None = None
 
 
 class StateReport(BaseModel):
     seq: int = Field(ge=0)
     state: LiveState
+    device: str | None = Field(default=None, min_length=8, max_length=64)
+
+
+class ControlIn(BaseModel):
+    device: str = Field(min_length=8, max_length=64)
+    slot: Slot
+    take: bool = False
+
+
+class BeatIn(BaseModel):
+    device: str = Field(min_length=8, max_length=64)
+
+
+class JoinOut(BaseModel):
+    live_id: uuid.UUID
+    set_id: uuid.UUID
+    workspace_id: uuid.UUID
+    may_control: bool
 
 
 class ListenIn(BaseModel):

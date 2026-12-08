@@ -27,7 +27,6 @@ import {
   Share2,
   Pencil,
   Trash2,
-  Wifi,
   ChevronDown,
 } from "lucide-react";
 import {
@@ -331,8 +330,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
     addSetToGathering,
     removeSetFromGathering,
     reorderGatheringSets,
-    goLive,
-    endSession,
     activeWorkspace = "personal",
     activeWorkspaceName = "",
     setActiveWorkspace,
@@ -348,7 +345,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
   const userEmail = useUserEmail();
   const syncStatus = useSyncStatus();
   const accountPull = useAccountPull();
-  const [showGoLivePrompt, setShowGoLivePrompt] = useState(false);
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -894,10 +890,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
                       onAdd={(setId) => addSetToGathering(pid, setId)}
                       onRemoveAt={(i) => removeSetFromGathering(pid, i)}
                       onReorder={(ids) => reorderGatheringSets(pid, ids)}
-                      onGoLive={() =>
-                        isSignedIn ? goLive(pid) : (setShowGoLivePrompt(true), Promise.resolve())
-                      }
-                      onEndSession={() => endSession(pid)}
                       groupId={p.group_id ?? null}
                       className={gatheringDisplayOrder.length > 2 ? "w-[450px] shrink-0" : ""}
                       editMode={editingGatheringId === pid}
@@ -1712,8 +1704,6 @@ function GatheringCard({
   isLive,
   shareToken,
   groupId,
-  onGoLive,
-  onEndSession,
   className = "",
   editMode,
   onEditModeChange,
@@ -1740,8 +1730,6 @@ function GatheringCard({
   onAdd: (setId: string) => void;
   onRemoveAt: (index: number) => void;
   onReorder: (ids: string[]) => void;
-  onGoLive: () => Promise<void>;
-  onEndSession: () => void;
   className?: string;
   // Edit mode reveals destructive controls + the "search for a set" input.
   // Lifted to the parent so only one gathering can be edited at a time.
@@ -1763,20 +1751,7 @@ function GatheringCard({
   const [showResults, setShowResults] = useState(false);
   const [editingName, setEditingName] = useState(false);
 
-  const isSignedIn = useIsSignedIn();
-  const [showGoLiveDialog, setShowGoLiveDialog] = useState(false);
-  const [showEndSessionDialog, setShowEndSessionDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showShareDialog, setShowShareDialog] = useState(false);
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
-  const [isGoingLive, setIsGoingLive] = useState(false);
-  // The go-live hand-out shows the account/group's persistent URL (read-only
-  // here — customization lives in the section-level Share dialog).
-  const cardShare = useSetLink({
-    gatheringId,
-    enabled: showShareDialog || showGoLiveDialog || showEndSessionDialog,
-  });
-  const shareUrl = cardShare.slug ? liveLinkUrl(cardShare.slug) : "";
 
   const nameLookup = useMemo(() => Object.fromEntries(allSets.map((d) => [d.id, d])), [allSets]);
 
@@ -1858,60 +1833,41 @@ function GatheringCard({
             if (editMode) setEditingName(false);
             onEditModeChange(!editMode);
           }}
-          className={`pill flex items-center justify-center transition ${
+          className={`pill mono uppercase flex h-10 items-center gap-1.5 px-3 text-xs tracking-wider transition ${
             editMode
-              ? "mono uppercase bg-foreground text-background px-4 py-1.5 text-xs tracking-wider"
-              : "h-10 w-10 hover:bg-foreground hover:text-background"
+              ? "bg-foreground text-background px-4"
+              : "hover:bg-foreground hover:text-background"
           }`}
-          title={editMode ? "Done editing" : "Edit"}
-          aria-label={editMode ? "Done editing" : "Edit"}
         >
-          {editMode ? "Done" : <Pencil className="h-4 w-4" />}
+          {editMode ? (
+            "Done"
+          ) : (
+            <>
+              <Pencil className="h-4 w-4" aria-hidden />
+              Edit
+            </>
+          )}
         </button>
         {!editMode && (
           <>
             <Link
               to="/present"
               search={{ gathering: gatheringId }}
-              className="pill flex h-10 w-10 items-center justify-center transition hover:bg-foreground hover:text-background"
-              title="Present set"
-              aria-label="Present set"
+              className="pill mono uppercase flex h-10 items-center gap-1.5 px-3 text-xs tracking-wider transition hover:bg-foreground hover:text-background"
             >
-              <ArrowUpRight className="h-4 w-4" />
+              <ArrowUpRight className="h-4 w-4" aria-hidden />
+              Present
             </Link>
-            <ExportGatheringButton gatheringId={gatheringId} />
-            {isSignedIn &&
-              (isLive ? (
-                <button
-                  onClick={() => setShowEndSessionDialog(true)}
-                  // Filled red while live: a little more room so a hovered Export
-                  // beside it doesn't look like it touches.
-                  className="pill ml-1 flex h-10 w-10 items-center justify-center bg-[var(--brand-red)] text-[var(--brand-white)] transition animate-pulse hover:animate-none [&>svg]:opacity-0 [&>svg]:transition-opacity [&>svg]:duration-200 hover:[&>svg]:opacity-100"
-                  title="End session"
-                  aria-label="End session"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  onClick={() => setShowGoLiveDialog(true)}
-                  className="pill flex h-10 w-10 items-center justify-center transition hover:border-[var(--brand-red)] hover:bg-[var(--brand-red)] hover:text-[var(--brand-white)]"
-                  title="Go live"
-                  aria-label="Go live"
-                >
-                  <Wifi className="h-4 w-4" />
-                </button>
-              ))}
+            <ExportGatheringButton gatheringId={gatheringId} label="Export" />
           </>
         )}
         {editMode && canDelete && (
           <button
             onClick={() => setShowDeleteDialog(true)}
-            className="pill flex h-10 w-10 items-center justify-center text-foreground transition hover:bg-[var(--brand-red)] hover:text-[var(--brand-white)]"
-            aria-label="Delete set"
-            title="Delete set"
+            className="pill mono uppercase flex h-10 items-center gap-1.5 px-3 text-xs tracking-wider text-foreground transition hover:bg-[var(--brand-red)] hover:text-[var(--brand-white)]"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden />
+            Delete
           </button>
         )}
       </div>
@@ -2090,38 +2046,6 @@ function GatheringCard({
           )}
         </div>
       )}
-
-      {/* Go live / Share: the phone preview beside the confirmation, then the
-          link and QR code once live. */}
-      <ShareGatheringDialog
-        open={showShareDialog || showGoLiveDialog || showEndSessionDialog}
-        onOpenChange={(open) => {
-          if (!open) {
-            setShowShareDialog(false);
-            setShowGoLiveDialog(false);
-            setShowEndSessionDialog(false);
-          }
-        }}
-        onEndSession={() => {
-          onEndSession();
-        }}
-        step={showGoLiveDialog ? "confirm" : "share"}
-        onGoLive={async () => {
-          setIsGoingLive(true);
-          await onGoLive();
-          setIsGoingLive(false);
-          setShowGoLiveDialog(false);
-          setShowShareDialog(true);
-        }}
-        gatheringId={gatheringId}
-        shareUrl={shareUrl}
-        gatheringName={name}
-        isLive={isLive}
-        screenUrl={cardShare.screenUrl}
-        onTurnOn={cardShare.turnOn}
-        onTurnOff={cardShare.turnOff}
-        onRenew={cardShare.renew}
-      />
 
       {/* Delete gathering confirmation dialog */}
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

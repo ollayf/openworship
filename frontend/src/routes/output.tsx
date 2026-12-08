@@ -10,6 +10,7 @@ import { setsAround, setsMedia } from "@/lib/media-preload";
 import { usePreloadImages } from "@/hooks/use-preload-images";
 import { PreloadVideos } from "@/components/PreloadVideos";
 import { isNativeApp } from "@/lib/native-app";
+import { listenForContent } from "@/lib/live-control";
 
 const ARMED_KEY = "phyto-video-armed";
 
@@ -43,6 +44,8 @@ function Output() {
       : phytoSet?.kind === "scripture" || phytoSet?.kind === "message"
         ? (scriptureDraft ?? scriptureTemplate)
         : phytoSet?.template;
+
+  useEffect(() => listenForContent(() => void useLibrary.getState().refreshLibrary()), []);
 
   useEffect(() => {
     const prev = document.body.style.background;

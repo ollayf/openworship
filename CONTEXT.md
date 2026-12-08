@@ -42,15 +42,19 @@ _Avoid_: Deck, presentation, and "set" in phyto's sense
 **Slide**:
 One screenful of content within an **Item**.
 
+**Catalogue**:
+Every **Item** of one **Workspace**.
+_Avoid_: Library, item list
+
 ### Presenting
 
 **Live session**:
-The period during which one **Set** is being presented, from the moment an **Operator** starts it until it ends.
-_Avoid_: Room, broadcast, stream, "is live"
+The period during which one **Set** is being presented, from the moment an **Operator** presents it while signed in and online until it ends.
+_Avoid_: Room, broadcast, stream, "is live", "go live"
 
 **Operator**:
-The person who controls which **Slide** is showing during a **Live session**.
-_Avoid_: Presenter, host, controller
+The person who controls which **Slide** is showing during a **Live session**, from a computer or from a phone.
+_Avoid_: Presenter, host, controller, remote
 
 **Screen**:
 A display that shows the current **Slide** of a **Live session** and controls nothing.
@@ -102,12 +106,15 @@ _Avoid_: Live (that word belongs to **Live session**), production site
 - The same **Item** may appear in many **Sets**; a change to the **Item** appears in every **Set** that uses it
 - Choices that apply to one occasion only belong to the **Item's** place in that **Set**, not to the **Item**
 - A **Live session** presents exactly one **Set** and has exactly one **Screen link**
-- A **Live session** ends when the **Operator** ends it, or by itself after six hours without a change of **Slide**
+- Presenting a **Set** while signed in and online starts its **Live session**, or carries on the one already running; presenting signed out or offline shows it on this computer only
+- At most one computer and one phone control a **Live session** at a time, each an **Operator**; a tablet counts as a phone, and the latest change from either is the current **Slide**
+- Leaving Present does not end a **Live session**
+- A **Live session** ends when an **Operator** ends it, or by itself after six hours without a change of **Slide**
 - Each **Live session** gets a new **Screen link**; any number of **Screens** may use it
 - A **Set** has at most one **Set link**, which is off until a **Member** switches it on
 - A **Follower** sees the whole **Set** and, while it has a **Live session**, which **Slide** is current; a **Screen** sees only the current **Slide**
 - Nothing reached through a **Screen link** or a **Set link** can change anything
-- Every **Set** and every **Item** belongs to exactly one **Workspace**
+- Every **Set** and every **Item** belongs to exactly one **Workspace**; a **Workspace's** **Items** are its **Catalogue**
 - A person has exactly one **Personal workspace** and may be a **Member** of many **Groups**
 - A **Group** has exactly one **Owner**, any number of **Admins**, and every **Member** may edit, delete and present its content
 - Content used in a second **Workspace** is a separate copy owned by that workspace
