@@ -137,6 +137,10 @@ export function adoptState(state: LiveState) {
   if (target) lastSent = keyOf(target, apiState(live, target.gatheringId));
 }
 
+export function seedSeq(liveId: string, seq: number) {
+  if ((seeded.get(liveId) ?? -1) < seq) seeded.set(liveId, seq);
+}
+
 export function reportPending(): boolean {
   return inFlight || !!queued;
 }

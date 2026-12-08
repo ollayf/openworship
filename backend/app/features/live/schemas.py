@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -47,6 +47,7 @@ class LiveOut(BaseModel):
     held: list[Slot] = Field(default_factory=list)
     control: Literal["yes", "ask", "no"] | None = None
     content: str | None = None
+    channel: dict[str, Any] | None = None
 
 
 class StateReport(BaseModel):

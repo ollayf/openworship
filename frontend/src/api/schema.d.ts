@@ -1392,6 +1392,10 @@ export interface components {
             control?: ("yes" | "ask" | "no") | null;
             /** Content */
             content?: string | null;
+            /** Channel */
+            channel?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** LiveState */
         LiveState: {

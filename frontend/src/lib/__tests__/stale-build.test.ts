@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { reloadOnStaleBuild } from "@/lib/stale-build";
 
-function setup(start = 1_000_000) {
+function setup(start = 1_000_000, online = true) {
   const target = new EventTarget();
   const kept = new Map<string, string>();
   const store = {
@@ -15,6 +15,7 @@ function setup(start = 1_000_000) {
     store,
     reload,
     now: () => clock.at,
+    online: () => online,
   });
   const fail = () => {
     const event = new Event("vite:preloadError", { cancelable: true });
@@ -46,4 +47,11 @@ it("reloads again for a later deploy", () => {
   clock.at += 61_000;
   fail();
   expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it("does not reload while offline, which would only show the browser's error page", () => {
+  const { fail, reload } = setup(1_000_000, false);
+  const event = fail();
+  expect(reload).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(false);
 });

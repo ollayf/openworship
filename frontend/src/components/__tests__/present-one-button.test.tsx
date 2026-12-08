@@ -136,6 +136,21 @@ describe("Present with one button", () => {
       online: false,
     });
     expect(body()).toContain("Offline: phones and Screens aren't updating");
+    const pill = [...document.querySelectorAll('[role="status"]')].find((el) =>
+      el.textContent?.includes("Offline: phones and Screens aren't updating"),
+    )!;
+    expect(pill.className).toContain("bg-[var(--brand-red)]");
+    expect(pill.className).toContain("text-white");
+    expect(pill.className).toContain("text-[13px]");
+    expect(pill.className).toContain("rounded-full");
+    const titleGroup = [...document.querySelectorAll("header span")].find(
+      (el) => el.textContent === "Sunday",
+    )!.parentElement!;
+    expect(titleGroup.contains(pill)).toBe(true);
+    const qr = document.querySelector('[aria-label="QR code to control from your phone"]')!;
+    expect(qr.closest(".opacity-30")).not.toBeNull();
+    expect(body()).toContain("Phones can't join until the connection is back");
+    expect(body()).not.toContain("Scan to change slides from your phone");
   });
 
   it("asks before taking another computer's place", async () => {
@@ -146,6 +161,22 @@ describe("Present with one button", () => {
     expect(dialog?.textContent).toContain("This Set is being presented from another computer.");
     expect(button("Take control")).not.toBeNull();
     expect(button("Just watch")).not.toBeNull();
+  });
+
+  it("the sidebar search says when the matching item is already in the Set", async () => {
+    await show();
+    const input = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search for an item"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        "song",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(body()).toContain("“Song” is already in this Set");
+    expect(body()).not.toContain("No items in your catalogue match");
   });
 
   it("a computer that lost control says so, offers it back, and hides End session", async () => {

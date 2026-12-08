@@ -124,7 +124,7 @@ await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).
 const onBox = await turnOn.boundingBox();
 const barBox = await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).locator("xpath=..").boundingBox();
 const presentTitle = await page.getByRole("dialog").getByRole("heading").innerText();
-check(Math.abs(onBox.width - barBox.width) <= 2 && Math.abs(onBox.x - barBox.x) <= 2 && presentTitle === `${sets[0].title} is live!`, "Present's Share with the link off: Turn on link lines up with the Screen link bar, under the title \"<set> is live!\"");
+check(Math.abs(onBox.width - barBox.width) <= 2 && Math.abs(onBox.x - barBox.x) <= 2 && presentTitle === `Share ${sets[0].title}`, "Present's Share with the link off: Turn on link lines up with the Screen link bar, under the title \"Share <set>\"");
 await page.keyboard.press("Escape");
 const presentLive = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].live;
 if (presentLive) await api("POST", `/live/${presentLive.id}/end`, ada.token);

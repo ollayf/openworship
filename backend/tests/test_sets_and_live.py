@@ -485,3 +485,14 @@ def test_a_session_started_by_code_without_a_join_code_still_gets_one(ada):
             {"id": uuid.uuid4(), "set_id": s["id"], "ws": ada.personal, "code": uuid.uuid4().hex},
         ).one()
     assert len(row.join_code) == 64 and row.controls == {}
+
+
+def test_a_controlling_device_is_given_the_sessions_push_channel(ada):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
+    assert live["channel"]["topic"] == f"join-{live['join_code']}"
+    beat = ada.post(f"/api/live/{live['id']}/beat", json={"device": LAPTOP["device"]}).json()
+    assert beat["channel"]["topic"] == live["channel"]["topic"]
+    ada.post(f"/api/live/{live['id']}/end")
+    ended = ada.get(f"/api/live/{live['id']}").json()
+    assert ended["channel"] is None

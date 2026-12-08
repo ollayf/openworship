@@ -183,14 +183,18 @@ export async function launch() {
   return browser;
 }
 
-export async function signedInPage(browser, p, viewport = { width: 1440, height: 900 }) {
-  const ctx = await browser.newContext({ viewport });
+export async function signIn(ctx, p) {
   if (supabaseMode) {
     const ref = new URL(supabaseUrl).hostname.split(".")[0];
     await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [`sb-${ref}-auth-token`, JSON.stringify(p.session)]);
   } else {
     await ctx.addInitScript((t) => localStorage.setItem("ow-local-session", t), p.token);
   }
+}
+
+export async function signedInPage(browser, p, viewport = { width: 1440, height: 900 }) {
+  const ctx = await browser.newContext({ viewport });
+  await signIn(ctx, p);
   const page = await ctx.newPage();
   page.errors = [];
   page.on("console", (m) => m.type() === "error" && page.errors.push(m.text().slice(0, 200)));

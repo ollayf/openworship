@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { usePreloadPresenting } from "@/hooks/use-preload-presenting";
 import { liveLinkUrl } from "@/lib/share-origin";
 import { useLibrary } from "@/lib/store";
 import { signOut } from "@/lib/auth";
@@ -180,6 +181,7 @@ export const Route = createFileRoute("/")({
 /** Phone-sized screens get the phone home (when this build has it); the
  *  landing and the first account download stay the shared ones. */
 function Home() {
+  usePreloadPresenting();
   const phone = usePhoneLayout();
   const { intro, first, tab } = Route.useSearch();
   const order = useLibrary((s) => s.order) ?? [];

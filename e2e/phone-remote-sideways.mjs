@@ -1,4 +1,4 @@
-import { base, out, api, person, launch, check } from "./lib.mjs";
+import { base, out, api, person, launch, check, signIn } from "./lib.mjs";
 
 const ada = await person(`ada-sideways-${Date.now()}@example.test`, "Ada Sideways");
 const long = "Bless the Lord O my soul O my soul worship His holy name sing like never before";
@@ -54,10 +54,8 @@ const browser = await launch();
 const screen = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 for (const width of [360, 390, 430]) {
   const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
-  await ctx.addInitScript((t) => {
-    localStorage.setItem("ow-local-session", t);
-    localStorage.setItem("ow-device-v1", "sideways-phone-1");
-  }, ada.token);
+  await signIn(ctx, ada);
+  await ctx.addInitScript(() => localStorage.setItem("ow-device-v1", "sideways-phone-1"));
   const page = await ctx.newPage();
   const state = async (name) => {
     await page.waitForTimeout(500);
