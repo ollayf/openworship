@@ -242,7 +242,7 @@ function PresentCircle({
   // radius 43 just outside it, starting at the top, going clockwise.
   return (
     <div className={`aspect-square ${className}`}>
-      <div className="relative h-full w-full">
+      <div className="relative h-full w-full overflow-hidden">
         <svg
           viewBox="0 0 100 100"
           className="pointer-events-none absolute inset-0 h-full w-full animate-[spin_40s_linear_infinite] overflow-visible text-foreground motion-reduce:animate-none"

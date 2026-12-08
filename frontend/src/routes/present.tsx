@@ -1,4 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { NewSongRow, SongLookupRows } from "@/components/SongLookupRows";
+import { useSongLookup } from "@/hooks/use-song-lookup";
+import { addSongToSet } from "@/lib/song-lookup";
 import { liveLinkUrl } from "@/lib/share-origin";
 import { PhoneGathering } from "@/components/phone/PhoneGathering";
 import { usePhoneLayout } from "@/hooks/use-phone-layout";
@@ -704,6 +707,10 @@ function Presenter() {
           // Name matches first, then sets that match in their words.
           .sort((a, b) => searchRank(sets[a]!, q) - searchRank(sets[b]!, q))
       : [];
+  const lookup = useSongLookup(
+    query,
+    !!activeGathering && (kindFilter === "all" || kindFilter === "song"),
+  );
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -1199,6 +1206,30 @@ function Presenter() {
                       );
                     })}
                   </div>
+                  <SongLookupRows
+                    lookup={lookup}
+                    onPick={(song) => {
+                      addSongToSet(activeGathering.id, song);
+                      setQuery("");
+                    }}
+                    rowClassName="rounded-lg px-2 py-1.5 hover:bg-muted"
+                    headClassName="mt-2 px-1 pb-1"
+                  />
+                  {(kindFilter === "all" || kindFilter === "song") && (
+                    <NewSongRow
+                      query={query}
+                      onNew={(name) => {
+                        const id = addSongToSet(activeGathering.id, name);
+                        setQuery("");
+                        navigate({
+                          to: "/set/$setId",
+                          params: { setId: id },
+                          search: { redirectTo: presenterHere },
+                        });
+                      }}
+                      rowClassName="mt-1 rounded-lg px-2 py-1.5 hover:bg-muted"
+                    />
+                  )}
                 </div>
               )}
 

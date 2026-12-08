@@ -3,7 +3,7 @@ import textwrap
 from typing import Any
 
 from app.features.agents import layout
-from app.features.items.content import CURRENT_FORMAT, DEFINITIONS
+from app.features.items.content import CURRENT_FORMAT, DEFINITIONS, chords
 from app.features.scripture import versions
 
 TOPICS = ("song", "scripture", "message", "media", "set")
@@ -71,8 +71,7 @@ A song's slides are of kind "lyric" (and "blank" for an empty screen).
 - A part sung twice is written once; a Set can repeat it with its arrangement.
   view shows each Item's section keys ("Verse 1#0", "Chorus#0"): the section's name and which
   separate block of that name it is, counting from 0.
-- Chords are optional and go inline in round brackets before the syllable: "Amazing (G)grace".
-  Set content.chords to {"key": "G", "display": "letters"} when you use them.
+<chords>
 - A song in several languages: set songLayout "multilang" and langs (the language codes in
   column order, such as ["en", "es"]), and give each lyric slide linesByLang instead of lines:
   one string per language, its lines joined by "\n", line N in one language being line N in
@@ -133,6 +132,32 @@ A Set has a title and its Items in order:
 - While a Set is live on a Screen and its Set link is on, set_link "off" is refused and nothing is
   changed; your person can switch it off in the app.""",
 }
+CHORD_RULES = "\n".join(
+    [
+        _wrapped(
+            "Chords are optional. Write each one inline in round brackets, right before the "
+            f'syllable it falls on, with no space: "{chords.EXAMPLE}". A chord is a letter A to G, '
+            "then # or b if needed, then any of "
+            f"{', '.join(chords.QUALITIES)} and numbers, then /bass if needed, such as "
+            f"{', '.join(f'({c})' for c in chords.SAMPLES)}. Write # and b, not ♯ or ♭. Anything "
+            "else in round brackets, such as (Chorus) or (x2), shows as words.",
+            "- ",
+            "  ",
+        ),
+        _wrapped(
+            'content.chords {"key": "G", "display": "letters"} says which key the chords are '
+            'written in. Leave it out and the server works out the key and sets "letters". '
+            "Followers switch chords on, transpose them and show them as letters or numbers.",
+            "- ",
+            "  ",
+        ),
+        _wrapped(
+            "In a song in several languages, write the chords in the first language's lines only.",
+            "- ",
+            "  ",
+        ),
+    ]
+)
 RULES["set"] = (
     RULES["set"]
     .replace("<two_links>", _wrapped(TWO_LINKS, "- ", "  "))
@@ -354,7 +379,7 @@ def listed(readable: Readable, language: str | None) -> list[dict[str, Any]]:
 
 def rules(name: str, readable: Readable = None, language: str | None = None) -> str:
     if name == "song":
-        return RULES[name].replace("<langs>", ", ".join(LANGS))
+        return RULES[name].replace("<langs>", ", ".join(LANGS)).replace("<chords>", CHORD_RULES)
     if name != "scripture":
         return RULES[name]
     return f"{RULES[name]}\n{version_list(readable, language)}"
