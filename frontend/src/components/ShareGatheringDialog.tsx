@@ -164,7 +164,7 @@ export function ShareGatheringDialog({
     : step === "confirm"
       ? `Go live with ${gatheringName}!`
       : liveView
-        ? `${gatheringName} is live!`
+        ? `Share ${gatheringName}`
         : "Your link is off";
   const phoneTitle = linkOn
     ? liveView

@@ -11,6 +11,7 @@ import { usePreloadImages } from "@/hooks/use-preload-images";
 import { PreloadVideos } from "@/components/PreloadVideos";
 import { isNativeApp } from "@/lib/native-app";
 import { listenForContent } from "@/lib/live-control";
+import { receiveStageSets } from "@/lib/stage-sets";
 
 const ARMED_KEY = "phyto-video-armed";
 
@@ -45,7 +46,8 @@ function Output() {
         ? (scriptureDraft ?? scriptureTemplate)
         : phytoSet?.template;
 
-  useEffect(() => listenForContent(() => void useLibrary.getState().refreshLibrary()), []);
+  useEffect(() => listenForContent(() => void useLibrary.getState().refreshWorkspace()), []);
+  useEffect(() => receiveStageSets(), []);
 
   useEffect(() => {
     const prev = document.body.style.background;

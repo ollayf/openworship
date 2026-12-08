@@ -232,6 +232,7 @@ interface LibraryState {
   nullLocalLiveState: () => Promise<void>;
   loadFromDb: () => Promise<void>;
   refreshLibrary: () => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
   resetLibrary: () => void;
   migrateInlineImages: () => Promise<void>;
 }
@@ -654,6 +655,13 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
     }
     adoptWorkspaceLook(ws);
     await fetchWorkspace(!loadedWorkspaces.has(ws.id)).catch(() => {});
+  },
+
+  refreshWorkspace: async () => {
+    if (!signedIn()) return;
+    const ws = activeWorkspaceRecord();
+    if (!ws || !loadedWorkspaces.has(ws.id)) return get().refreshLibrary();
+    await fetchWorkspace(false).catch(() => {});
   },
 
   resetLibrary: () => {

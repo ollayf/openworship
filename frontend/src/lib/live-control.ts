@@ -1,5 +1,11 @@
 import { create } from "zustand";
 import { ApiError, post } from "@/api/client";
+import {
+  listen,
+  type ChannelAccess,
+  type ChannelMessage,
+  type Listener,
+} from "@/adapters/live-channel";
 import type { LiveOut } from "@/api/types";
 import { useAuthStore } from "./authStore";
 import { deviceId, type Slot } from "./device";
@@ -12,6 +18,7 @@ import {
   reportPending,
   retryReportsNow,
   sameSlide,
+  seedSeq,
   setReportTarget,
   timed,
 } from "./live-report";
@@ -56,6 +63,7 @@ let lastContent: string | null = null;
 let failures = 0;
 let refreshing = false;
 let startFailed = false;
+let pushes: { topic: string; listener: Listener } | null = null;
 let listening = false;
 
 function clearTimer() {
@@ -104,7 +112,7 @@ function inSet(state: { setId: string | null }, gatheringId: string) {
   return !state.setId || !!g?.setIds.includes(state.setId);
 }
 
-function adoptFrom(out: LiveOut) {
+function adoptFrom(out: Pick<LiveOut, "seq" | "state">) {
   lastSeq = Math.max(lastSeq, out.seq);
   if (!out.state.setId && !out.state.slideId) return;
   const next = fromApiState(out.state as Record<string, unknown>);
@@ -129,7 +137,7 @@ async function refreshContent() {
   if (refreshing) return;
   refreshing = true;
   try {
-    await useLibrary.getState().refreshLibrary();
+    await useLibrary.getState().refreshWorkspace();
     broadcastContent();
   } catch {
   } finally {
@@ -137,7 +145,38 @@ async function refreshContent() {
   }
 }
 
+function stopPushes() {
+  pushes?.listener.close();
+  pushes = null;
+}
+
+function onPush(m: ChannelMessage, id: number) {
+  const s = useControl.getState();
+  if (id !== run || !s.gatheringId || !s.liveId) return;
+  if (m.event === "ended") {
+    endHere(s.gatheringId);
+  } else if (m.event === "content") {
+    lastContent = null;
+    void refreshContent();
+  } else if (m.event === "state" && s.online) {
+    const seq = Number(m.payload.seq ?? 0);
+    if (seq > lastSeq && !reportPending()) {
+      adoptFrom({ seq, state: (m.payload.state ?? {}) as LiveOut["state"] });
+    }
+  }
+}
+
+function listenForPushes(out: LiveOut) {
+  const access = out.channel as ChannelAccess | null | undefined;
+  if (!access || out.ended_at || pushes?.topic === access.topic) return;
+  stopPushes();
+  const id = run;
+  pushes = { topic: access.topic, listener: listen(access, { onMessage: (m) => onPush(m, id) }) };
+}
+
 function adoptSession(out: LiveOut, gatheringId: string) {
+  seedSeq(out.id, out.seq);
+  listenForPushes(out);
   useLibrary.getState().markLive(gatheringId, out.ended_at ? null : out);
   useControl.setState({
     liveId: out.id,
@@ -207,6 +246,7 @@ async function beat(id: number) {
 
 function endHere(gatheringId: string) {
   clearTimer();
+  stopPushes();
   dropQueuedReports();
   useLibrary.getState().markLive(gatheringId, null);
   useControl.setState({ role: "ended", liveId: null, joinUrl: null, screenUrl: null, held: [] });
@@ -277,6 +317,7 @@ export function present(gatheringId: string, slot: Slot) {
   }
   const id = ++run;
   clearTimer();
+  stopPushes();
   dropQueuedReports();
   lastSeq = -1;
   lastContent = null;
@@ -335,6 +376,7 @@ export function justWatch() {
 export function leave() {
   run += 1;
   clearTimer();
+  stopPushes();
   dropQueuedReports();
   useControl.setState({ ...IDLE });
 }
