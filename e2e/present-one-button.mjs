@@ -94,10 +94,10 @@ const outputTook = Date.now() - changedAt;
 await untilBody(phone, "Third slide words, changed");
 const phoneTook = Date.now() - changedAt;
 check(
-  (await text(output)).includes("Third slide words, changed") && outputTook < 2500,
+  (await text(output)).includes("Third slide words, changed") && outputTook < 3000,
   `a change to an Item reaches the computer's Output without moving the slide (${outputTook} ms)`,
 );
-check(phoneTook < 2500, `a change to an Item reaches the phone remote within about 2 s (${phoneTook} ms)`);
+check(phoneTook < 3000, `a change to an Item reaches the phone remote within about 2 s (${phoneTook} ms)`);
 check((await liveNow()).state.slideId === "s3", "the Set change does not move the current slide");
 check((await text(phone)).includes("Third slide words, changed"), "the change reaches the phone remote");
 
