@@ -373,6 +373,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/join/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Join */
+        get: operations["join_api_live_join__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live/{live_id}/beat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Beat */
+        post: operations["beat_api_live__live_id__beat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live/{live_id}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Control */
+        post: operations["control_api_live__live_id__control_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/live/{live_id}/state": {
         parameters: {
             query?: never;
@@ -467,6 +518,23 @@ export interface paths {
         };
         /** Follow */
         get: operations["follow_api_public_follow__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/live/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session */
+        get: operations["session_api_public_live__code__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -944,6 +1012,11 @@ export interface components {
             /** Last Used At */
             last_used_at: string | null;
         };
+        /** BeatIn */
+        BeatIn: {
+            /** Device */
+            device: string;
+        };
         /** Body_upload_api_workspaces__workspace_id__media_post */
         Body_upload_api_workspaces__workspace_id__media_post: {
             /** File */
@@ -969,6 +1042,21 @@ export interface components {
             providers: string[];
             /** Youversion */
             youversion: boolean;
+        };
+        /** ControlIn */
+        ControlIn: {
+            /** Device */
+            device: string;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "computer" | "phone";
+            /**
+             * Take
+             * @default false
+             */
+            take: boolean;
         };
         /** EntryIn */
         EntryIn: {
@@ -1229,6 +1317,26 @@ export interface components {
             /** Kind */
             kind?: ("song" | "scripture" | "media" | "message") | null;
         };
+        /** JoinOut */
+        JoinOut: {
+            /**
+             * Live Id
+             * Format: uuid
+             */
+            live_id: string;
+            /**
+             * Set Id
+             * Format: uuid
+             */
+            set_id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** May Control */
+            may_control: boolean;
+        };
         /** ListenIn */
         ListenIn: {
             /** Topic */
@@ -1257,6 +1365,10 @@ export interface components {
             screen_code: string;
             /** Screen Url */
             screen_url: string;
+            /** Join Code */
+            join_code: string;
+            /** Join Url */
+            join_url: string;
             state: components["schemas"]["LiveState"];
             /** Seq */
             seq: number;
@@ -1274,6 +1386,12 @@ export interface components {
             ended_at: string | null;
             /** Screens */
             screens?: number | null;
+            /** Held */
+            held?: ("computer" | "phone")[];
+            /** Control */
+            control?: ("yes" | "ask" | "no") | null;
+            /** Content */
+            content?: string | null;
         };
         /** LiveState */
         LiveState: {
@@ -1314,6 +1432,8 @@ export interface components {
             screen_code: string;
             /** Screen Url */
             screen_url: string;
+            /** Join Url */
+            join_url: string;
             /**
              * Started At
              * Format: date-time
@@ -1474,6 +1594,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** SessionView */
+        SessionView: {
+            set: components["schemas"]["PublicSet"];
+            live: components["schemas"]["PublicLive"];
+            /** Channel */
+            channel: {
+                [key: string]: unknown;
+            };
+        };
         /** SetCreate */
         SetCreate: {
             /** Id */
@@ -1605,6 +1734,8 @@ export interface components {
             /** Seq */
             seq: number;
             state: components["schemas"]["LiveState"];
+            /** Device */
+            device?: string | null;
         };
         /** TransferOwnership */
         TransferOwnership: {
@@ -2746,7 +2877,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ControlIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -2780,6 +2915,113 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_api_live_join__code__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    beat_api_live__live_id__beat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                live_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    control_api_live__live_id__control_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                live_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControlIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -2986,6 +3228,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    session_api_public_live__code__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
                 };
             };
             /** @description Validation Error */

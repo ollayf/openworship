@@ -27,6 +27,8 @@ class LiveSession(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     screen_code: Mapped[str] = mapped_column(Text, unique=True)
+    join_code: Mapped[str] = mapped_column(Text, unique=True)
+    controls: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     seq: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

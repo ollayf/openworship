@@ -22,7 +22,6 @@ import { NO_ACCOUNT_BROWSER, VISITOR_WARNING_CLASS } from "@/lib/account-notes";
 import { canDeleteGathering } from "@/lib/group-catalogue";
 import { useTheme } from "@/hooks/use-theme";
 import { APP_NAME } from "@/lib/appConfig";
-import { isLiveNow } from "@/lib/live-session";
 import { SlideView, DissolveSlide } from "@/components/SlideView";
 import { ExportGatheringButton } from "@/components/ExportGatheringButton";
 import { ScrollingName } from "@/components/ScrollingName";
@@ -33,7 +32,16 @@ import { ScriptureTemplateEditor } from "@/components/ScriptureTemplateEditor";
 import { BackgroundEditor } from "@/components/BackgroundEditor";
 import { ShareGatheringDialog } from "@/components/ShareGatheringDialog";
 import { useSetLink } from "@/hooks/use-set-link";
-import { preferOperatorGathering } from "@/lib/live-report";
+import { canDrive, leave, present, useControl } from "@/lib/live-control";
+import { slotFor } from "@/lib/device";
+import { isLiveNow } from "@/lib/live-session";
+import {
+  EndSessionButton,
+  JoinQr,
+  OfflineNote,
+  TakeControlDialog,
+  WatchView,
+} from "@/components/LiveControl";
 import { inferredVersions, versionsMismatchWorkspace, visibleVersions } from "@/lib/versions";
 import { VersionWarning } from "@/components/VersionWarning";
 import { NumberStepper } from "@/components/NumberStepper";
@@ -75,7 +83,6 @@ import {
   RotateCcw,
   Monitor,
   Smartphone,
-  Wifi,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -290,8 +297,6 @@ function Presenter() {
   const pushHiddenSections = useLibrary((s) => s.pushHiddenSections);
   const pushArrangements = useLibrary((s) => s.pushArrangements);
   const updateSet = useLibrary((s) => s.updateSet);
-  const goLive = useLibrary((s) => s.goLive);
-  const endSession = useLibrary((s) => s.endSession);
   const deleteGathering = useLibrary((s) => s.deleteGathering);
   const myGroups = useLibrary((s) => s.groups) ?? [];
   const myUserId = useAuthStore((s) => s.session?.user.id ?? null);
@@ -479,20 +484,23 @@ function Presenter() {
   const nativeApp = useNativeApp();
   const browserVisitor = !isSignedIn && nativeApp === null;
   const [showShareDialog, setShowShareDialog] = useState(false);
-  const [showGoLiveDialog, setShowGoLiveDialog] = useState(false);
-  const [showEndSessionDialog, setShowEndSessionDialog] = useState(false);
   const [showDeleteGatheringDialog, setShowDeleteGatheringDialog] = useState(false);
-  const [isGoingLive, setIsGoingLive] = useState(false);
   // Persistent per-account/per-group share URL (follows go-live). Re-read when
   // the dialog opens and switched on only by its Turn on link button; falls back to the gathering token otherwise.
   const share = useSetLink({
     gatheringId: activeGathering?.id ?? null,
-    enabled: showShareDialog || showGoLiveDialog,
+    enabled: showShareDialog,
   });
   const activeGatheringId = activeGathering?.id ?? null;
   useEffect(() => {
-    preferOperatorGathering(activeGatheringId);
-  }, [activeGatheringId]);
+    if (!activeGatheringId) return;
+    present(activeGatheringId, slotFor(false));
+  }, [activeGatheringId, isSignedIn]);
+  useEffect(() => () => leave(), []);
+  const controlRole = useControl((s) => s.role);
+  const driving = canDrive({ role: controlRole });
+  const drivingRef = useRef(driving);
+  drivingRef.current = driving;
   const shareUrl = share.slug ? liveLinkUrl(share.slug) : "";
 
   useEffect(() => {
@@ -714,7 +722,7 @@ function Presenter() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!liveSet || !liveSlide) return;
+      if (!liveSet || !liveSlide || !drivingRef.current) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) return;
@@ -857,6 +865,9 @@ function Presenter() {
                 />
               </div>
             )}
+            <span className="pl-2">
+              <OfflineNote />
+            </span>
           </div>
 
           <div className="pointer-events-none absolute left-1/2 flex max-w-[50%] -translate-x-1/2 items-center justify-center gap-3">
@@ -1001,40 +1012,16 @@ function Presenter() {
                 aria-label="Slide size"
               />
             )}
-            {/* Share — mobile mode only. */}
-            {effectiveViewMode === "mobile" && isSignedIn && activeGathering && (
+            {isSignedIn && activeGathering && (
               <button
                 onClick={() => setShowShareDialog(true)}
-                className="pill flex h-10 w-10 items-center justify-center border border-foreground transition hover:bg-foreground hover:text-background"
-                title="Share set"
-                aria-label="Share set"
+                className="pill mono uppercase flex h-10 items-center gap-2 border border-foreground px-4 text-xs tracking-wider transition hover:bg-foreground hover:text-background"
               >
-                <Share2 className="h-4 w-4" />
+                <Share2 className="h-4 w-4" aria-hidden />
+                Share
               </button>
             )}
-            {/* Go live / End session — mobile mode only, right of Share. */}
-            {effectiveViewMode === "mobile" &&
-              isSignedIn &&
-              activeGathering &&
-              (isLiveNow(activeGathering) ? (
-                <button
-                  onClick={() => setShowEndSessionDialog(true)}
-                  className="pill flex h-10 w-10 items-center justify-center bg-[var(--brand-red)] text-[var(--brand-white)] transition animate-pulse hover:animate-none [&>svg]:opacity-0 [&>svg]:transition-opacity [&>svg]:duration-200 hover:[&>svg]:opacity-100"
-                  title="End session"
-                  aria-label="End session"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  onClick={() => setShowGoLiveDialog(true)}
-                  className="pill flex h-10 w-10 items-center justify-center border border-foreground transition hover:border-[var(--brand-red)] hover:bg-[var(--brand-red)] hover:text-[var(--brand-white)]"
-                  title="Go live"
-                  aria-label="Go live"
-                >
-                  <Wifi className="h-4 w-4" />
-                </button>
-              ))}
+            {activeGathering && <EndSessionButton />}
             {/* Output — slides mode only. */}
             {effectiveViewMode === "slides" && (
               <button
@@ -1657,6 +1644,7 @@ function Presenter() {
         {/* Right rail — hidden in mobile-preview mode. */}
         {effectiveViewMode === "slides" && (
           <aside className="h-[calc(100vh-73px)] space-y-4 overflow-auto border-l border-foreground bg-background p-4 md:sticky md:top-[73px]">
+            {activeGathering && <JoinQr signedIn={isSignedIn} />}
             <div>
               <div className="mono mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">
                 Output preview
@@ -1783,6 +1771,11 @@ function Presenter() {
           </aside>
         )}
       </div>
+      {activeGathering && (controlRole === "watch" || controlRole === "lost") && (
+        <div className="fixed inset-x-0 bottom-0 top-[73px] z-20 overflow-auto bg-background">
+          <WatchView />
+        </div>
+      )}
 
       <MediaAutoAdvance />
 
@@ -1811,75 +1804,22 @@ function Presenter() {
           );
         })()}
 
-      {/* Go live / Share: the phone preview beside the confirmation, then the
-          link and QR code once live (same dialog as the home page). */}
       <ShareGatheringDialog
-        open={showShareDialog || showGoLiveDialog}
-        onOpenChange={(open) => {
-          if (!open) {
-            setShowShareDialog(false);
-            setShowGoLiveDialog(false);
-          }
-        }}
-        // The presenter has its own phone preview: Go live and Share here
-        // leave it out.
+        open={showShareDialog}
+        onOpenChange={setShowShareDialog}
         showPreview={false}
-        onEndSession={() => {
-          if (activeGathering) endSession(activeGathering.id);
-        }}
-        step={showGoLiveDialog ? "confirm" : "share"}
-        onGoLive={async () => {
-          if (!activeGathering) return;
-          setIsGoingLive(true);
-          await goLive(activeGathering.id);
-          setIsGoingLive(false);
-          setShowGoLiveDialog(false);
-          setShowShareDialog(true);
-        }}
+        step="share"
         gatheringId={activeGathering?.id ?? null}
         shareUrl={shareUrl}
-        gatheringName={activeGathering?.name ?? "gathering"}
-        isLive={
-          activeGathering == null || activeGathering.is_live === null
-            ? null
-            : isLiveNow(activeGathering)
-        }
+        gatheringName={activeGathering?.name ?? "set"}
+        isLive={controlRole === "control" || controlRole === "starting"}
         screenUrl={share.screenUrl}
         onTurnOn={share.turnOn}
         onTurnOff={share.turnOff}
         onRenew={share.renew}
       />
 
-      {/* End Session confirmation (the red live button). */}
-      <AlertDialog open={showEndSessionDialog} onOpenChange={setShowEndSessionDialog}>
-        <AlertDialogContent className="gap-0 rounded-3xl p-8">
-          <AlertDialogTitle className="text-2xl font-normal leading-tight">
-            End this session?
-          </AlertDialogTitle>
-          <AlertDialogDescription className="mt-4 text-base text-foreground">
-            Ending the session will take this set offline. You can go live again at any time.
-          </AlertDialogDescription>
-          <div className="mt-8 flex gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                if (activeGathering) endSession(activeGathering.id);
-                setShowEndSessionDialog(false);
-              }}
-              className="mono uppercase flex-1 rounded-full bg-foreground py-2 text-sm text-background transition hover:opacity-90"
-            >
-              End Session
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowEndSessionDialog(false)}
-              className="mono uppercase flex-1 rounded-full border border-foreground bg-transparent py-2 text-sm transition hover:bg-foreground hover:text-background"
-            >
-              Cancel
-            </button>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+      <TakeControlDialog />
 
       {/* Delete gathering confirmation — mirrors the home page. */}
       <AlertDialog open={showDeleteGatheringDialog} onOpenChange={setShowDeleteGatheringDialog}>

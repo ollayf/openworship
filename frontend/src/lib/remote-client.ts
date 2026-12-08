@@ -1,10 +1,6 @@
 import { create } from "zustand";
-import { ApiError, get } from "@/api/client";
-import type { LiveOut } from "@/api/types";
-import { liveSessionOf, useLibrary, useLive } from "./store";
-import { isLiveNow } from "./live-session";
 import { hapticRhythm } from "./haptics";
-import { preferOperatorGathering, reportNow } from "./live-report";
+import { leave, present, useControl, type ControlState } from "./live-control";
 
 export type RemoteStatus = "idle" | "connecting" | "waiting" | "connected" | "denied";
 
@@ -16,89 +12,26 @@ interface RemoteStore {
   slug: string | null;
   screenUrl: string | null;
   gatheringId: string | null;
+  target: string | null;
+  proceeded: boolean;
+  choose: (gatheringId: string | null) => void;
   start: (gatheringId: string, slug?: string | null) => void;
   proceed: () => void;
   stop: () => void;
 }
 
-const POLL_MS = 3000;
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
-let runId = 0;
-let goneSince: number | null = null;
-let failures = 0;
-
-function clearPoll() {
-  if (pollTimer) clearTimeout(pollTimer);
-  pollTimer = null;
-}
-
-async function ensureSession(gatheringId: string): Promise<LiveOut | null> {
-  const lib = useLibrary.getState();
-  const g = lib.gatherings[gatheringId];
-  let session = liveSessionOf(gatheringId);
-  if (!session || !g || !isLiveNow(g)) {
-    await lib.goLive(gatheringId);
-    session = liveSessionOf(gatheringId);
-  }
-  if (!session) return null;
-  return get<LiveOut>(`/live/${session.id}`);
-}
-
-function applyScreens(live: LiveOut) {
-  const s = useRemote.getState();
-  if (live.ended_at) {
-    useRemote.getState().stop();
-    return;
-  }
-  if (live.screens === null || live.screens === undefined) {
-    useRemote.setState({ screensKnown: false, reconnecting: false });
-    if (s.status === "connecting") useRemote.setState({ status: "waiting" });
-    return;
-  }
-  const n = live.screens;
-  if (n > 0) {
-    goneSince = null;
-    if (s.status !== "connected") hapticRhythm("connect");
-    useRemote.setState({
-      screens: n,
-      screensKnown: true,
-      status: "connected",
-      reconnecting: false,
-    });
-  } else if (s.status === "connected") {
-    goneSince ??= Date.now();
-    useRemote.setState({ screens: 0, screensKnown: true, reconnecting: false });
-    if (Date.now() - goneSince >= 4000) {
-      goneSince = null;
-      hapticRhythm("disconnect");
-      useRemote.setState({ status: "waiting" });
-    }
-  } else {
-    useRemote.setState({ screens: 0, screensKnown: true, status: "waiting", reconnecting: false });
-  }
-}
-
-function poll(id: number, liveId: string) {
-  clearPoll();
-  pollTimer = setTimeout(async () => {
-    if (id !== runId) return;
-    if (typeof document !== "undefined" && document.hidden) return poll(id, liveId);
-    try {
-      const live = await get<LiveOut>(`/live/${liveId}`);
-      if (id !== runId) return;
-      failures = 0;
-      applyScreens(live);
-    } catch (e) {
-      if (id !== runId) return;
-      if (e instanceof ApiError && (e.status === 404 || e.status === 410)) {
-        useRemote.getState().stop();
-        return;
-      }
-      failures += 1;
-      if (failures >= 2) useRemote.setState({ reconnecting: true });
-    }
-    if (id === runId && useRemote.getState().status !== "idle") poll(id, liveId);
-  }, POLL_MS);
+export function remoteStatus(
+  c: Pick<ControlState, "role" | "held" | "screens">,
+  was: RemoteStatus,
+  proceeded: boolean,
+): RemoteStatus {
+  if (c.role === "off")
+    return was === "connecting" ? "denied" : was === "denied" ? "denied" : "idle";
+  if (c.role === "ended") return "idle";
+  if (c.role === "starting") return "connecting";
+  if (c.role !== "control") return "connected";
+  const screenOrComputer = c.held.includes("computer") || (c.screens ?? 0) > 0;
+  return screenOrComputer || proceeded || c.screens === null ? "connected" : "waiting";
 }
 
 export const useRemote = create<RemoteStore>((set, get) => ({
@@ -109,51 +42,45 @@ export const useRemote = create<RemoteStore>((set, get) => ({
   slug: null,
   screenUrl: null,
   gatheringId: null,
+  target: null,
+  proceeded: false,
+  choose: (gatheringId) => set({ target: gatheringId }),
   start: (gatheringId) => {
     const cur = get();
     if (cur.status !== "idle" && cur.status !== "denied" && cur.gatheringId === gatheringId) return;
-    clearPoll();
-    const id = ++runId;
-    const live = useLive.getState();
-    const g = useLibrary.getState().gatherings[gatheringId];
-    if (live.setId && !g?.setIds.includes(live.setId)) {
-      live.setLive({ setId: null, slideId: null, slideOcc: 0, blackout: false, clear: false });
-    }
-    goneSince = null;
-    failures = 0;
-    set({
-      status: "connecting",
-      screens: 0,
-      screensKnown: true,
-      reconnecting: false,
-      gatheringId,
-    });
-    preferOperatorGathering(gatheringId);
-    void ensureSession(gatheringId)
-      .then((session) => {
-        if (id !== runId) return;
-        if (!session) {
-          set({ status: "denied" });
-          return;
-        }
-        set({ slug: session.screen_code, screenUrl: session.screen_url });
-        reportNow(true);
-        applyScreens(session);
-        poll(id, session.id);
-      })
-      .catch(() => {
-        if (id === runId) set({ status: "denied" });
-      });
+    set({ gatheringId, target: gatheringId, proceeded: false, status: "connecting" });
+    present(gatheringId, "phone");
+    follow();
   },
   proceed: () => {
-    if (get().status === "waiting") set({ status: "connected" });
+    set({ proceeded: true });
+    follow();
   },
   stop: () => {
     const wasConnected = get().status === "connected";
-    runId += 1;
-    clearPoll();
-    preferOperatorGathering(null);
-    set({ status: "idle", screens: 0, reconnecting: false });
+    leave();
+    set({ status: "idle", gatheringId: null, proceeded: false, screens: 0, reconnecting: false });
     if (wasConnected) hapticRhythm("disconnect");
   },
 }));
+
+function follow() {
+  const c = useControl.getState();
+  const r = useRemote.getState();
+  if (!r.gatheringId) return;
+  if (c.gatheringId !== r.gatheringId && c.role !== "off") return;
+  const status = remoteStatus(c, r.status, r.proceeded);
+  if (status === "connected" && r.status !== "connected") hapticRhythm("connect");
+  if (status === "idle" && r.status === "connected") hapticRhythm("disconnect");
+  useRemote.setState({
+    status,
+    screens: c.screens ?? 0,
+    screensKnown: c.screens !== null,
+    reconnecting: !c.online,
+    slug: c.screenUrl ? (c.screenUrl.split("/screen/")[1] ?? null) : null,
+    screenUrl: c.screenUrl,
+    ...(status === "idle" ? { gatheringId: null, proceeded: false } : {}),
+  });
+}
+
+useControl.subscribe(() => follow());

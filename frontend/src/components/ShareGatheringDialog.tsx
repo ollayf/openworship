@@ -177,7 +177,7 @@ export function ShareGatheringDialog({
     "The link is off. Turn it on so anyone with it can follow this set on their own phone, without an account.";
   const FOLLOW_NOTE = "This set can be followed at this link until you turn it off.";
   const STAYS_LIVE =
-    "This set will stay live until you end it or go live on another one. If it's left running, it ends on its own after six hours without a slide change.";
+    "This set stays live while you present it, until you press End session. If it's left running, it ends on its own after six hours without a slide change.";
   const swatch = (selected: boolean): React.CSSProperties => ({
     borderColor: selected
       ? "var(--foreground)"

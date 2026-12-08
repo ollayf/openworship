@@ -9,7 +9,7 @@ import type {
   Gathering,
   SetTemplate,
 } from "./types";
-import type { EntryIn, ItemOut, SetOut, WorkspaceOut } from "@/api/types";
+import type { EntryIn, ItemOut, LiveOut, SetOut, WorkspaceOut } from "@/api/types";
 import { post } from "@/api/client";
 import {
   BACKGROUND_KEY,
@@ -224,6 +224,7 @@ interface LibraryState {
   removeSetFromGathering: (gatheringId: string, setIdOrIndex: string | number) => void;
   reorderGatheringSets: (gatheringId: string, setIds: string[]) => void;
   goLive: (gatheringId: string) => Promise<void>;
+  markLive: (gatheringId: string, live: LiveOut | null) => void;
   endSession: (gatheringId: string) => Promise<void>;
   pushHiddenSections: (gatheringId: string, hiddenBySet: Record<string, string[]>) => Promise<void>;
   pushArrangements: (gatheringId: string, bySet: Record<string, string[]>) => Promise<void>;
@@ -1082,23 +1083,31 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
       throw e;
     }
     hapticRhythm("goLive");
+    get().markLive(gatheringId, live);
+  },
+
+  markLive: (gatheringId, live) => {
     const meta = setMeta.get(gatheringId);
     if (meta) {
-      meta.live = {
-        id: live.id,
-        screen_code: live.screen_code,
-        screen_url: live.screen_url,
-        started_at: live.started_at,
-        operator_id: live.operator_id,
-      };
+      meta.live = live
+        ? {
+            id: live.id,
+            screen_code: live.screen_code,
+            screen_url: live.screen_url,
+            join_url: live.join_url,
+            started_at: live.started_at,
+            operator_id: live.operator_id,
+          }
+        : null;
     }
+    const startedAt = live ? Date.parse(live.started_at) : null;
     set((s) => {
       const g = s.gatherings[gatheringId];
-      if (!g) return s;
+      if (!g || (g.is_live === !!live && g.live_started_at === startedAt)) return s;
       return {
         gatherings: {
           ...s.gatherings,
-          [gatheringId]: { ...g, is_live: true, live_started_at: Date.parse(live.started_at) },
+          [gatheringId]: { ...g, is_live: !!live, live_started_at: startedAt },
         },
       };
     });

@@ -10,7 +10,6 @@ import {
   Search,
   Share2,
   Trash2,
-  Wifi,
   ArrowUpRight,
   X,
 } from "lucide-react";
@@ -49,6 +48,7 @@ import type { Set as PhytoSet, SetKind, Slide } from "@/lib/types";
 import { SlideView } from "@/components/SlideView";
 import { PhonePresent } from "@/components/phone/PhonePresent";
 import { useRemote } from "@/lib/remote-client";
+import { useNativeApp } from "@/hooks/use-native-app";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -106,6 +106,8 @@ const PILL_FILLED =
   "pill mono uppercase flex items-center gap-2 bg-foreground px-4 py-1.5 text-xs tracking-wider text-background transition active:opacity-80";
 const ICON_PLAIN =
   "pill flex h-10 w-10 items-center justify-center transition active:bg-foreground/15";
+const WORD_PLAIN =
+  "pill mono uppercase flex h-10 shrink-0 items-center gap-1.5 px-3 text-xs tracking-wider transition active:bg-foreground/15";
 
 export function PhoneHome({ tab }: { tab: PhoneTab }) {
   // Back to Settings only holds for a page opened from Settings.
@@ -217,9 +219,12 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
   // One sheet at a time: which gathering, and whether it opens on Go Live.
   // The id stays after closing so the sheet can play its close animation.
   const [sheet, setSheet] = useState<{ id: string; step: "confirm" | "share" | null } | null>(null);
-  // The red live button asks before ending, apart from Share.
-  const [ending, setEnding] = useState<string | null>(null);
-  const endSession = useLibrary((s) => s.endSession);
+  const nativeApp = useNativeApp() !== null;
+  const presentFromPhone = (id: string) => {
+    useRemote.getState().choose(id);
+    if (isSignedIn && !nativeApp) useRemote.getState().start(id);
+    navigate({ to: "/", search: { tab: "present" } });
+  };
 
   // The live gathering leads, as on desktop.
   const order = useMemo(
@@ -235,7 +240,6 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
   const renderCard = (id: string, small = false) => {
     const g = gatherings[id];
     if (!g) return null;
-    const live = g.is_live === null ? false : isLiveNow(g);
     return (
       // Tight above the title: the row's 40px buttons already pad it.
       <div key={id} className="rounded-3xl border border-foreground px-4 pb-4 pt-2">
@@ -247,47 +251,14 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
           >
             {g.name}
           </Link>
-          <Link
-            to="/present"
-            search={{ gathering: id }}
-            className={ICON_PLAIN}
-            title="Edit"
-            aria-label="Edit"
-          >
-            <Pencil className="h-4 w-4" />
+          <Link to="/present" search={{ gathering: id }} className={WORD_PLAIN}>
+            <Pencil className="h-4 w-4" aria-hidden />
+            Edit
           </Link>
-          {isSignedIn &&
-            (live ? (
-              <>
-                <button
-                  onClick={() => setEnding(id)}
-                  className="pill ml-1 flex h-10 w-10 animate-pulse items-center justify-center bg-[var(--brand-red)] text-[var(--brand-white)]"
-                  title="End session"
-                  aria-label="End session"
-                >
-                  <Wifi className="h-4 w-4" />
-                </button>
-                {/* Present from this phone (the remote). */}
-                <Link
-                  to="/"
-                  search={{ tab: "present" }}
-                  className={`${ICON_PLAIN} ml-1`}
-                  title="Present"
-                  aria-label="Present"
-                >
-                  <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </>
-            ) : (
-              <button
-                onClick={() => setSheet({ id, step: "confirm" })}
-                className={ICON_PLAIN}
-                title="Go live"
-                aria-label="Go live"
-              >
-                <Wifi className="h-4 w-4" />
-              </button>
-            ))}
+          <button type="button" onClick={() => presentFromPhone(id)} className={WORD_PLAIN}>
+            <ArrowUpRight className="h-4 w-4" aria-hidden />
+            Present
+          </button>
         </div>
         <Link to="/present" search={{ gathering: id }} className="block">
           {g.setIds.length === 0 ? (
@@ -527,36 +498,6 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
           onClose={() => setSheet({ id: sheet.id, step: null })}
         />
       )}
-      {/* End Session confirmation (the red live button), as in the presenter. */}
-      <AlertDialog open={ending !== null} onOpenChange={(o) => !o && setEnding(null)}>
-        <AlertDialogContent className="gap-0 rounded-3xl p-8">
-          <AlertDialogTitle className="text-2xl font-normal leading-tight">
-            End this session?
-          </AlertDialogTitle>
-          <AlertDialogDescription className="mt-4 text-base text-foreground">
-            Ending the session will take this set offline. You can go live again at any time.
-          </AlertDialogDescription>
-          <div className="mt-8 flex gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                if (ending) void endSession(ending);
-                setEnding(null);
-              }}
-              className="mono uppercase flex-1 rounded-full bg-foreground py-2 text-sm text-background"
-            >
-              End Session
-            </button>
-            <button
-              type="button"
-              onClick={() => setEnding(null)}
-              className="mono uppercase flex-1 rounded-full border border-foreground py-2 text-sm"
-            >
-              Cancel
-            </button>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
     </PhoneScreen>
   );
 }

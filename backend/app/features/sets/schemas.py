@@ -25,6 +25,7 @@ class LiveSummary(BaseModel):
     id: uuid.UUID
     screen_code: str
     screen_url: str
+    join_url: str
     started_at: datetime
     operator_id: uuid.UUID | None
 

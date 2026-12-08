@@ -97,7 +97,7 @@ it says so, after a reload.
 | 7 | Media | Upload a picture; import a PDF; add a YouTube slide; auto-advance | Picture shows, and its link carries `?e=…&s=…`; PDF pages become slides |
 | 8 | Message | Points, quote, bullets | Slides render |
 | 9 | Set | New set; add items; reorder; arrangement; hide a section; rename | Saved after reload |
-| 10 | Go live | Open the set's share dialog with its Set link off, close it; Go live from the set; press Turn on link | Opening and going live leave the Set link off (the dialog says so and offers Turn on link) and the Screen link shows; Turn on link shows the Follower link; Turn off link keeps the dialog open, showing it off |
+| 10 | Live session | Open the set's share dialog with its Set link off, close it; press Present on the Set card; in Present press Share, then Turn on link; scan or open Present's QR code on a phone-sized second browser signed in, then signed out | Present starts the Live session and leaves the Set link off (Share says so and offers Turn on link) and the Screen link shows; Turn on link shows the Follower link; Turn off link keeps the dialog open, showing it off; the QR opens the phone remote signed in and the Follower view signed out |
 | 11 | Present | `/present?gathering=<set id>`; click slides; arrow keys; blackout; clear; `/output` in a second tab | Output follows |
 | 12 | Screen | Open the Screen link in a fresh tab, no account, after other pages have loaded | Follows each slide; pictures load; says it ended when the Live session ends |
 | 13 | Follower | Open the Set link from row 10, no account | Shows the Set; chords toggle |

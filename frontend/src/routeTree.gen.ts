@@ -24,6 +24,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as FollowCodeRouteImport } from './routes/follow.$code'
 import { Route as GTokenRouteImport } from './routes/g.$token'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
+import { Route as LiveCodeRouteImport } from './routes/live.$code'
 import { Route as PreviewTokenRouteImport } from './routes/preview.$token'
 import { Route as ScreenCodeRouteImport } from './routes/screen.$code'
 import { Route as SetSetIdRouteImport } from './routes/set.$setId'
@@ -103,6 +104,11 @@ const JoinCodeRoute = JoinCodeRouteImport.update({
   path: '/join/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LiveCodeRoute = LiveCodeRouteImport.update({
+  id: '/live/$code',
+  path: '/live/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PreviewTokenRoute = PreviewTokenRouteImport.update({
   id: '/preview/$token',
   path: '/preview/$token',
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/follow/$code': typeof FollowCodeRoute
   '/g/$token': typeof GTokenRoute
   '/join/$code': typeof JoinCodeRoute
+  '/live/$code': typeof LiveCodeRoute
   '/preview/$token': typeof PreviewTokenRoute
   '/screen/$code': typeof ScreenCodeRoute
   '/set/$setId': typeof SetSetIdRoute
@@ -155,6 +162,7 @@ export interface FileRoutesByTo {
   '/follow/$code': typeof FollowCodeRoute
   '/g/$token': typeof GTokenRoute
   '/join/$code': typeof JoinCodeRoute
+  '/live/$code': typeof LiveCodeRoute
   '/preview/$token': typeof PreviewTokenRoute
   '/screen/$code': typeof ScreenCodeRoute
   '/set/$setId': typeof SetSetIdRoute
@@ -176,6 +184,7 @@ export interface FileRoutesById {
   '/follow/$code': typeof FollowCodeRoute
   '/g/$token': typeof GTokenRoute
   '/join/$code': typeof JoinCodeRoute
+  '/live/$code': typeof LiveCodeRoute
   '/preview/$token': typeof PreviewTokenRoute
   '/screen/$code': typeof ScreenCodeRoute
   '/set/$setId': typeof SetSetIdRoute
@@ -198,6 +207,7 @@ export interface FileRouteTypes {
     | '/follow/$code'
     | '/g/$token'
     | '/join/$code'
+    | '/live/$code'
     | '/preview/$token'
     | '/screen/$code'
     | '/set/$setId'
@@ -218,6 +228,7 @@ export interface FileRouteTypes {
     | '/follow/$code'
     | '/g/$token'
     | '/join/$code'
+    | '/live/$code'
     | '/preview/$token'
     | '/screen/$code'
     | '/set/$setId'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/follow/$code'
     | '/g/$token'
     | '/join/$code'
+    | '/live/$code'
     | '/preview/$token'
     | '/screen/$code'
     | '/set/$setId'
@@ -259,6 +271,7 @@ export interface RootRouteChildren {
   FollowCodeRoute: typeof FollowCodeRoute
   GTokenRoute: typeof GTokenRoute
   JoinCodeRoute: typeof JoinCodeRoute
+  LiveCodeRoute: typeof LiveCodeRoute
   PreviewTokenRoute: typeof PreviewTokenRoute
   ScreenCodeRoute: typeof ScreenCodeRoute
   SetSetIdRoute: typeof SetSetIdRoute
@@ -371,6 +384,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JoinCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/live/$code': {
+      id: '/live/$code'
+      path: '/live/$code'
+      fullPath: '/live/$code'
+      preLoaderRoute: typeof LiveCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/preview/$token': {
       id: '/preview/$token'
       path: '/preview/$token'
@@ -411,6 +431,7 @@ const rootRouteChildren: RootRouteChildren = {
   FollowCodeRoute: FollowCodeRoute,
   GTokenRoute: GTokenRoute,
   JoinCodeRoute: JoinCodeRoute,
+  LiveCodeRoute: LiveCodeRoute,
   PreviewTokenRoute: PreviewTokenRoute,
   ScreenCodeRoute: ScreenCodeRoute,
   SetSetIdRoute: SetSetIdRoute,

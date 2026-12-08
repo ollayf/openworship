@@ -1,6 +1,9 @@
 export function isViewerPath(pathname: string): boolean {
   return (
-    pathname.startsWith("/g/") || pathname.startsWith("/follow/") || pathname.startsWith("/screen/")
+    pathname.startsWith("/g/") ||
+    pathname.startsWith("/follow/") ||
+    pathname.startsWith("/screen/") ||
+    pathname.startsWith("/live/")
   );
 }
 

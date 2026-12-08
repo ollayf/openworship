@@ -26,19 +26,25 @@ describe("canAddGathering", () => {
 
 describe("presentChoices", () => {
   it("offers both in the app, signed in and live", () => {
-    expect(presentChoices({ nativeApp: true, signedIn: true, live: true })).toEqual({
+    expect(presentChoices({ nativeApp: true, signedIn: true })).toEqual({
       present: true,
       remote: true,
     });
   });
   it("hides Remote without an account", () => {
-    expect(presentChoices({ nativeApp: true, signedIn: false, live: false })).toEqual({
+    expect(presentChoices({ nativeApp: true, signedIn: false })).toEqual({
       present: true,
       remote: false,
     });
   });
+  it("offers Remote signed in with nothing live yet, since Remote starts the session", () => {
+    expect(presentChoices({ nativeApp: false, signedIn: true })).toEqual({
+      present: false,
+      remote: true,
+    });
+  });
   it("keeps the browser to Remote", () => {
-    expect(presentChoices({ nativeApp: false, signedIn: true, live: true })).toEqual({
+    expect(presentChoices({ nativeApp: false, signedIn: true })).toEqual({
       present: false,
       remote: true,
     });

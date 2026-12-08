@@ -382,10 +382,13 @@ export function removeSet(id: string) {
   });
 }
 
-export async function startLive(setId: string): Promise<LiveOut> {
+export async function startLive(
+  setId: string,
+  control?: { device: string; slot: "computer" | "phone"; take: boolean },
+): Promise<LiveOut> {
   await setQueue.settle(setId);
   if (!created.has(setId)) await saveSet(setId, true);
-  return post<LiveOut>(`/sets/${setId}/live`);
+  return post<LiveOut>(`/sets/${setId}/live`, control);
 }
 
 export const endLive = (liveId: string) => post<LiveOut>(`/live/${liveId}/end`);
