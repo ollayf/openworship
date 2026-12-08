@@ -79,6 +79,7 @@ def out(db: Session, s: Set) -> SetOut:
             id=session.id,
             screen_code=session.screen_code,
             screen_url=screen_url(session.screen_code),
+            join_url=f"{get_settings().public_origin}/live/{session.join_code}",
             started_at=session.started_at,
             operator_id=session.operator_id,
         )

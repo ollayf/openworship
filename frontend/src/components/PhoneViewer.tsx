@@ -114,7 +114,11 @@ export function PhoneViewer({
   onAddSet,
   menuExtra,
   bare = false,
+  liveSlideId = null,
+  liveSlideOcc = 0,
 }: {
+  liveSlideId?: string | null;
+  liveSlideOcc?: number;
   /** One set with no tab bar and no menu (the set editor's Phone tab). */
   bare?: boolean;
   /** The leader's own live gathering, signed in: a + after the last tab adds
@@ -317,6 +321,15 @@ export function PhoneViewer({
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
   }, [shownSetId]);
+  useEffect(() => {
+    if (!liveSlideId) return;
+    const t = setTimeout(() => {
+      contentRef.current
+        ?.querySelector('[data-live="true"]')
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [liveSlideId, liveSlideOcc, shownSetId]);
 
   // Multilanguage songs: this phone's own choice of languages, per song, for
   // this visit. Until it picks, it reads what the leader shows.
@@ -663,6 +676,8 @@ export function PhoneViewer({
         <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {activeSet && (
             <SetContent
+              liveSlideId={activeSet.id === activeId ? liveSlideId : null}
+              liveSlideOcc={liveSlideOcc}
               set={phoneSetForLangs(activeSet, langChoice[activeSet.id])}
               hiddenKeys={hiddenBySet[activeSet.id] ?? []}
               arrangement={arrangementsBySet[activeSet.id]}
@@ -832,6 +847,14 @@ export function ViewerSettings({
  *  the set, never written back to it. `null` when the song has no chords. */
 type ChordViewConfig = { writtenKey: string; key: string; display: "letters" | "numbers" };
 
+function liveMark(live: boolean) {
+  return live ? { "data-live": "true", "aria-current": "true" as const } : {};
+}
+
+function liveClass(live: boolean) {
+  return live ? "-ml-3 border-l-[3px] border-current pl-[9px]" : "";
+}
+
 function SetContent({
   set,
   hiddenKeys,
@@ -840,7 +863,11 @@ function SetContent({
   showChords,
   chordConfig,
   serifFont,
+  liveSlideId = null,
+  liveSlideOcc = 0,
 }: {
+  liveSlideId?: string | null;
+  liveSlideOcc?: number;
   set: PhoneSet;
   hiddenKeys: string[];
   arrangement?: string[];
@@ -889,7 +916,11 @@ function SetContent({
       return (
         <div className="space-y-6 px-4 py-6">
           {groups.map((group, i) => (
-            <div key={i} className="space-y-3">
+            <div
+              key={i}
+              {...liveMark(group.run.some((sl) => !!liveSlideId && sl.id === liveSlideId))}
+              className={`space-y-3 ${liveClass(group.run.some((sl) => !!liveSlideId && sl.id === liveSlideId))}`}
+            >
               {passageByVersion(group.run, set.versions!).map((p) => (
                 <div key={p.version} className="space-y-1">
                   {p.ref && <p className={refClass}>{p.ref}</p>}
@@ -905,7 +936,11 @@ function SetContent({
     return (
       <div className="space-y-6 px-4 py-6">
         {groups.map((group, i) => (
-          <div key={i} className="space-y-1">
+          <div
+            key={i}
+            {...liveMark(group.run.some((sl) => !!liveSlideId && sl.id === liveSlideId))}
+            className={`space-y-1 ${liveClass(group.run.some((sl) => !!liveSlideId && sl.id === liveSlideId))}`}
+          >
             {group.section && (
               <p
                 className={`text-xs uppercase tracking-widest ${isDark ? "opacity-40" : "opacity-50"}`}
@@ -932,10 +967,12 @@ function SetContent({
       lines: string[];
       roles: (Role | null)[];
       langs: (string | undefined)[];
+      ids: string[];
     }[] = [];
     if (arranged.length > 0) {
       for (const e of arranged) {
         groups.push({
+          ids: e.group.items.flatMap(({ slide }) => (slide.id ? [slide.id] : [])),
           section: e.group.section ?? undefined,
           lines: e.group.items.flatMap(({ slide }) => slide.lines ?? []),
           roles: e.group.items.flatMap(({ slide }) => rolesOf(slide)),
@@ -952,8 +989,10 @@ function SetContent({
         last.lines.push(...(slide.lines ?? []));
         last.roles.push(...rolesOf(slide));
         last.langs.push(...langsOf(slide));
+        if (slide.id) last.ids.push(slide.id);
       } else {
         groups.push({
+          ids: slide.id ? [slide.id] : [],
           section: slide.section,
           lines: [...(slide.lines ?? [])],
           roles: rolesOf(slide),
@@ -964,11 +1003,16 @@ function SetContent({
     // A song with no chords shouldn't get the wider chord-row spacing just
     // because the viewer has chords switched on.
     const showChordsHere = showChords && phoneSetHasChords(set);
+    const holding = liveSlideId
+      ? groups.flatMap((g, i) => (g.ids.includes(liveSlideId) ? [i] : []))
+      : [];
+    const liveGroup = holding.length ? (holding[liveSlideOcc] ?? holding[0]) : -1;
     return (
       <div className="space-y-6 px-4 py-6">
         {groups.map((group, i) => (
           <SlideBlock
             key={i}
+            live={i === liveGroup}
             section={group.section}
             lines={group.lines}
             roles={group.roles}
@@ -1206,7 +1250,9 @@ function SlideBlock({
   isDark,
   chordConfig,
   showChords,
+  live = false,
 }: {
+  live?: boolean;
   section: string | undefined;
   lines: string[];
   roles?: (Role | null)[];
@@ -1222,7 +1268,10 @@ function SlideBlock({
     ? { key: chordConfig.key, display: chordConfig.display }
     : undefined;
   return (
-    <div className={showChords ? "space-y-2" : "space-y-1"}>
+    <div
+      {...liveMark(live)}
+      className={`${showChords ? "space-y-2" : "space-y-1"} ${liveClass(live)}`}
+    >
       {section?.trim() && (
         <p className={`text-xs uppercase tracking-widest ${mutedClass}`}>{section}</p>
       )}

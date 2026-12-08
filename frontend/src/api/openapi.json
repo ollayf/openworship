@@ -1835,6 +1835,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ControlIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1959,6 +1976,202 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/join/{code}": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Join",
+        "operationId": "join_api_live_join__code__get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/{live_id}/beat": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Beat",
+        "operationId": "beat_api_live__live_id__beat_post",
+        "parameters": [
+          {
+            "name": "live_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Live Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeatIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/{live_id}/control": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Control",
+        "operationId": "control_api_live__live_id__control_post",
+        "parameters": [
+          {
+            "name": "live_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Live Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControlIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2282,6 +2495,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FollowView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/live/{code}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Session",
+        "operationId": "session_api_public_live__code__get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
                 }
               }
             }
@@ -3814,6 +4069,21 @@
         ],
         "title": "AgentKeyOut"
       },
+      "BeatIn": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Device"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device"
+        ],
+        "title": "BeatIn"
+      },
       "Body_upload_api_workspaces__workspace_id__media_post": {
         "properties": {
           "file": {
@@ -3876,6 +4146,35 @@
           "youversion"
         ],
         "title": "ClientConfig"
+      },
+      "ControlIn": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Device"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "computer",
+              "phone"
+            ],
+            "title": "Slot"
+          },
+          "take": {
+            "type": "boolean",
+            "title": "Take",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "slot"
+        ],
+        "title": "ControlIn"
       },
       "EntryIn": {
         "properties": {
@@ -4517,6 +4816,37 @@
         ],
         "title": "ItemSave"
       },
+      "JoinOut": {
+        "properties": {
+          "live_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Live Id"
+          },
+          "set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Set Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "may_control": {
+            "type": "boolean",
+            "title": "May Control"
+          }
+        },
+        "type": "object",
+        "required": [
+          "live_id",
+          "set_id",
+          "workspace_id",
+          "may_control"
+        ],
+        "title": "JoinOut"
+      },
       "ListenIn": {
         "properties": {
           "topic": {
@@ -4569,6 +4899,14 @@
             "type": "string",
             "title": "Screen Url"
           },
+          "join_code": {
+            "type": "string",
+            "title": "Join Code"
+          },
+          "join_url": {
+            "type": "string",
+            "title": "Join Url"
+          },
           "state": {
             "$ref": "#/components/schemas/LiveState"
           },
@@ -4608,6 +4946,44 @@
               }
             ],
             "title": "Screens"
+          },
+          "held": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "computer",
+                "phone"
+              ]
+            },
+            "type": "array",
+            "title": "Held"
+          },
+          "control": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "ask",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
           }
         },
         "type": "object",
@@ -4618,6 +4994,8 @@
           "operator_id",
           "screen_code",
           "screen_url",
+          "join_code",
+          "join_url",
           "state",
           "seq",
           "started_at",
@@ -4745,6 +5123,10 @@
             "type": "string",
             "title": "Screen Url"
           },
+          "join_url": {
+            "type": "string",
+            "title": "Join Url"
+          },
           "started_at": {
             "type": "string",
             "format": "date-time",
@@ -4768,6 +5150,7 @@
           "id",
           "screen_code",
           "screen_url",
+          "join_url",
           "started_at",
           "operator_id"
         ],
@@ -5139,6 +5522,28 @@
         ],
         "title": "ScreenView"
       },
+      "SessionView": {
+        "properties": {
+          "set": {
+            "$ref": "#/components/schemas/PublicSet"
+          },
+          "live": {
+            "$ref": "#/components/schemas/PublicLive"
+          },
+          "channel": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Channel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "set",
+          "live",
+          "channel"
+        ],
+        "title": "SessionView"
+      },
       "SetCreate": {
         "properties": {
           "id": {
@@ -5500,6 +5905,19 @@
           },
           "state": {
             "$ref": "#/components/schemas/LiveState"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
           }
         },
         "type": "object",

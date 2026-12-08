@@ -70,6 +70,14 @@ import { useNativeApp } from "@/hooks/use-native-app";
 import { useNoAccount } from "@/lib/no-account";
 import { useIsSignedIn } from "@/lib/authStore";
 import { useRemote } from "@/lib/remote-client";
+import { useControl } from "@/lib/live-control";
+import { SESSION_ENDED, VISITOR_LINE } from "@/lib/live-words";
+import {
+  EndSessionButton,
+  OfflineNote,
+  TakeControlDialog,
+  WatchView,
+} from "@/components/LiveControl";
 import {
   centredIndex,
   gatheringRun,
@@ -118,6 +126,8 @@ export function PhonePresent() {
   const g = liveId ? gatherings[liveId] : null;
   const status = useRemote((s) => s.status);
   const remoteGathering = useRemote((s) => s.gatheringId);
+  const chosen = useRemote((s) => s.target);
+  const ended = useControl((s) => s.role === "ended");
   const isSignedIn = useIsSignedIn();
   const nativeApp = useNativeApp() !== null;
   const noAccount = useNoAccount() && !isSignedIn;
@@ -125,17 +135,9 @@ export function PhonePresent() {
   // Without an account (the app) there's one gathering, presented from this
   // device with no going live.
   const ownId = noAccount ? (gatheringOrder.find((id) => gatherings[id]) ?? null) : null;
-  const targetId = liveId ?? ownId;
-  const choices = presentChoices({ nativeApp, signedIn: isSignedIn, live: !!liveId });
-
-  useEffect(() => {
-    if (status === "idle" || status === "denied") return;
-    if (!liveId) {
-      useRemote.getState().stop();
-      return;
-    }
-    if (liveId !== remoteGathering) useRemote.getState().start(liveId);
-  }, [status, liveId, remoteGathering]);
+  const targetId =
+    remoteGathering ?? (chosen && gatherings[chosen] ? chosen : null) ?? liveId ?? ownId;
+  const choices = presentChoices({ nativeApp, signedIn: isSignedIn });
 
   useWakeLock(status !== "idle" || !!localId);
   const loaded = useLibrary((s) => s.libraryLoaded);
@@ -147,7 +149,7 @@ export function PhonePresent() {
   if (!targetId) return <Navigate to="/" search={{ tab: "gatherings" }} replace />;
 
   if (status === "idle" || status === "denied") {
-    const startRemote = () => liveId && useRemote.getState().start(liveId);
+    const startRemote = () => targetId && useRemote.getState().start(targetId);
     const startPresent = () => useLocalPresent.getState().start(targetId);
     // The browser: Remote alone (no way to reach a TV from here), its words
     // travelling around it as in the app.
@@ -156,18 +158,24 @@ export function PhonePresent() {
         <PhoneScreen tab="present">
           <div className="flex h-full flex-col px-6 pb-6 pt-[calc(env(safe-area-inset-top,0px)+1.25rem)]">
             <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-              <PresentCircle
-                label="Remote"
-                arcText="Control another device's screen"
-                disabled={!liveId}
-                onClick={startRemote}
-                className="w-[min(92cqw,80cqh)]"
-              />
+              {choices.remote ? (
+                <PresentCircle
+                  label="Remote"
+                  arcText="Control another device's screen"
+                  disabled={!targetId}
+                  onClick={startRemote}
+                  className="w-[min(92cqw,80cqh)]"
+                />
+              ) : (
+                <p className="text-center text-base leading-snug">{VISITOR_LINE}</p>
+              )}
             </div>
             <p className={NOTE}>
               {status === "denied"
                 ? "Couldn't connect as the remote. Sign in again, then tap Remote."
-                : REMOTE_NOTE}
+                : ended
+                  ? SESSION_ENDED
+                  : REMOTE_NOTE}
             </p>
           </div>
         </PhoneScreen>
@@ -190,7 +198,7 @@ export function PhonePresent() {
                 <PresentCircle
                   label="Remote"
                   arcText="Control another device's screen"
-                  disabled={!liveId}
+                  disabled={!targetId}
                   onClick={startRemote}
                   offset
                   className="absolute bottom-0 left-0 w-[min(84cqw,54cqh)]"
@@ -210,12 +218,13 @@ export function PhonePresent() {
           {status === "denied" && (
             <p className={NOTE}>Couldn't connect as the remote. Sign in again, then tap Remote.</p>
           )}
+          {status !== "denied" && ended && <p className={NOTE}>{SESSION_ENDED}</p>}
         </div>
       </PhoneScreen>
     );
   }
 
-  return <RemoteView gatheringId={liveId ?? targetId} />;
+  return <RemoteView gatheringId={targetId} />;
 }
 
 /** A big filled circle with its word in the middle and a line of small mono
@@ -444,6 +453,23 @@ function LocalPresent({ gatheringId }: { gatheringId: string }) {
 
 function RemoteView({ gatheringId }: { gatheringId: string }) {
   const status = useRemote((s) => s.status);
+  const role = useControl((s) => s.role);
+  if (role === "ask" || role === "watch" || role === "lost") {
+    return (
+      <PhoneScreen
+        header={
+          <PhoneBackHeader
+            back="/"
+            title={<GatheringTitle gatheringId={gatheringId} />}
+            actions={<DisconnectButton />}
+          />
+        }
+      >
+        <WatchView phone />
+        <TakeControlDialog />
+      </PhoneScreen>
+    );
+  }
   // The last screen closing goes back to the link page.
   const showControls = status === "connected";
   // Connected: back to Gatherings (the remote stays connected), the
@@ -453,7 +479,7 @@ function RemoteView({ gatheringId }: { gatheringId: string }) {
     <PhoneBackHeader
       back="/"
       title={<GatheringTitle gatheringId={gatheringId} />}
-      actions={<DisconnectButton />}
+      actions={<EndSessionButton compact />}
     />
   ) : undefined;
 
@@ -541,13 +567,14 @@ function ScreenLink() {
 
 /** Disconnect: beside the gathering's name once connected. Asks first, like
  *  End Session. (Before a screen connects, the link page has Cancel.) */
-function DisconnectButton() {
+function DisconnectButton({ wide = false }: { wide?: boolean }) {
   return (
     <ConfirmPill
       label="Disconnect"
       title="Disconnect the remote?"
-      body="The screen goes black until a remote connects again. The set stays live."
+      body="This phone stops controlling. The session keeps running until it is ended."
       onConfirm={() => useRemote.getState().stop()}
+      wide={wide}
     />
   );
 }
@@ -635,10 +662,11 @@ function Deck({ gatheringId }: { gatheringId: string }) {
   );
   const live = useLive();
   const liveAt = runIndex(run, live);
+  const online = useControl((s) => s.online);
   // Every live change from the remote is the firm tap (his pick: the remote
   // is the most clicky; Previous feels the same as Next).
   const go = (p: RunPos | null) => {
-    if (!p) return;
+    if (!p || !online) return;
     haptic("firm");
     live.go(p.setId, p.slideId, p.occ);
   };
@@ -646,7 +674,7 @@ function Deck({ gatheringId }: { gatheringId: string }) {
   return (
     <>
       <MediaAutoAdvance />
-      <Controls setIds={setIds} run={run} liveAt={liveAt} go={go} />
+      <Controls setIds={setIds} run={run} liveAt={liveAt} go={go} offline={!online} />
     </>
   );
 }
@@ -655,9 +683,9 @@ function StatusLine() {
   const reconnecting = useRemote((s) => s.reconnecting);
   // Space kept, so the controls never jump when it appears.
   return (
-    <p className="mono h-4 text-center text-[10px] uppercase tracking-wider text-[var(--brand-red)]">
-      {reconnecting ? "Reconnecting" : ""}
-    </p>
+    <div className="flex min-h-5 items-center justify-center px-4">
+      {reconnecting ? <OfflineNote phone /> : null}
+    </div>
   );
 }
 
@@ -788,11 +816,13 @@ function Controls({
   run,
   liveAt,
   go,
+  offline = false,
 }: {
   setIds: string[];
   run: RunPos[];
   liveAt: number;
   go: (p: RunPos | null) => void;
+  offline?: boolean;
 }) {
   const sets = useLibrary((s) => s.sets ?? NO_SETS);
   const live = useLive();
@@ -941,7 +971,10 @@ function Controls({
     // The screen's whole height: the slides stay on top; under them the
     // Controls / Settings tabs (one always open). Controls sits at the foot,
     // in thumb reach; Settings scrolls.
-    <div className="flex h-full flex-col overflow-x-hidden pt-1">
+    <div
+      aria-disabled={offline || undefined}
+      className={`flex h-full flex-col overflow-x-hidden pt-1 ${offline ? "[&>*:not(:first-child)]:pointer-events-none [&>*:not(:first-child)]:opacity-40 [&>*:not(:first-child)]:grayscale" : ""}`}
+    >
       <StatusLine />
       {run.length === 0 ? (
         <p className="mono px-6 py-16 text-center text-xs uppercase tracking-wider text-muted-foreground">
@@ -1322,6 +1355,9 @@ function RemoteSettings({ set }: { set: PhytoSet | undefined }) {
       )}
 
       <PhoneBackgroundControls />
+      <div className="pb-6">
+        <DisconnectButton wide />
+      </div>
     </div>
   );
 }

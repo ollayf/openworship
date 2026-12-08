@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
     listen_grant_hours: int = 12
     screen_connected_seconds: int = 45
+    control_fresh_seconds: int = 30
     supabase_bucket: str = "media"
     public_origin: str = "http://localhost:5173"
     workspace_media_quota_bytes: int = 200 * 1024 * 1024

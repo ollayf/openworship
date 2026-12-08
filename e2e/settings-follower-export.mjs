@@ -45,6 +45,13 @@ await A.page.reload({ waitUntil: "networkidle" });
 check((await fadeShown(A.page)) === "0.3", "the slide fade is kept after a reload");
 const fadeOther = await signedInPage(browser, ada);
 await fadeOther.page.goto(`${base}/present?gathering=${set.id}`, { waitUntil: "networkidle" });
+const askedOther = fadeOther.page.getByRole("alertdialog").getByRole("button", { name: "Take control", exact: true });
+await askedOther.waitFor({ timeout: 15000 });
+check(
+  (await fadeOther.page.getByRole("alertdialog").innerText()).includes("This Set is being presented from another computer."),
+  "a second computer opening Present on a Set that is being presented is asked first",
+);
+await askedOther.click();
 await fadeOther.page.waitForFunction(() => localStorage.getItem("fade-ms-v1") === "300", null, { timeout: 15000 }).catch(() => {});
 check((await fadeShown(fadeOther.page)) === "0.3", "another device opens with the saved slide fade");
 await fadeOther.ctx.close();
