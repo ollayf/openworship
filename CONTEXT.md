@@ -60,17 +60,17 @@ _Avoid_: Presenter, host, controller, remote
 A display that shows the current **Slide** of a **Live session** and controls nothing.
 _Avoid_: Output, viewer, projector, room
 
-**Screen link**:
+**Projection link**:
 The address a **Screen** opens to follow one **Live session**; it stops working when that session ends.
-_Avoid_: Share link, share token, slug
+_Avoid_: Screen link, presenter link, share link, share token, slug
 
 **Follower**:
-A person viewing a whole **Set** on their own device, without an account and without control.
+A person reading the whole **Set** of a **Live session** on their own device, without an account and without control.
 _Avoid_: Viewer, guest, phone view, musician
 
-**Set link**:
-The address a **Follower** opens to read one **Set**; it works until someone switches it off.
-_Avoid_: Share link, share token, public link
+**Sheet link**:
+The address a **Follower** opens to read the **Set** of one **Live session**, with chords; it stops working when that session ends.
+_Avoid_: Set link, share link, share token, public link
 
 ### Agents
 
@@ -105,15 +105,15 @@ _Avoid_: Live (that word belongs to **Live session**), production site
 - An **Item** contains one or more **Slides** in order
 - The same **Item** may appear in many **Sets**; a change to the **Item** appears in every **Set** that uses it
 - Choices that apply to one occasion only belong to the **Item's** place in that **Set**, not to the **Item**
-- A **Live session** presents exactly one **Set** and has exactly one **Screen link**
+- A **Live session** presents exactly one **Set** and has exactly one **Projection link** and one **Sheet link**
 - Presenting a **Set** while signed in and online starts its **Live session**, or carries on the one already running; presenting signed out or offline shows it on this computer only
 - At most one computer and one phone control a **Live session** at a time, each an **Operator**; a tablet counts as a phone, and the latest change from either is the current **Slide**
 - Leaving Present does not end a **Live session**
 - A **Live session** ends when an **Operator** ends it, or by itself after six hours without a change of **Slide**
-- Each **Live session** gets a new **Screen link**; any number of **Screens** may use it
-- A **Set** has at most one **Set link**, which is off until a **Member** switches it on
-- A **Follower** sees the whole **Set** and, while it has a **Live session**, which **Slide** is current; a **Screen** sees only the current **Slide**
-- Nothing reached through a **Screen link** or a **Set link** can change anything
+- Each **Live session** gets a new **Projection link** and a new **Sheet link** when it starts; both stop working when it ends, and nobody switches them on or off
+- Any number of **Screens** and **Followers** may use them; a **Set** that is not being presented has no links
+- A **Follower** sees the whole **Set** and which **Slide** is current; a **Screen** sees only the current **Slide**
+- Nothing reached through a **Projection link** or a **Sheet link** can change anything
 - Every **Set** and every **Item** belongs to exactly one **Workspace**; a **Workspace's** **Items** are its **Catalogue**
 - A person has exactly one **Personal workspace** and may be a **Member** of many **Groups**
 - A **Group** has exactly one **Owner**, any number of **Admins**, and every **Member** may edit, delete and present its content
