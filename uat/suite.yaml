@@ -204,7 +204,6 @@ pages:
       - frontend/src/lib/*pin*.ts
       - frontend/src/lib/*sheet*.ts
       - frontend/src/lib/*link*.ts
-      - frontend/src/hooks/use-set-link.ts
       - frontend/src/hooks/use-set-audience.ts
       - frontend/src/hooks/use-*link*.ts
       - frontend/src/hooks/use-follower-*.ts
@@ -215,7 +214,6 @@ pages:
     covers:
       - frontend/src/components/phone/**
       - frontend/src/components/PhoneViewer.tsx
-      - frontend/src/components/GatheringPhonePreview.tsx
       - frontend/src/components/TapRange.tsx
       - frontend/src/hooks/use-phone-*.ts
       - frontend/src/hooks/use-mobile.tsx
