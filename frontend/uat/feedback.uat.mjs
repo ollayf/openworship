@@ -1,9 +1,10 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 test("feedback", async ({ page, uat }) => {
   const message = `UAT feedback ${Date.now().toString(36)}: thank you for this app.`;
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Open Feedback and send a short message",

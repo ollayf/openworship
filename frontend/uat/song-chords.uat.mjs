@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -54,7 +55,7 @@ test("song-chords", async ({ page, uat }) => {
   const title = `UAT Chords ${stamp()}`;
   const e = editor(page);
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Click New beside the Catalogue, then New Song, and type a title and two lines with no chords",
@@ -128,7 +129,7 @@ test("song-chords~no-chords-notice", async ({ browser, uat }) => {
   try {
     const fresh = await context.newPage();
     const e = editor(fresh);
-    await uat.signIn(0, fresh);
+    await signIn(uat, 0, fresh);
     await uat.open("/", fresh);
     await expect
       .poll(() => fresh.evaluate(() => localStorage.getItem("no-chords-notice-v1")))
@@ -200,7 +201,7 @@ test("song-chords~search-song-chords", async ({ page, uat }) => {
   const e = editor(page);
   const result = page.getByRole("button", { name: "10,000 Reasons Jonas Myrin, Matt Redman" });
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     'Click New beside the Catalogue, then New Song, search for "10,000 Reasons" in the song search, and pick the result by Jonas Myrin and Matt Redman',

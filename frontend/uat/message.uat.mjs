@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 test("message", async ({ page, uat }) => {
   const slides = page.locator('div[style*="aspect-ratio: 1920 / 1080"]');
@@ -16,7 +17,7 @@ test("message", async ({ page, uat }) => {
     await page.keyboard.type(text);
   };
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Click New beside the Catalogue, then New Scripture",

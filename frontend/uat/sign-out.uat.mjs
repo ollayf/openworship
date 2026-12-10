@@ -1,9 +1,10 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 test("sign-out", async ({ page, uat }) => {
   await uat.open("/login");
   await uat.act("Sign in, then sign out", page.locator("body"), async () => {
-    await uat.signIn();
+    await signIn(uat);
     await uat.open("/");
     await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
     await page

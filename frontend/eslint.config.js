@@ -47,5 +47,19 @@ export default tseslint.config(
       "react-refresh/only-export-components": "off",
     },
   },
+  {
+    files: ["uat/**/*.uat.mjs"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.object.name='uat'][callee.property.name=/^(signIn|newPerson)$/]",
+          message:
+            "Use signIn(uat) or newPerson(uat) from ./sign-in.mjs: they wait until the sign-in has finished and for saves before a page is left.",
+        },
+      ],
+    },
+  },
   eslintPluginPrettier,
 );

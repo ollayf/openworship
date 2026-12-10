@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -101,7 +102,7 @@ test("song-tools", async ({ page, uat }) => {
       .filter((l) => !/^\s*[A-G][#b]?\S*(\s+[A-G][#b]?\S*)*\s*$/.test(l));
   let tableLines = [];
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Open a song with four lines in one section (make one when there is none), and type a chord in round brackets just before a word, such as (G)Morning",
@@ -218,7 +219,7 @@ test("song-tools~call-and-response", async ({ page, uat }) => {
       .getByText(text, { exact: true })
       .evaluate((el) => Number(getComputedStyle(el).fontWeight));
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Open a new song and turn on call and response, then give two lines different roles",
@@ -251,7 +252,7 @@ test("song-tools~multi-language", async ({ page, uat }) => {
   const english = `Amazing grace how sweet the sound ${stamp()}`;
   const spanish = "Sublime gracia del Señor";
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Open a new song, add a second language, and type a line in it under the first",
@@ -285,7 +286,7 @@ test("song-tools~pasted-lyrics-divided", async ({ page, uat }) => {
   const id = stamp();
   const pasted = [`Line one ${id}`, "Line two", "Line three", "Line four"];
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Click New beside the Catalogue, then New Song, and press Fewer or More lines per slide until it reads 2",

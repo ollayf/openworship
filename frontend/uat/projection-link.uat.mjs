@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const photo = new URL("../../e2e/photo.png", import.meta.url).pathname;
@@ -128,7 +129,7 @@ test("projection-link", async ({ page, uat, browser }, testInfo) => {
   let link = "";
   let ctx = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Present a set holding a song and a media item with a picture (made first from e2e/photo.png when there is none), open Share and copy the Projection link",
       page.locator("body"),
@@ -224,7 +225,7 @@ test("projection-link~screen-address", async ({ page, uat, browser }, testInfo) 
   let link = "";
   let ctx = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Present a set with one song (made first when there is none), click its first slide, open Share and copy the Projection link",
       page.locator("body"),

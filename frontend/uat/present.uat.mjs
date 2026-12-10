@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 async function makeSong(page, uat, title, lyrics) {
   await uat.open("/");
@@ -65,7 +66,7 @@ async function endSession(page) {
 }
 
 test("present", async ({ page, uat }) => {
-  await uat.signIn();
+  await signIn(uat);
   await uat.act(
     "Make two new songs of at least two slides each for this Case and a new set holding both, so neither song is on the output already; then on Home click Present on that set",
     page.locator("body"),
@@ -150,7 +151,7 @@ test("present", async ({ page, uat }) => {
 });
 
 test("present~arrows-cross-items", async ({ page, uat }) => {
-  await uat.signIn();
+  await signIn(uat);
   const presentLink = await presentTwoSongs(page, uat);
   await uat.act(
     "Present a set with two songs of at least two slides each (made first when there is none), and click the first song's last slide",

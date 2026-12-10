@@ -46,7 +46,7 @@ export const api = async (method, path, token, body) => {
   return t ? JSON.parse(t) : null;
 };
 
-async function supabaseAccount(email, name) {
+async function createSupabaseAccount(email, name) {
   mustWrite(target, "creating an account");
   const created = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
     method: "POST",
@@ -65,6 +65,10 @@ async function supabaseAccount(email, name) {
   } else if (created.status !== 422) {
     throw new Error(`creating ${email}: ${created.status} ${await created.text()}`);
   }
+}
+
+async function supabaseAccount(email, name) {
+  await createSupabaseAccount(email, name);
   const session = await sessionFor(email);
   if (!session) throw new Error(`signing in ${email} failed`);
   return session;
@@ -72,7 +76,7 @@ async function supabaseAccount(email, name) {
 
 export async function ensureAccount(email, name = "") {
   mustWrite(target, "creating an account");
-  if (supabaseMode) await supabaseAccount(email, name);
+  if (supabaseMode) await createSupabaseAccount(email, name);
 }
 
 export async function person(email, name) {

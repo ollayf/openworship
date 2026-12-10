@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn, newPerson } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const photo = new URL("../../e2e/photo.png", import.meta.url).pathname;
@@ -106,7 +107,7 @@ test("groups", async ({ page, uat }) => {
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: "Hand over" }) });
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.open("/");
     await uat.act(
       "As person 1, create a Group and copy its invite link (when person 1 is already in 3 Groups, the most allowed, first delete a Group of theirs that an earlier test made)",
@@ -139,7 +140,7 @@ test("groups", async ({ page, uat }) => {
       "As person 2, open the invite link and join",
       page.getByRole("dialog", { name: "Invite people" }),
       async () => {
-        other = await uat.newPerson(1);
+        other = await newPerson(uat, 1);
         await other.goto(link);
         await expect(other.getByRole("heading", { level: 1, name: `Join ${group}` })).toBeVisible();
         await other.getByRole("button", { name: "Join", exact: true }).click();

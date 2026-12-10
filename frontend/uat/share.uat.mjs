@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const DESKTOP = { width: 1440, height: 900 };
@@ -151,7 +152,7 @@ test("share", async ({ page, uat, browser }, testInfo) => {
   let screen = null;
   let sheet = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     present = await makeSetWithSong(page, uat, song);
     await uat.open("/");
     const card = cardOf(main.locator(`a[href="${present}"]`));
@@ -302,7 +303,7 @@ test("share~same-links-after-leaving", async ({ page, uat }) => {
   const banner = page.getByRole("banner");
   let first = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     const present = await makeSetWithSong(page, uat, song);
     await uat.open("/");
     await uat.act(
@@ -365,9 +366,9 @@ test("share~phone-share", async ({ page, uat, browser }, testInfo) => {
     const d = await signedOutPage(browser, testInfo, DESKTOP);
     contexts.push(d.ctx);
     desk = d.page;
-    await uat.signIn(0, desk);
+    await signIn(uat, 0, desk);
     present = await makeSetWithSong(desk, uat, song);
-    await uat.signIn();
+    await signIn(uat);
 
     const titleLink = page.locator(`a[href="${present}"]`).first();
     const row = titleLink.locator("xpath=ancestor::div[.//button[normalize-space()='Present']][1]");

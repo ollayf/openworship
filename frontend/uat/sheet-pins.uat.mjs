@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -39,7 +40,7 @@ async function atComputerSize(browser, uat, testInfo) {
     viewport: { width: 1440, height: 900 },
   });
   const page = await ctx.newPage();
-  await uat.signIn(0, page);
+  await signIn(uat, 0, page);
   return { ctx, page };
 }
 
@@ -538,7 +539,7 @@ test("sheet-pins~not-in-present", async ({ page, uat }) => {
   const main = page.getByRole("main");
   const toggle = page.getByRole("switch", { name: "Toggle mobile preview" });
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Present a set holding a song with labelled sections (made first when there is none) and switch on the mobile preview in Present's top bar",
       page.locator("body"),
