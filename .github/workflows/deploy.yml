@@ -33,6 +33,15 @@ jobs:
         run: |
           uv sync --locked
           uv run python scripts/migrate.py "$OW_DATABASE_URL"
+      - name: Run the backend in this environment's region
+        if: vars.VERCEL_REGION != ''
+        env:
+          REGION: ${{ vars.VERCEL_REGION }}
+        run: |
+          [[ "$REGION" =~ ^[a-z]{3}[0-9]$ ]] || { echo "VERCEL_REGION is not a Vercel region"; exit 1; }
+          jq --arg r "$REGION" '.regions = [$r]' vercel.json > vercel.json.new
+          mv vercel.json.new vercel.json
+          echo "Backend region: $REGION"
       - run: npm install --global vercel@latest
       - run: vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
       - run: vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
