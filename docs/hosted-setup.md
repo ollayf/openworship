@@ -361,7 +361,7 @@ CRON_SECRET=<leave this line out: step 6 makes it and saves it here>
 | Line | What it is for |
 | --- | --- |
 | `OW_MODE` | `supabase` switches the backend from the local stand-ins to Supabase |
-| `OW_PUBLIC_ORIGIN` | The app's address, used in share links and to check where requests come from |
+| `OW_PUBLIC_ORIGIN` | The app's address, used in the Sheet link and the Projection link and to check where requests come from |
 | `VITE_SITE_URL` | The same address, built into the web app for page titles and link previews |
 | `VERCEL_REGION` | Where the backend runs, next to the database. Without it the deploy uses `vercel.json`'s `hnd1` (Tokyo), far from a Singapore database |
 | `CRON_SECRET` | Lets only Vercel's nightly job call the cleanup. This file is the only copy |

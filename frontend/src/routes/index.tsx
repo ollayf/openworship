@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { usePreloadPresenting } from "@/hooks/use-preload-presenting";
-import { liveLinkUrl } from "@/lib/share-origin";
 import { useLibrary } from "@/lib/store";
 import { signOut } from "@/lib/auth";
 import { useAuthStore, useIsSignedIn, useUserEmail } from "@/lib/authStore";
@@ -9,7 +8,6 @@ import { WorkspaceSettingsRows } from "@/components/WorkspaceSettingsRows";
 import { fetchWorkspaceSettings, saveWorkspaceSettings } from "@/lib/workspace-settings";
 import { APP_NAME, SITE_URL } from "@/lib/appConfig";
 import { isLiveNow } from "@/lib/live-session";
-import { useSetLink } from "@/hooks/use-set-link";
 import { rankBySearch, setMatchesSearch } from "@/lib/set-search";
 import {
   AlertDialog,
@@ -63,7 +61,6 @@ import { isIpadBrowser, isNativeApp } from "@/lib/native-app";
 import { parsePhoneTab, phoneHomeTab, PHONE_UI, type PhoneTab } from "@/lib/phone-layout";
 import { HOME_SEO_TITLE, homeTitle } from "@/lib/home-title";
 import { FirstTimeLanding } from "@/components/FirstTimeLanding";
-import { ShareGatheringDialog } from "@/components/ShareGatheringDialog";
 import { ExportGatheringButton } from "@/components/ExportGatheringButton";
 import { ShareSetDialog } from "@/components/ShareSetDialog";
 import { createGroup } from "@/lib/workspaces";
@@ -575,21 +572,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
   // Only one gathering card can be in edit mode at a time.
   const [editingGatheringId, setEditingGatheringId] = useState<string | null>(null);
 
-  // The Share control now lives beside the section title (one gathering per
-  // workspace), targeting the primary gathering — the live one leads, else the
-  // most recent. `gatheringDisplayOrder` is already workspace-scoped.
-  const [showGatheringShare, setShowGatheringShare] = useState(false);
-  const primaryGathering = gatheringDisplayOrder.length
-    ? gatherings[gatheringDisplayOrder[0]]
-    : null;
-  // The persistent per-account/per-group share URL. Re-read when the dialog
-  // opens and switched on only by its Turn on link button; falls back to the gathering's own token if the account slug
-  // can't be reached (signed out, or the migration isn't applied yet).
-  const primaryShare = useSetLink({
-    gatheringId: primaryGathering?.id ?? null,
-    enabled: showGatheringShare,
-  });
-
   // Switching workspace resets the home view: search, filter, edit modes.
   // This also runs when the page opens, so it's where a gathering left in edit
   // mode (its pencil opened one of its sets) comes back in edit mode; a
@@ -843,17 +825,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-4xl md:text-5xl">Sets</h2>
               <div className="flex items-center gap-2 pl-[80px]">
-                {isSignedIn && primaryGathering && (
-                  <button
-                    type="button"
-                    onClick={() => setShowGatheringShare(true)}
-                    className="pill flex h-10 w-10 items-center justify-center transition hover:bg-foreground hover:text-background"
-                    title="Share set"
-                    aria-label="Share set"
-                  >
-                    <Share2 className="h-4 w-4" />
-                  </button>
-                )}
                 <button
                   onClick={createNewGathering}
                   className="pill mono uppercase flex items-center gap-2 bg-foreground px-4 py-1.5 text-xs tracking-wider text-background transition hover:opacity-90"
@@ -885,7 +856,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
                       name={p.name}
                       setIds={p.setIds}
                       isLive={p.is_live === null ? null : isLiveNow(p)}
-                      shareToken={p.share_token}
                       allSets={Object.values(sets)}
                       onRename={(name) => renameGathering(pid, name)}
                       onDelete={() => deleteGathering(pid)}
@@ -907,23 +877,6 @@ function Library({ signInOnly = false }: { signInOnly?: boolean } = {}) {
               </div>
             )}
           </section>
-
-          {/* Section-level share for the primary gathering (button sits by the
-              "Gatherings" title). */}
-          {primaryGathering && (
-            <ShareGatheringDialog
-              open={showGatheringShare}
-              onOpenChange={setShowGatheringShare}
-              gatheringId={primaryGathering.id}
-              shareUrl={primaryShare.slug ? liveLinkUrl(primaryShare.slug) : ""}
-              gatheringName={primaryGathering.name}
-              isLive={primaryGathering.is_live === null ? null : isLiveNow(primaryGathering)}
-              screenUrl={primaryShare.screenUrl}
-              onTurnOn={primaryShare.turnOn}
-              onTurnOff={primaryShare.turnOff}
-              onRenew={primaryShare.renew}
-            />
-          )}
 
           {/* Catalogue */}
           <section>
@@ -1704,7 +1657,6 @@ function GatheringCard({
   onReorder,
   gatheringId,
   isLive,
-  shareToken,
   groupId,
   className = "",
   editMode,
@@ -1717,7 +1669,6 @@ function GatheringCard({
   name: string;
   setIds: string[];
   isLive: boolean | null;
-  shareToken: string;
   /** The gathering's workspace: null for personal, else the group id. Selects the
    *  scope whose persistent share URL the go-live hand-out shows. */
   groupId: string | null;

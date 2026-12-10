@@ -127,7 +127,8 @@ function RootComponent() {
   useEffect(() => {
     registerAppServiceWorker();
     const first = firstPathname.current;
-    const tv = first === "/output" || first.startsWith("/screen/");
+    const tv =
+      first === "/output" || first.startsWith("/screen/") || first.startsWith("/projection/");
     let storage: Storage | null = null;
     try {
       storage = window.sessionStorage;

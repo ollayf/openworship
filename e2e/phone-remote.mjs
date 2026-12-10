@@ -19,19 +19,19 @@ const live = await untilText(
   (l) => !!l,
 );
 check(!!live, "the phone layout's Present starts the Live session");
-await untilBody(page, live.screen_code);
+await untilBody(page, live.projection_code);
 await page.screenshot({ path: out + "s8-remote-link.png" });
 const body = (await page.locator("body").innerText()).toLowerCase();
-check(body.includes(live.screen_code.toLowerCase()), "remote shows this session's screen link");
-check((await page.locator("body").innerText()).includes(live.screen_url.split("/screen/")[1]), "the remote's screen link is printed in its own case, so it works typed as shown");
+check(body.includes(live.projection_code.toLowerCase()), "remote shows this session's Projection link");
+check((await page.locator("body").innerText()).includes(live.projection_url.split("/projection/")[1]), "the remote's Projection link is printed in its own case, so it works typed as shown");
 const S = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const screen = await S.newPage();
-await screen.goto(live.screen_url, { waitUntil: "networkidle" });
+await screen.goto(live.projection_url, { waitUntil: "networkidle" });
 await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
 await page.getByText("First slide words").first().waitFor({ timeout: 15000 }).catch(() => {});
 await page.screenshot({ path: out + "s8-remote-controls.png" });
 
-check(!(await page.locator("body").innerText()).toLowerCase().includes(live.screen_code.toLowerCase()), "a screen joining switches the phone to the controls");
+check(!(await page.locator("body").innerText()).toLowerCase().includes(live.projection_code.toLowerCase()), "a screen joining switches the phone to the controls");
 await page.getByText("First slide words").first().click();
 await untilBody(screen, "First slide words");
 check((await screen.locator("body").innerText()).includes("First slide words"), "phone choosing a slide shows it on the screen");

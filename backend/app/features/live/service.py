@@ -16,7 +16,7 @@ from app.errors import conflict, forbidden, not_found
 from app.features.items.models import Item
 from app.features.live.models import ListenerGrant, LiveSession
 from app.features.live.schemas import ControlIn, JoinOut, LiveOut, LiveState, Slot
-from app.features.sets.models import Set, SetEntry, SetLink
+from app.features.sets.models import Set, SetEntry
 from app.features.workspaces.models import User
 from app.models_common import utcnow
 from app.settings import get_settings
@@ -26,8 +26,8 @@ def screen_topic(code: str) -> str:
     return f"screen-{code}"
 
 
-def follow_topic(code: str) -> str:
-    return f"follow-{code}"
+def sheet_topic(code: str) -> str:
+    return f"sheet-{code}"
 
 
 def join_topic(code: str) -> str:
@@ -64,15 +64,17 @@ def out(
     control: str | None = None,
     content: str | None = None,
 ) -> LiveOut:
-    from app.features.sets.service import screen_url
+    from app.features.sets.service import projection_url, sheet_url
 
     return LiveOut(
         id=session.id,
         set_id=session.set_id,
         workspace_id=session.workspace_id,
         operator_id=session.operator_id,
-        screen_code=session.screen_code,
-        screen_url=screen_url(session.screen_code),
+        projection_code=session.projection_code,
+        projection_url=projection_url(session.projection_code),
+        sheet_code=session.sheet_code,
+        sheet_url=sheet_url(session.sheet_code),
         join_code=session.join_code,
         join_url=join_url(session.join_code),
         state=LiveState.model_validate(session.state or {}),
@@ -91,7 +93,7 @@ def out(
 
 
 def _screens(db: Session, session: LiveSession) -> int:
-    topic = screen_topic(session.screen_code)
+    topic = screen_topic(session.projection_code)
     count = getattr(get_live_channel(), "listener_count", None)
     if count:
         return count(topic)
@@ -108,17 +110,11 @@ def _screens(db: Session, session: LiveSession) -> int:
     )
 
 
-def publish_follow(db: Session, set_id: uuid.UUID, event: str, payload: dict[str, Any]) -> None:
-    link = db.get(SetLink, set_id)
-    if link is not None:
-        get_live_channel().publish(follow_topic(link.code), event, payload)
-
-
 def _publish(db: Session, session: LiveSession, event: str, payload: dict[str, Any]) -> None:
     channel = get_live_channel()
-    channel.publish(screen_topic(session.screen_code), event, payload)
+    channel.publish(screen_topic(session.projection_code), event, payload)
     channel.publish(join_topic(session.join_code), event, payload)
-    publish_follow(db, session.set_id, event, payload)
+    channel.publish(sheet_topic(session.sheet_code), event, payload)
 
 
 def _holder(user: User, device: str) -> dict[str, Any]:
@@ -156,8 +152,9 @@ def start(db: Session, user: User, set_id: uuid.UUID, want: ControlIn | None = N
         workspace_id=s.workspace_id,
         set_id=s.id,
         operator_id=access.user.id,
-        screen_code=long_code(),
+        projection_code=long_code(),
         join_code=long_code(),
+        sheet_code=long_code(),
         controls={want.slot: _holder(access.user, want.device)} if want else {},
         state={},
         seq=0,
@@ -175,7 +172,6 @@ def start(db: Session, user: User, set_id: uuid.UUID, want: ControlIn | None = N
         if want is None:
             return out(db, again)
         return out(db, again, control=_claim(db, again, access.user, want))
-    publish_follow(db, s.id, "started", {})
     return out(db, session, control="yes" if want else None)
 
 
@@ -335,8 +331,6 @@ def _active_for_sets(db: Session, set_ids: Iterable[uuid.UUID]) -> list[LiveSess
 def content_changed_for_set(db: Session, set_id: uuid.UUID) -> None:
     for session in _active_for_sets(db, [set_id]):
         _publish(db, session, "content", {})
-    if not _active_for_sets(db, [set_id]):
-        publish_follow(db, set_id, "content", {})
 
 
 def content_changed_for_items(db: Session, item_ids: list[uuid.UUID]) -> None:
@@ -357,21 +351,19 @@ def _topic_is_open(db: Session, topic: str) -> bool:
     from app.features.sets.service import active_session
 
     kind, _, code = topic.partition("-")
-    if kind in ("screen", "join"):
-        column = LiveSession.screen_code if kind == "screen" else LiveSession.join_code
-        session = db.scalar(select(LiveSession).where(column == code))
-        return (
-            session is not None
-            and session.ended_at is None
-            and active_session(db, session.set_id) is not None
-        )
-    if kind == "follow":
-        link = db.scalar(select(SetLink).where(SetLink.code == code))
-        if link is None:
-            return False
-        s = db.get(Set, link.set_id)
-        return s is not None and s.deleted_at is None
-    return False
+    columns = {
+        "screen": LiveSession.projection_code,
+        "join": LiveSession.join_code,
+        "sheet": LiveSession.sheet_code,
+    }
+    if kind not in columns:
+        return False
+    session = db.scalar(select(LiveSession).where(columns[kind] == code))
+    return (
+        session is not None
+        and session.ended_at is None
+        and active_session(db, session.set_id) is not None
+    )
 
 
 def _viewer(authorization: str | None) -> uuid.UUID:
@@ -402,7 +394,7 @@ def grant_listener(db: Session, authorization: str | None, topic: str) -> None:
 def check_in(db: Session, authorization: str | None, topic: str) -> None:
     viewer = _viewer(authorization)
     if not topic.startswith("screen-") or not _topic_is_open(db, topic):
-        raise not_found("This screen link has ended")
+        raise not_found("This Projection link has ended")
     now = utcnow()
     done = db.execute(
         update(ListenerGrant)
@@ -414,5 +406,5 @@ def check_in(db: Session, authorization: str | None, topic: str) -> None:
         .values(checked_in_at=now)
     )
     if done.rowcount == 0:
-        raise forbidden("Ask to listen to this screen link first")
+        raise forbidden("Ask to listen to this Projection link first")
     db.commit()

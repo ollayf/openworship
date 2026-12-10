@@ -32,7 +32,6 @@ import {
   type Client,
 } from "@/lib/agent-access";
 import { useWorkspaces } from "@/lib/workspaces";
-import { switchOffLink } from "@/hooks/use-set-link";
 
 const LABEL = "mono text-xs uppercase tracking-wider";
 const SMALL = "mono text-[10px] uppercase tracking-wider text-muted-foreground";
@@ -332,28 +331,6 @@ export function AgentAccessDialog({
     }
   };
 
-  const linkOff = async (change: AgentChangeOut) => {
-    setBusy(change.id);
-    setChangeError(null);
-    setAsking(null);
-    try {
-      await switchOffLink(change.target_id);
-      setChanges((prev) =>
-        (prev ?? []).map((c) =>
-          c.target_id === change.target_id && c.action === "link_on"
-            ? { ...c, set_link_on: false }
-            : c,
-        ),
-      );
-    } catch (e) {
-      setChangeError(
-        e instanceof ApiError ? e.message : "Couldn't switch the Set link off. Try again.",
-      );
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const showMore = async () => {
     const last = changes?.[changes.length - 1];
     if (!last) return;
@@ -580,14 +557,13 @@ export function AgentAccessDialog({
                           <button
                             type="button"
                             disabled={busy !== null}
-                            onClick={() => (shown.button === "Switch off" ? linkOff(c) : undo(c))}
+                            onClick={() => undo(c)}
                             className={BUTTON}
                           >
                             {busy === c.id
                               ? {
                                   Restore: "Restoring",
                                   Undo: "Undoing",
-                                  "Switch off": "Switching off",
                                 }[shown.button]
                               : shown.button}
                           </button>

@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { NewSongRow, SongLookupRows } from "@/components/SongLookupRows";
 import { useSongLookup } from "@/hooks/use-song-lookup";
 import { addSongToSet } from "@/lib/song-lookup";
-import { liveLinkUrl } from "@/lib/share-origin";
 import { PhoneGathering } from "@/components/phone/PhoneGathering";
 import { usePhoneLayout } from "@/hooks/use-phone-layout";
 import {
@@ -31,7 +30,6 @@ import { SongTemplateEditor } from "@/components/SongTemplateEditor";
 import { ScriptureTemplateEditor } from "@/components/ScriptureTemplateEditor";
 import { BackgroundEditor } from "@/components/BackgroundEditor";
 import { ShareGatheringDialog } from "@/components/ShareGatheringDialog";
-import { useSetLink } from "@/hooks/use-set-link";
 import { canDrive, leave, present, useControl } from "@/lib/live-control";
 import { slotFor } from "@/lib/device";
 import { OUTPUT_OFFLINE } from "@/lib/live-words";
@@ -484,12 +482,6 @@ function Presenter() {
   const browserVisitor = !isSignedIn && nativeApp === null;
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showDeleteGatheringDialog, setShowDeleteGatheringDialog] = useState(false);
-  // Persistent per-account/per-group share URL (follows go-live). Re-read when
-  // the dialog opens and switched on only by its Turn on link button; falls back to the gathering token otherwise.
-  const share = useSetLink({
-    gatheringId: activeGathering?.id ?? null,
-    enabled: showShareDialog,
-  });
   const activeGatheringId = activeGathering?.id ?? null;
   useEffect(() => {
     if (!activeGatheringId) return;
@@ -502,7 +494,8 @@ function Presenter() {
   const driving = canDrive({ role: controlRole });
   const drivingRef = useRef(driving);
   drivingRef.current = driving;
-  const shareUrl = share.slug ? liveLinkUrl(share.slug) : "";
+  const sheetUrl = useControl((s) => s.sheetUrl);
+  const projectionUrl = useControl((s) => s.projectionUrl);
 
   useEffect(() => {
     if (setFromUrl) setActiveSetId(setFromUrl);
@@ -1027,7 +1020,7 @@ function Presenter() {
                 aria-label="Slide size"
               />
             )}
-            {isSignedIn && activeGathering && (
+            {isSignedIn && activeGathering && sheetUrl && projectionUrl && (
               <button
                 onClick={() => setShowShareDialog(true)}
                 className="pill mono uppercase flex h-10 shrink-0 items-center gap-2 border border-foreground px-3 text-xs tracking-wider transition hover:bg-foreground hover:text-background lg:px-4"
@@ -1824,20 +1817,15 @@ function Presenter() {
           );
         })()}
 
-      <ShareGatheringDialog
-        open={showShareDialog}
-        onOpenChange={setShowShareDialog}
-        showPreview={false}
-        step="share"
-        gatheringId={activeGathering?.id ?? null}
-        shareUrl={shareUrl}
-        gatheringName={activeGathering?.name ?? "set"}
-        isLive={controlRole === "control" || controlRole === "starting"}
-        screenUrl={share.screenUrl}
-        onTurnOn={share.turnOn}
-        onTurnOff={share.turnOff}
-        onRenew={share.renew}
-      />
+      {sheetUrl && projectionUrl && (
+        <ShareGatheringDialog
+          open={showShareDialog}
+          onOpenChange={setShowShareDialog}
+          gatheringName={activeGathering?.name ?? "set"}
+          sheetUrl={sheetUrl}
+          projectionUrl={projectionUrl}
+        />
+      )}
 
       <TakeControlDialog />
 

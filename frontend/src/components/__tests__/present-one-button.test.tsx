@@ -80,7 +80,6 @@ describe("Present with one button", () => {
           id: "g1",
           name: "Sunday",
           setIds: ["s1"],
-          share_token: "",
           is_live: false,
           live_started_at: null,
           createdAt: 0,
@@ -121,6 +120,8 @@ describe("Present with one button", () => {
     });
     const qr = document.querySelector('[aria-label="QR code to control from your phone"]');
     expect(qr?.getAttribute("data-join-url")).toBe("http://x/live/abc");
+    expect(button("Share")).toBeNull();
+    await as({ sheetUrl: "http://x/sheet/s", projectionUrl: "http://x/projection/p" });
     expect(button("Share")).not.toBeNull();
     expect(button("End session")).not.toBeNull();
     expect(body()).not.toContain("Offline: phones and Screens aren't updating");

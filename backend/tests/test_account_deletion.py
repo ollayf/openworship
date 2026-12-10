@@ -171,7 +171,7 @@ def test_viewers_are_not_asked_about_at_the_provider(ada, client, monkeypatch):
     monkeypatch.setattr(signin, "exists", never)
     r = client.post(
         "/api/live/listen",
-        json={"topic": f"screen-{live['screen_code']}"},
+        json={"topic": f"screen-{live['projection_code']}"},
         headers={"Authorization": f"Bearer {viewer}"},
     )
     assert r.status_code == 204

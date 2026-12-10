@@ -16,7 +16,7 @@ We serve the protocol ourselves rather than through the official Python SDK. The
 
 - An Agent cannot upload pictures, so it can read a media Item but not create one.
 - An Agent cannot go live, or change Members or settings.
-- An Agent can switch a Set's Set link on and off (the owner's decision of 6 December 2026). The link shows the whole Set to anyone holding it until it is switched off, and each switch is listed in Recent changes by Agents.
+- An Agent cannot switch a link on or off. From 6 to 10 December 2026 it could switch a Set's Set link; since ADR 0012 both links belong to the Live session, which an Agent cannot start, and the switches it made stay listed in Recent changes by Agents.
 - A `tools/call` with a key that was switched off, or whose person lost the right, is answered as a tool result saying so and that a new key is made in Settings, so the Agent can tell its person; every other refused call, and any key the server has never seen, answers 401.
 - A `tools/call` refused by the call limit is answered as a tool result that carries `"status": 429`, `"code": "rate_limited"` and `retry_after`, not as an HTTP 429: the MCP specification puts failures the model should act on in the tool result and says nothing of 429, and a client given an HTTP 429 shows the model only its own transport error, which the model retries at once. Its text begins "Too many calls (429, rate limited)" too, because Claude Code shows the model only the text of a tool error; for the same reason a switched-off key's text begins "Refused (401, Agent key switched off)." Every other method keeps HTTP 429 with `Retry-After`.
 - Delete means "move to Recently deleted", so an Agent's mistake can be undone for 30 days.

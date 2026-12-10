@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, Pencil, Plus, X } from "lucide-react";
+import { ChevronDown, Pencil, Pin, Plus, X } from "lucide-react";
 import {
   loadPrefs,
   centeredTabScroll,
@@ -31,6 +31,7 @@ import {
   type ViewerPrefs,
 } from "@/lib/phone-viewer";
 import { moveSwipe, startSwipe, swipeStep, type SwipeTrack } from "@/lib/set-swipe";
+import { loadPins, pinsIn, savePins, togglePin } from "@/lib/sheet-pins";
 
 /** QR overlay fade, in and out. */
 const QR_FADE_MS = 200;
@@ -116,7 +117,9 @@ export function PhoneViewer({
   bare = false,
   liveSlideId = null,
   liveSlideOcc = 0,
+  pins = false,
 }: {
+  pins?: boolean;
   liveSlideId?: string | null;
   liveSlideOcc?: number;
   /** One set with no tab bar and no menu (the set editor's Phone tab). */
@@ -349,6 +352,28 @@ export function PhoneViewer({
     if (!on && activeChosen.length >= MAX_SHOWN_LANGS) return;
     const next = on ? activeChosen.filter((l) => l !== code) : [...activeChosen, code];
     setLangChoice((c) => ({ ...c, [activeSet.id]: next }));
+  };
+
+  const [pinsBySet, setPinsBySet] = useState<Record<string, string[]>>({});
+  const pinnable = pins && activeSet?.type === "song";
+  const activeGroups = pinnable
+    ? songGroups(
+        phoneSetForLangs(activeSet, langChoice[activeSet.id]),
+        hiddenBySet[activeSet.id] ?? [],
+        arrangementsBySet[activeSet.id],
+      )
+    : [];
+  const pinned = pinnable
+    ? pinsIn(
+        pinsBySet[activeSet.id] ?? loadPins(activeSet.id),
+        activeGroups.map((g) => g.key),
+      )
+    : [];
+  const togglePinned = (key: string) => {
+    if (!activeSet) return;
+    const next = togglePin(pinned, key);
+    setPinsBySet((p) => ({ ...p, [activeSet.id]: next }));
+    savePins(activeSet.id, next);
   };
 
   // When chord changes write back to the set (presenter preview), the set is the
@@ -629,7 +654,7 @@ export function PhoneViewer({
       {/* The swipe between sets works on the whole area, not only where the
           set's words reach. */}
       <div
-        className="group relative flex min-h-0 flex-1 flex-col"
+        className="group relative flex min-h-0 flex-1 flex-row max-sm:portrait:flex-col"
         onTouchStart={(e) => {
           if (e.touches.length > 1) {
             swipe.current = null;
@@ -659,6 +684,53 @@ export function PhoneViewer({
           }
         }}
       >
+        {pinned.length > 0 && activeSet && (
+          <div
+            className={`order-2 flex min-h-0 w-[38%] shrink-0 flex-col border-l max-sm:portrait:order-first max-sm:portrait:max-h-[50%] max-sm:portrait:w-full max-sm:portrait:border-b max-sm:portrait:border-l-0 ${borderClass} ${prefs.isDark ? "bg-white/[0.04]" : "bg-black/[0.03]"}`}
+          >
+            {pinned.map((key, n) => {
+              const group = activeGroups.find((g) => g.key === key)!;
+              const label = group.section?.trim() || "Section";
+              return (
+                <section
+                  key={key}
+                  aria-label={`Pinned ${label}`}
+                  className={`flex min-h-0 flex-1 flex-col max-sm:portrait:flex-initial ${n > 0 ? `border-t ${borderClass}` : ""}`}
+                >
+                  <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3">
+                    <p
+                      className={`text-xs uppercase tracking-widest ${prefs.isDark ? "opacity-40" : "opacity-50"}`}
+                    >
+                      {label}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => togglePinned(key)}
+                      aria-label={`Unpin ${label}`}
+                      title={`Unpin ${label}`}
+                      className={`flex h-7 w-7 items-center justify-center rounded-full ${mutedClass} hover:text-inherit`}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">
+                    <SlideBlock
+                      section={undefined}
+                      lines={group.lines}
+                      roles={group.roles}
+                      langs={group.langs}
+                      serifFont={prefs.fontFamily === "serif" ? "Georgia, serif" : undefined}
+                      roleStyle={roleStyleOf(activeSet)}
+                      isDark={prefs.isDark}
+                      chordConfig={activeChordConfig}
+                      showChords={showChords && phoneSetHasChords(activeSet)}
+                    />
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
         {onEditSet && activeSet && (
           <button
             onClick={() => onEditSet(activeSet.id)}
@@ -673,7 +745,7 @@ export function PhoneViewer({
             <Pencil className="h-4 w-4" />
           </button>
         )}
-        <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div ref={contentRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
           {activeSet && (
             <SetContent
               liveSlideId={activeSet.id === activeId ? liveSlideId : null}
@@ -685,6 +757,8 @@ export function PhoneViewer({
               showChords={showChords}
               chordConfig={activeChordConfig}
               serifFont={prefs.fontFamily === "serif" ? "Georgia, serif" : undefined}
+              pinned={pinnable ? pinned : undefined}
+              onPin={pinnable ? togglePinned : undefined}
             />
           )}
         </div>
@@ -855,6 +929,72 @@ function liveClass(live: boolean) {
   return live ? "-ml-3 border-l-[3px] border-current pl-[9px]" : "";
 }
 
+type SongGroup = {
+  key: string;
+  section: string | undefined;
+  lines: string[];
+  roles: (Role | null)[];
+  langs: (string | undefined)[];
+  ids: string[];
+};
+
+function roleStyleOf(set: PhoneSet) {
+  return {
+    marks: (set.slides ?? []).some((sl) => sl.roleMarks),
+    align: (set.slides ?? []).find((sl) => sl.roleAlign)?.roleAlign,
+  };
+}
+
+/** A song's blocks as the sheet shows them: one per arrangement entry, or one
+ *  per run of slides in the same section, each with its stable section key. */
+function songGroups(set: PhoneSet, hiddenKeys: string[], arrangement?: string[]): SongGroup[] {
+  const all = set.slides ?? [];
+  const hidden = hiddenSlideIndices(all, hiddenKeys);
+  const rolesOf = (slide: PhoneSlide) =>
+    (slide.lines ?? []).map((_, i) => slide.roles?.[i] ?? null);
+  const langsOf = (slide: PhoneSlide) => (slide.lines ?? []).map((_, i) => slide.lineLangs?.[i]);
+  const arranged =
+    arrangement?.length && arrangedEntries(all, arrangement).length
+      ? arrangedEntries(all, effectiveArrangement(all, arrangement))
+      : [];
+  if (arranged.length > 0) {
+    return arranged.map((e) => ({
+      key: e.group.key,
+      ids: e.group.items.flatMap(({ slide }) => (slide.id ? [slide.id] : [])),
+      section: e.group.section ?? undefined,
+      lines: e.group.items.flatMap(({ slide }) => slide.lines ?? []),
+      roles: e.group.items.flatMap(({ slide }) => rolesOf(slide)),
+      langs: e.group.items.flatMap(({ slide }) => langsOf(slide)),
+    }));
+  }
+  const keyAt = new Map<number, string>();
+  for (const g of groupSlides(all)) for (const it of g.items) keyAt.set(it.index, g.key);
+  const groups: SongGroup[] = [];
+  let prevSlide: PhoneSlide | undefined;
+  all.forEach((slide, index) => {
+    if (hidden.has(index)) return;
+    const last = groups[groups.length - 1];
+    const opens = opensSection(prevSlide, slide);
+    prevSlide = slide;
+    if (last && !opens) {
+      last.lines.push(...(slide.lines ?? []));
+      last.roles.push(...rolesOf(slide));
+      last.langs.push(...langsOf(slide));
+      if (slide.id) last.ids.push(slide.id);
+    } else {
+      groups.push({
+        key: keyAt.get(index) ?? `§${index}`,
+        ids: slide.id ? [slide.id] : [],
+        section: slide.section,
+        lines: [...(slide.lines ?? [])],
+        roles: rolesOf(slide),
+        langs: langsOf(slide),
+      });
+    }
+  });
+  return groups;
+}
+
 function SetContent({
   set,
   hiddenKeys,
@@ -865,7 +1005,11 @@ function SetContent({
   serifFont,
   liveSlideId = null,
   liveSlideOcc = 0,
+  pinned,
+  onPin,
 }: {
+  pinned?: string[];
+  onPin?: (key: string) => void;
   liveSlideId?: string | null;
   liveSlideOcc?: number;
   set: PhoneSet;
@@ -956,50 +1100,7 @@ function SetContent({
   }
 
   if (set.type === "song") {
-    // Group consecutive slides that share a section into one flowing block;
-    // an arranged song takes one block per arrangement entry instead.
-    // Call and Response roles ride along, one per line.
-    const rolesOf = (slide: PhoneSlide) =>
-      (slide.lines ?? []).map((_, i) => slide.roles?.[i] ?? null);
-    const langsOf = (slide: PhoneSlide) => (slide.lines ?? []).map((_, i) => slide.lineLangs?.[i]);
-    const groups: {
-      section: string | undefined;
-      lines: string[];
-      roles: (Role | null)[];
-      langs: (string | undefined)[];
-      ids: string[];
-    }[] = [];
-    if (arranged.length > 0) {
-      for (const e of arranged) {
-        groups.push({
-          ids: e.group.items.flatMap(({ slide }) => (slide.id ? [slide.id] : [])),
-          section: e.group.section ?? undefined,
-          lines: e.group.items.flatMap(({ slide }) => slide.lines ?? []),
-          roles: e.group.items.flatMap(({ slide }) => rolesOf(slide)),
-          langs: e.group.items.flatMap(({ slide }) => langsOf(slide)),
-        });
-      }
-    }
-    let prevSlide: PhoneSlide | undefined;
-    for (const slide of arranged.length > 0 ? [] : slides) {
-      const last = groups[groups.length - 1];
-      const opens = opensSection(prevSlide, slide);
-      prevSlide = slide;
-      if (last && !opens) {
-        last.lines.push(...(slide.lines ?? []));
-        last.roles.push(...rolesOf(slide));
-        last.langs.push(...langsOf(slide));
-        if (slide.id) last.ids.push(slide.id);
-      } else {
-        groups.push({
-          ids: slide.id ? [slide.id] : [],
-          section: slide.section,
-          lines: [...(slide.lines ?? [])],
-          roles: rolesOf(slide),
-          langs: langsOf(slide),
-        });
-      }
-    }
+    const groups = songGroups(set, hiddenKeys, arrangement);
     // A song with no chords shouldn't get the wider chord-row spacing just
     // because the viewer has chords switched on.
     const showChordsHere = showChords && phoneSetHasChords(set);
@@ -1018,13 +1119,15 @@ function SetContent({
             roles={group.roles}
             langs={group.langs}
             serifFont={serifFont}
-            roleStyle={{
-              marks: slides.some((sl) => sl.roleMarks),
-              align: slides.find((sl) => sl.roleAlign)?.roleAlign,
-            }}
+            roleStyle={roleStyleOf(set)}
             isDark={isDark}
             chordConfig={chordConfig}
             showChords={showChordsHere}
+            pin={
+              onPin && group.section?.trim()
+                ? { on: !!pinned?.includes(group.key), toggle: () => onPin(group.key) }
+                : undefined
+            }
           />
         ))}
       </div>
@@ -1251,7 +1354,9 @@ function SlideBlock({
   chordConfig,
   showChords,
   live = false,
+  pin,
 }: {
+  pin?: { on: boolean; toggle: () => void };
   live?: boolean;
   section: string | undefined;
   lines: string[];
@@ -1272,9 +1377,26 @@ function SlideBlock({
       {...liveMark(live)}
       className={`${showChords ? "space-y-2" : "space-y-1"} ${liveClass(live)}`}
     >
-      {section?.trim() && (
-        <p className={`text-xs uppercase tracking-widest ${mutedClass}`}>{section}</p>
-      )}
+      {section?.trim() &&
+        (pin ? (
+          <div className="flex items-center gap-2">
+            <p className={`text-xs uppercase tracking-widest ${mutedClass}`}>{section}</p>
+            <button
+              type="button"
+              onClick={pin.toggle}
+              aria-pressed={pin.on}
+              aria-label={`Pin ${section.trim()}`}
+              title={pin.on ? `Unpin ${section.trim()}` : `Pin ${section.trim()}`}
+              className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
+                pin.on ? "" : `${mutedClass} hover:opacity-100`
+              }`}
+            >
+              <Pin className={`h-3.5 w-3.5 ${pin.on ? "fill-current" : ""}`} />
+            </button>
+          </div>
+        ) : (
+          <p className={`text-xs uppercase tracking-widest ${mutedClass}`}>{section}</p>
+        ))}
       {lines.map((line, j) => (
         <ChordLine
           key={j}

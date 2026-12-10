@@ -20,6 +20,31 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function SheetAndProjectionLinksEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 10, 2026</div>
+
+      <div className={sectionCls}>A Sheet link and a Projection link</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          Press Share while you present and you get two links, each with a QR code: the Sheet link
+          for the band and anyone following along, and the Projection link for a projector or TV.
+          Nothing to switch on
+        </FeatureItem>
+        <FeatureItem>
+          Both links stop when you end the session, and presenting again gives new ones. Share is no
+          longer on the home page, and links from before this change have ended
+        </FeatureItem>
+        <FeatureItem>
+          The Sheet page shows chords, and lets you pin up to two sections of a song, such as a
+          chorus and a bridge, beside the sheet or above it on a phone held upright
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
 export function ChordsWithoutSwitchEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">
