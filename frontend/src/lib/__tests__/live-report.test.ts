@@ -81,10 +81,7 @@ describe("live reporting", () => {
   });
 
   it("sends the entry the live item sits in", () => {
-    const state = apiState(
-      { setId: "b", slideId: "s1", slideOcc: 0, blackout: false, clear: false },
-      G,
-    );
+    const state = apiState({ setId: "b", slideId: "s1", slideOcc: 0, blackout: false }, G);
     expect(state).toMatchObject({ setId: "b", slideId: "s1", entryId: "entry-b" });
   });
 

@@ -14,6 +14,7 @@ import { listenForContent } from "@/lib/live-control";
 import { receiveStageSets } from "@/lib/stage-sets";
 
 const ARMED_KEY = "phyto-video-armed";
+const HOLD_MISSING_MS = 1000;
 
 /** The playbar's position for the presenter, a few times a second. */
 const sendVideoTime = throttleLatest(postVideoTime, 250);
@@ -38,7 +39,15 @@ function Output() {
   );
   const lastSlideRef = useRef<Slide | null>(null);
   if (rawSlide) lastSlideRef.current = rawSlide;
-  const slide = rawSlide ?? (live.setId && live.slideId ? lastSlideRef.current : null);
+  const missing = !rawSlide && !!live.setId && !!live.slideId;
+  const missingKey = missing ? `${live.setId}:${live.slideId}` : "";
+  const [heldTooLong, setHeldTooLong] = useState("");
+  useEffect(() => {
+    if (!missingKey) return;
+    const timer = setTimeout(() => setHeldTooLong(missingKey), HOLD_MISSING_MS);
+    return () => clearTimeout(timer);
+  }, [missingKey]);
+  const slide = rawSlide ?? (missing && heldTooLong !== missingKey ? lastSlideRef.current : null);
   const template =
     phytoSet?.kind === "song"
       ? (songDraft ?? songTemplate)
@@ -47,7 +56,7 @@ function Output() {
         : phytoSet?.template;
 
   useEffect(() => listenForContent(() => void useLibrary.getState().refreshWorkspace()), []);
-  useEffect(() => receiveStageSets(), []);
+  useEffect(() => receiveStageSets(() => void useLibrary.getState().refreshWorkspace()), []);
 
   useEffect(() => {
     const prev = document.body.style.background;
@@ -92,7 +101,7 @@ function Output() {
 
   const globalFadeMs = useLibrary((s) => s.fadeMs);
   const blackoutFadeMs = live.blackoutFadeMs ?? 0;
-  const hideContent = live.clear || !slide;
+  const hideContent = !slide;
 
   // Browsers block programmatic play() in this (separate) window until it has
   // received a user gesture. Arm once via a click; persist for the session.

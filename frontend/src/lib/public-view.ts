@@ -56,7 +56,6 @@ export function publicLive(state: Record<string, unknown> | null | undefined): L
     slideId: s.slideId ?? null,
     slideOcc: s.slideOcc ?? 0,
     blackout: !!s.blackout,
-    clear: !!s.clear,
     blackoutFadeMs: s.blackoutFadeMs ?? 0,
     videoCmd: s.videoCmd,
     videoEnded: s.videoEnded,

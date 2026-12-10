@@ -220,8 +220,14 @@ if (await settings.count()) {
   check((await page.getByTestId("agent-keys").innerText()).includes("e2e"), "Settings lists the key");
   await page.getByRole("button", { name: /make key/i }).click(WAIT);
   await page.getByTestId("new-key").waitFor(WAIT);
-  await untilBody(page, "your new key", "claude mcp add --transport http");
-  check((await page.getByTestId("new-key").innerText()).includes("owk_"), "Settings shows a new key once");
+  await untilBody(page, "your new key", "Authorization: Bearer owk_");
+  const newKey = (await page.getByTestId("new-key").innerText()).match(/owk_\S+/)?.[0] ?? "";
+  check(newKey.startsWith("owk_"), "Settings shows a new key once");
+  const museTab = page.getByRole("tab", { name: "Muse", exact: true });
+  check((await museTab.getAttribute("aria-selected")) === "true", "Set up your agent opens on the Muse tab");
+  const museMessage = await page.getByRole("button", { name: "Copy Muse message", exact: true }).locator("xpath=..").locator("pre").innerText();
+  check(museMessage.includes(`${base}/api/mcp`) && museMessage.includes(`Authorization: Bearer ${newKey}`), "the Muse message carries this site's address and the new key");
+  await page.getByRole("tab", { name: "Claude Code", exact: true }).click(WAIT);
   check((await page.locator("pre").allInnerTexts()).some((t) => t.includes("claude mcp add --transport http")), "Settings shows a Claude Code setup line");
 
   const group = page.getByTestId("group-agent-keys");

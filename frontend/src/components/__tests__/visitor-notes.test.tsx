@@ -123,4 +123,19 @@ describe("the first-time landing tells a visitor their work is not saved", () =>
     expect(document.querySelector('a[href="/donate"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/donate|partner with me financially/i);
   });
+
+  it("the signed-out phone front page links to Updates, as the desktop one does", async () => {
+    phone.value = true;
+    await show({ isEmpty: false });
+    const links = [...document.querySelectorAll("footer a, nav a")].filter((a) =>
+      ["Feedback", "Updates", "Legal", "Source"].includes(a.textContent?.trim() ?? ""),
+    );
+    expect(links.map((a) => a.textContent?.trim())).toEqual([
+      "Feedback",
+      "Updates",
+      "Legal",
+      "Source",
+    ]);
+    expect(links[1].getAttribute("href")).toBe("/updates");
+  });
 });

@@ -1278,10 +1278,13 @@ export function FirstTimeLanding({
 
         {/* slim footer row; the phone's is one row, then back to top. */}
         {phone ? (
-          <div className="flex flex-col items-center gap-6 px-6 pb-10 pt-8">
+          <div className="flex flex-col items-center gap-6 px-6 pb-20 pt-8">
             <nav className="flex items-center justify-center gap-6 text-xs">
               <Link to="/feedback" className={linkCls}>
                 Feedback
+              </Link>
+              <Link to="/updates" className={linkCls}>
+                Updates
               </Link>
               <Link to="/legal" className={`${linkCls} whitespace-nowrap`}>
                 Legal

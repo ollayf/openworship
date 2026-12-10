@@ -277,7 +277,6 @@ export interface LiveState {
    *  section (0 = first). Absent or 0 everywhere else. */
   slideOcc?: number;
   blackout: boolean;
-  clear: boolean; // logo / clear screen
   /** Cross-fade duration for blackout transitions (ms). 0 = instant. */
   blackoutFadeMs?: number;
   /** Video playback command, broadcast to the output window. `nonce` increments

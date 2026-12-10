@@ -6,9 +6,16 @@ export const SERVER_NAME = "openworship";
 export const MCP_REMOTE = "mcp-remote@0.17.2";
 export const KEY_PLACEHOLDER = "<your Agent key>";
 
-export type Client = "claude-code" | "codex" | "claude-desktop" | "cursor";
+export type Client = "muse" | "claude-code" | "codex" | "claude-desktop" | "cursor";
+
+export const MUSE_STEPS = [
+  "Make a key above.",
+  "Copy the message below. It carries this site's address and your new key.",
+  "Open a new chat in Muse, paste the message and send it. When Muse asks to connect, say yes.",
+];
 
 export const CLIENTS: { id: Client; label: string; where: string }[] = [
+  { id: "muse", label: "Muse", where: "Paste this message into a new chat in Muse" },
   { id: "claude-code", label: "Claude Code", where: "Run in a terminal" },
   { id: "codex", label: "Codex", where: "Add to ~/.codex/config.toml" },
   {
@@ -25,6 +32,18 @@ export function mcpAddress(origin: string): string {
 
 export function setupLine(client: Client, address: string, key = KEY_PLACEHOLDER): string {
   switch (client) {
+    case "muse":
+      return [
+        "Please connect to OpenWorship for me as a custom connector, so you can make songs, scripture, messages and Sets in my account.",
+        "",
+        "It is an MCP server that uses Streamable HTTP, at this address:",
+        address,
+        "",
+        "Send this header with every request:",
+        `Authorization: Bearer ${key}`,
+        "",
+        "When it is connected, tell me which tools you found, and save the connector so I can use it again.",
+      ].join("\n");
     case "claude-code":
       return `claude mcp add --transport http ${SERVER_NAME} ${address} --header "Authorization: Bearer ${key}"`;
     case "codex":

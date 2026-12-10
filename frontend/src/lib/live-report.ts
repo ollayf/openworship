@@ -76,7 +76,6 @@ export function apiState(live: LiveState, gatheringId: string): Record<string, u
     slideId: live.slideId,
     slideOcc: live.slideOcc ?? 0,
     blackout: !!live.blackout,
-    clear: !!live.clear,
   };
   if (g && live.setId) {
     const pair = setMeta.get(gatheringId)?.entryPairs.find(([itemId]) => itemId === live.setId);
@@ -102,7 +101,6 @@ export function fromApiState(state: Record<string, unknown> | null | undefined):
     slideId: s.slideId ?? null,
     slideOcc: s.slideOcc ?? 0,
     blackout: !!s.blackout,
-    clear: !!s.clear,
     blackoutFadeMs: s.blackoutFadeMs ?? 0,
     videoCmd: s.videoCmd ?? { action: "pause", nonce: 0 },
     videoEnded: s.videoEnded ?? false,
@@ -116,7 +114,6 @@ export function sameSlide(a: Partial<LiveState>, b: Partial<LiveState>): boolean
     (a.slideId ?? null) === (b.slideId ?? null) &&
     (a.slideOcc ?? 0) === (b.slideOcc ?? 0) &&
     !!a.blackout === !!b.blackout &&
-    !!a.clear === !!b.clear &&
     (a.videoCmd?.nonce ?? 0) === (b.videoCmd?.nonce ?? 0)
   );
 }

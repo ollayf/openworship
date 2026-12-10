@@ -183,7 +183,7 @@ function ScreenView({ code }: { code: string }) {
       : set?.kind === "scripture" || set?.kind === "message"
         ? meta?.scriptureTemplate
         : set?.template;
-  const hideContent = phase !== "live" || !meta || !live || live.clear || !slide;
+  const hideContent = phase !== "live" || !meta || !live || !slide;
   const waiting = phase !== "live" || !live?.setId;
 
   const media = useMemo(() => {
