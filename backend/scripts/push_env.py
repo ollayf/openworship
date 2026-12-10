@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -141,6 +142,9 @@ def push(name: str, backend: Path = BACKEND) -> list[str]:
         values["VERCEL_TOKEN"] = os.environ["VERCEL_TOKEN"]
     if not values.get("VERCEL_TOKEN"):
         raise Stop(f"add VERCEL_TOKEN to .env.{name}; GitHub needs it to deploy")
+    region = values.get("VERCEL_REGION", "")
+    if region and not re.fullmatch(r"[a-z]{3}[0-9]", region):
+        raise Stop(f"VERCEL_REGION in .env.{name} must be a Vercel region such as sin1 or hnd1")
 
     project = values.get("VERCEL_PROJECT_NAME") or ENVIRONMENTS[name]
     vercel_ids(values, project, backend.parent)
@@ -170,6 +174,18 @@ def push(name: str, backend: Path = BACKEND) -> list[str]:
         f"GitHub {repo}, environment {name}: set secrets {', '.join(GITHUB_SECRETS)}"
         " and variable VITE_SITE_URL"
     )
+    region = values.get("VERCEL_REGION", "")
+    if region:
+        run(["gh", "variable", "set", "VERCEL_REGION", "--env", name, "--repo", repo], stdin=region)
+        report.append(f"GitHub {repo}, environment {name}: the backend runs in {region}")
+    else:
+        run(
+            ["gh", "variable", "delete", "VERCEL_REGION", "--env", name, "--repo", repo],
+            ok_to_fail=True,
+        )
+        report.append(
+            f"GitHub {repo}, environment {name}: the backend runs in vercel.json's region"
+        )
     return report
 
 
