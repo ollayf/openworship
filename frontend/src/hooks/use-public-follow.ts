@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, get } from "@/api/client";
 import type { PublicSet } from "@/api/types";
-import { listen, type ChannelAccess } from "@/adapters/live-channel";
+import { listen, readWhileDown, type ChannelAccess } from "@/adapters/live-channel";
 import { MEDIA_LINK_REFRESH_MS } from "@/lib/media-links";
 
 export type FollowStatus = "loading" | "not-found" | "ready";
@@ -29,6 +29,7 @@ export function usePublicFollow(path: string) {
     let retry: ReturnType<typeof setTimeout> | null = null;
     let topic = "";
     seqRef.current = -1;
+    const down = readWhileDown(() => void load());
 
     const adopt = (seq: number, state: Record<string, unknown> | null) => {
       if (seq < seqRef.current) return;
@@ -59,7 +60,7 @@ export function usePublicFollow(path: string) {
         if (!listener || access.topic !== topic) {
           listener?.close();
           topic = access.topic;
-          listener = listen(access, {
+          const mine = listen(access, {
             onMessage: (m) => {
               if (m.event === "state") {
                 setIsLive(true);
@@ -72,15 +73,20 @@ export function usePublicFollow(path: string) {
               }
             },
             onStatus: (connected) => {
-              if (connected && !stopped) void load();
+              if (stopped || listener !== mine) return;
+              down.connected(connected);
+              if (connected) void load();
             },
           });
+          listener = mine;
+          down.connected(false);
         }
       } catch (e) {
         if (stopped) return;
         if (e instanceof ApiError && e.status === 404) {
           setStatus("not-found");
           setView(null);
+          down.stop();
           listener?.close();
           listener = null;
           return;
@@ -98,6 +104,7 @@ export function usePublicFollow(path: string) {
     }, MEDIA_LINK_REFRESH_MS);
     return () => {
       stopped = true;
+      down.stop();
       clearInterval(relink);
       if (retry) clearTimeout(retry);
       document.removeEventListener("visibilitychange", onVisible);

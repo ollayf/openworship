@@ -18,7 +18,7 @@ import { PreloadVideos } from "@/components/PreloadVideos";
 import { setsAround, setsMedia } from "@/lib/media-preload";
 import { ApiError, get } from "@/api/client";
 import type { ScreenView } from "@/api/types";
-import { listen, type ChannelAccess } from "@/adapters/live-channel";
+import { listen, readWhileDown, type ChannelAccess } from "@/adapters/live-channel";
 import { publicLive, publicLook, publicSets, type PublicLook } from "@/lib/public-view";
 import type { LiveState, Set as PhytoSet, Slide } from "@/lib/types";
 import { MEDIA_LINK_REFRESH_MS } from "@/lib/media-links";
@@ -58,6 +58,7 @@ function ScreenView({ code }: { code: string }) {
     let retry: ReturnType<typeof setTimeout> | null = null;
     let topic = "";
     seqRef.current = -1;
+    const down = readWhileDown(() => void load());
 
     const adoptState = (seq: number, state: Record<string, unknown>) => {
       if (seq < seqRef.current) return;
@@ -81,7 +82,7 @@ function ScreenView({ code }: { code: string }) {
         if (!listener || access.topic !== topic) {
           listener?.close();
           topic = access.topic;
-          listener = listen(
+          const mine = listen(
             access,
             {
               onMessage: (m) => {
@@ -95,22 +96,28 @@ function ScreenView({ code }: { code: string }) {
                 } else if (m.event === "ended") {
                   setPhase("ended");
                   setLive(null);
+                  down.stop();
                   listener?.close();
                   listener = null;
                 }
               },
               onStatus: (connected) => {
-                if (connected && !stopped) void load();
+                if (stopped || listener !== mine) return;
+                down.connected(connected);
+                if (connected) void load();
               },
             },
             { checkIn: true },
           );
+          listener = mine;
+          down.connected(false);
         }
       } catch (e) {
         if (stopped) return;
         if (e instanceof ApiError && e.status === 404) {
           setPhase("ended");
           setLive(null);
+          down.stop();
           listener?.close();
           listener = null;
           return;
@@ -128,6 +135,7 @@ function ScreenView({ code }: { code: string }) {
     }, MEDIA_LINK_REFRESH_MS);
     return () => {
       stopped = true;
+      down.stop();
       clearInterval(relink);
       if (retry) clearTimeout(retry);
       document.removeEventListener("visibilitychange", onVisible);
@@ -237,7 +245,7 @@ function ScreenView({ code }: { code: string }) {
           Turn this phone sideways
         </p>
       )}
-      {waiting && popup === null && phase !== "loading" && (
+      {waiting && (popup === null || phase === "ended") && phase !== "loading" && (
         <p className="mono pointer-events-none absolute inset-x-0 bottom-[max(2rem,env(safe-area-inset-bottom))] text-center text-[10px] uppercase tracking-wider text-white/40">
           {phase === "live" ? (
             <>
@@ -250,7 +258,7 @@ function ScreenView({ code }: { code: string }) {
         </p>
       )}
 
-      <AlertDialog open={popup !== null}>
+      <AlertDialog open={popup !== null && phase === "live"}>
         <AlertDialogContent className="gap-0 rounded-3xl p-8">
           {popup === "steps" ? (
             <>

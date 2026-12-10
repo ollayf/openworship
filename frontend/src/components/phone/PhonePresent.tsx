@@ -494,13 +494,17 @@ function RemoteView({ gatheringId }: { gatheringId: string }) {
     // Connected, the remote fills the screen itself and its Controls /
     // Settings tabs take the bottom bar's place.
     <PhoneScreen tab={showControls ? undefined : "present"} header={header} scroll={!showControls}>
-      {showControls ? <Deck gatheringId={gatheringId} /> : <ScreenLink />}
+      {showControls ? (
+        <Deck gatheringId={gatheringId} />
+      ) : (
+        <ScreenLink gatheringName={gatheringName} />
+      )}
     </PhoneScreen>
   );
 }
 
 /** Before a screen connects: the screen link to open on the TV's device. */
-function ScreenLink() {
+function ScreenLink({ gatheringName }: { gatheringName: string }) {
   const url = useRemote((s) => s.projectionUrl) ?? "";
   const screensKnown = useRemote((s) => s.screensKnown);
   const status = useRemote((s) => s.status);
@@ -509,7 +513,10 @@ function ScreenLink() {
   return (
     // The same frame as the Remote button's screen, so the note sits in the
     // same place: the QR code about mid-screen, then the link, then Share.
-    <div className="flex h-full flex-col px-6 pb-6 pt-[env(safe-area-inset-top,0px)]">
+    <div className="relative flex h-full flex-col px-6 pb-6 pt-[env(safe-area-inset-top,0px)]">
+      <div className="absolute right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)]">
+        <PhoneShareButton gatheringName={gatheringName} />
+      </div>
       <div className="flex flex-1 flex-col items-center justify-center">
         <div className="rounded-2xl bg-white p-3">
           <QRCodeCanvas
