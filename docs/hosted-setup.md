@@ -17,20 +17,22 @@ setting names below are the stable part to search for.
                   ▼                                  ▼
  Supabase project (one per environment)     Vercel project (one per environment)
  ├─ Postgres database   ◄─────────────────  ├─ the web app (static files)
- ├─ Sign-in (Google, anonymous Screens)     ├─ the backend (api/index.py, Tokyo)
+ ├─ Sign-in (Google, anonymous Screens)     ├─ the backend (api/index.py, same region as the database)
  ├─ Realtime (live channels)                └─ nightly cleanup (04:00 UTC)
  └─ Storage (private media bucket)
 ```
 
-Two environments share nothing except the Google OAuth client, the Vercel team and the GitHub
-repository.
+Two environments share nothing except the Google Cloud project (each environment has its own
+OAuth client in it), the Vercel team and the GitHub repository.
 
 | | Dev | Prod |
 | --- | --- | --- |
 | Address | `https://openworship-dev.vercel.app` | `https://openworship.vercel.app` |
 | Supabase organization | `OpenWorship Dev` | the first one |
 | Supabase project | `openworship-dev` | `openworship` |
+| Region (database and backend) | Southeast Asia (Singapore), `sin1` | Northeast Asia (Tokyo), `hnd1` |
 | Storage bucket | `openworship-media-dev` | `openworship-media-prod` |
+| Google client file (git-ignored) | `googleauth-dev.client.json` | `googleauth.client.json` |
 | Vercel project | `openworship-dev` | `openworship` |
 | GitHub environment | `dev` | `production` |
 | Keys file (git-ignored) | `backend/.env.dev` | `backend/.env.production` |
@@ -85,17 +87,25 @@ One organization per environment, so each gets its own free allowance.
    | Field | Choose | Why |
    | --- | --- | --- |
    | Project name | `openworship` or `openworship-dev` | |
-   | Database password | Click **Generate a password**, then save it in your password manager | Shown once. It goes into `OW_DATABASE_URL` in step 1.8 |
-   | Region | **Northeast Asia (Tokyo)** | The backend runs in Tokyo (`hnd1` in `vercel.json`). A database elsewhere makes every request slower. **It cannot be changed later** |
-   | Data API / security options | Any choice | The app never uses Supabase's Data API: the backend talks to Postgres directly, and migration `0002` locks every table. If offered, the tightest choices are fine |
+   | Database password | Click **Generate a password**, copy it, and save it in your password manager | Letters and numbers only, so nothing in the database address needs escaping. It goes into `OW_DATABASE_URL` in 1.8 |
+   | Region | The environment's region from the table at the top: **Southeast Asia (Singapore)** for Dev, **Northeast Asia (Tokyo)** for Prod | The backend must run in the same region (section 3.1 and the `VERCEL_REGION` line in section 4). A database far from the backend makes every request slower. **It cannot be changed later** |
 
-3. Click **Create new project** and wait a minute or two for it to finish setting up.
+3. Under **Data access** (it may sit under "Security options" or "Advanced"):
+
+   | Box | Set to | Why |
+   | --- | --- | --- |
+   | Enable Data API | **Off** (untick) | The app never uses it: the backend talks to Postgres directly (ADR 0001). Off closes a door to the tables. Sign-in, Realtime and Storage work without it |
+   | Grant API access to new tables automatically | **Off** (untick) | Nothing new is exposed by accident |
+   | Enable RLS on new tables automatically | **On** (tick) | Every table starts locked. The migrations lock every table too; the backend is not affected, because it connects as the database owner |
+
+4. Click **Create new project**.
+5. Wait until **Project Overview** stops saying "Setting up…" (a minute or two). The settings below
+   need a finished project.
 
 The project's id is the random word in its address, `https://<project id>.supabase.co`.
 
-Dev's database was created in Seoul by mistake. It works, but a database-backed request takes
-about 0.5 s there against about 0.17 s on Prod. To fix it, make a new Dev project in Tokyo and
-repeat sections 1 to 6 for it.
+**Project Overview** is the first item in the left menu, with the house icon. Clicking the green
+Supabase logo at the top left also opens it.
 
 ### 1.3 Sign-in settings
 
@@ -119,6 +129,15 @@ section 2.
 
 Left menu: **Authentication → Attack Protection**. Leave **Enable Captcha protection** off.
 The app does not send a CAPTCHA answer, so turning it on breaks every sign-in.
+
+Left menu: **Authentication → Rate Limits**. Supabase allows 30 anonymous sign-ins an hour from
+one network address. Every Screen and Follower uses one, and so does each controlling laptop and
+phone (once per browser). When the limit is reached, a new Screen stays on "Waiting for the
+operator" until the hour is over. Supabase's documentation says the limit can be changed on this
+page, but on 10 December 2026 the page showed no box for anonymous sign-ins. Leave it: the default
+is enough for Dev and for a small church. To raise it anyway, the documented way is Supabase's
+Management API (the field `rate_limit_anonymous_users`), which needs a personal access token from
+**Account → Access Tokens**.
 
 ### 1.4 Addresses
 
@@ -174,18 +193,25 @@ of them.
 
 | Variable | Where to find it |
 | --- | --- |
-| `OW_SUPABASE_URL` | **Project Settings → Data API → Project URL**, `https://<project id>.supabase.co` |
+| `OW_SUPABASE_URL` | **Project Overview** (house icon, top of the left menu): the address under the project name, with a **Copy** button. Or **Project Settings → General → Project ID**, written as `https://<project id>.supabase.co`. Nothing after `.supabase.co`. The Data API page does not show it while the Data API is off |
 | `OW_SUPABASE_PUBLISHABLE_KEY` | Section 1.7 |
 | `OW_SUPABASE_SECRET_KEY` | Section 1.7 |
-| `OW_DATABASE_URL` | The **Connect** button at the top of the page → **Transaction pooler** (port `6543`). Copy the address and replace `[YOUR-PASSWORD]` with the database password from 1.2 |
+| `OW_DATABASE_URL` | The **Connect** button at the top of the page → **Transaction pooler** (port `6543`). Copy the address and replace `[YOUR-PASSWORD]`, brackets included, with the database password from 1.2. The user part looks like `postgres.<project id>` and the host like `aws-1-<region>.pooler.supabase.com` |
 
 Use the transaction pooler, not the direct connection or the session pooler: the backend runs
 as short-lived functions that open many brief connections.
 
+Lost the password, or the database says "password authentication failed"? Left menu
+**Database → Settings** (in Database's own menu, under Configuration) → **Database password →
+Reset database password → Generate a password**, copy it, then **Reset password**. Put it in
+`OW_DATABASE_URL`, and wait a minute or two: the pooler can refuse the new password for a short
+while after a reset. There is no Database page under Project Settings.
+
 ## 2. Google Cloud: "Sign in with Google"
 
-One OAuth client serves every environment. Do 2.1 to 2.3 once; for a new environment do only
-2.4 and 2.5.
+Each environment has its own OAuth client, in one Google Cloud project. Do 2.1 and 2.2 once;
+for each environment do 2.3 to 2.5. Moving an environment to a new Supabase project needs only
+2.4 and 2.5, with the client it already has.
 
 ### 2.1 Project
 
@@ -224,13 +250,14 @@ This is the page people see when Google asks "OpenWorship wants to access your a
    | Field | Choose |
    | --- | --- |
    | Application type | **Web application** |
-   | Name | `OpenWorship web` |
+   | Name | `OpenWorship web` for Prod, `OpenWorship web dev` for Dev |
    | Authorized JavaScript origins | Leave empty. They are for Google's in-page buttons, which the app does not use |
-   | Authorized redirect URIs | Add the callback address from 2.4, one per environment |
+   | Authorized redirect URIs | The callback address of this environment's Supabase project, from 2.4 |
 
 3. Click **Create**. A box shows the **Client ID** (ends `.apps.googleusercontent.com`) and
-   the **Client secret** (starts `GOCSPX-`). Click **Download JSON** and keep the file as
-   `googleauth.client.json` in the project folder; it is git-ignored. The secret is hard to
+   the **Client secret** (starts `GOCSPX-`). Click **Download JSON** and keep the file in the project
+   folder as `googleauth.client.json` (Prod) or `googleauth-dev.client.json` (Dev); both are
+   git-ignored. The secret is hard to
    see again later, so this file is the copy to keep.
 
 ### 2.4 Tell Google about a Supabase project
@@ -241,21 +268,24 @@ Supabase's.
 1. In Supabase: **Authentication → Sign In / Providers → Google**. A panel opens. Near the
    bottom, copy **Callback URL (for OAuth)**. It is
    `https://<project id>.supabase.co/auth/v1/callback`.
-2. In Google: open the client from 2.3, scroll to **Authorized redirect URIs**, click
-   **+ Add URI**, paste, and click **Save**. Keep the addresses already listed.
+2. In Google: **Google Auth Platform → Clients**, open this environment's client from 2.3 (its
+   Client ID matches the one in its `.client.json` file), scroll to **Authorized redirect
+   URIs**, click **+ Add URI**, paste, and click **Save**. Keep the addresses already listed
+   until the old project is deleted.
 
 Google can take a few minutes to accept a new address. Until then sign-in fails with
 `redirect_uri_mismatch`.
 
 ### 2.5 Give Supabase the client
 
-In the same Supabase Google panel:
+In the same Supabase Google panel. Open the client file with `open -e googleauth-dev.client.json`
+(Dev) or `open -e googleauth.client.json` (Prod): never mix them up.
 
 | Field | Choose | Why |
 | --- | --- | --- |
 | Enable Sign in with Google | **On** | |
-| Client IDs | The Client ID from `googleauth.client.json` | One value, no commas |
-| Client Secret (for OAuth) | The Client secret from the same file | |
+| Client IDs | The `client_id` value from this environment's client file | One value, no commas |
+| Client Secret (for OAuth) | The `client_secret` value from the same file | |
 | Skip nonce checks | **Off** | Only for iPhone apps, and less safe |
 | Allow users without an email | **Off** | The app needs every account to have an email |
 | Callback URL (for OAuth) | Nothing to fill in | Copied in 2.4 |
@@ -267,8 +297,12 @@ Click **Save**.
 ### 3.1 Create it
 
 Everything the project needs is in `vercel.json`: no framework, the build command, the
-backend function in Tokyo (`hnd1`), the nightly cleanup, and Vercel's own Git deploys switched
-off so that only GitHub Actions deploys.
+backend function's region, the nightly cleanup, and Vercel's own Git deploys switched off so
+that only GitHub Actions deploys.
+
+`vercel.json` names Tokyo (`hnd1`), Prod's region. An environment whose database is elsewhere
+names its region in the keys file (`VERCEL_REGION`, section 4); the deploy then runs the backend
+there instead. Dev uses `sin1` (Singapore).
 
 For the first project, from the repository root:
 
@@ -308,7 +342,7 @@ Leave the dashboard's **Environment Variables** page alone. Step 6 fills it.
 
 ## 4. The keys file
 
-Create `backend/.env.dev` or `backend/.env.production`. These ten lines are all it needs:
+Create `backend/.env.dev` or `backend/.env.production`. These lines are all it needs:
 
 ```sh
 OW_MODE=supabase
@@ -320,6 +354,7 @@ OW_SUPABASE_PUBLISHABLE_KEY=<from 1.7>
 OW_SUPABASE_SECRET_KEY=<from 1.7>
 OW_DATABASE_URL=<from 1.8>
 VERCEL_TOKEN=<from 3.2>
+VERCEL_REGION=<Dev: sin1. Prod: leave this line out, so vercel.json's hnd1 is used>
 CRON_SECRET=<leave this line out: step 6 makes it and saves it here>
 ```
 
@@ -328,6 +363,7 @@ CRON_SECRET=<leave this line out: step 6 makes it and saves it here>
 | `OW_MODE` | `supabase` switches the backend from the local stand-ins to Supabase |
 | `OW_PUBLIC_ORIGIN` | The app's address, used in share links and to check where requests come from |
 | `VITE_SITE_URL` | The same address, built into the web app for page titles and link previews |
+| `VERCEL_REGION` | Where the backend runs, next to the database. Only needed when that is not `vercel.json`'s `hnd1` |
 | `CRON_SECRET` | Lets only Vercel's nightly job call the cleanup. This file is the only copy |
 
 Optional lines: `OW_YOUVERSION_APP_KEY` (Bible versions read from YouVersion) and
@@ -371,7 +407,9 @@ or `push_env.py production`. It reads only that environment's keys file, and:
 3. sets every line except `VERCEL_*` on the Vercel project's production environment;
 4. creates the GitHub environment when missing, and sets its secrets `VERCEL_TOKEN`,
    `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `OW_DATABASE_URL` and its variable
-   `VITE_SITE_URL`. It looks the two ids up itself.
+   `VITE_SITE_URL`. It looks the two ids up itself;
+5. sets the environment's variable `VERCEL_REGION` from the keys file, or removes it when the
+   file has none. The deploy then runs the backend in that region.
 
 It prints the names it set and never a value. Run it again whenever a value changes, then
 deploy again, because Vercel applies new values only to new deployments.
@@ -401,6 +439,43 @@ Watch it with `gh run list --branch develop --limit 1` (or `main`).
 | Prod, read-only | `OW_E2E_TARGET=prod node e2e/run-all.mjs` | No `FAIL` line. It creates nothing |
 | Agent calls are logged | `cd backend && uv run python scripts/usage_report.py dev --days 7` (or `production`) | Calls per day, per person and per tool, refusals and errors |
 
+## 9. Moving an environment to a new Supabase project
+
+For a new region, or a fresh start. A Supabase project cannot change region, so the move is a new
+project. Dev moved this way from Seoul to Singapore on 10 December 2026. The new project starts
+empty: songs, Sets and accounts in the old one do not come across.
+
+You:
+
+1. Supabase: make the new project as in 1.2, in the organization the environment already uses.
+   Choose the region, the generated password and the three **Data access** boxes.
+2. Wait until Project Overview stops saying "Setting up…".
+3. Do 1.3 (sign-in switches, CAPTCHA off, rate limits left as they are), 1.4 (Site URL and
+   Redirect URL), 1.5 (Realtime public access off) and 1.6 (the bucket, with the same name as
+   in the keys file).
+4. Do 2.4 and 2.5 with the environment's own client file. Keep the old project's callback
+   address in Google for now.
+5. In the keys file, replace only `OW_SUPABASE_URL`, `OW_SUPABASE_PUBLISHABLE_KEY`,
+   `OW_SUPABASE_SECRET_KEY` and `OW_DATABASE_URL` (1.7, 1.8). Leave every other line as it
+   is. If the region changed, set `VERCEL_REGION` to match (section 4).
+6. Never paste a key into a chat.
+
+Then (an agent may do these):
+
+7. Check the new project before anything uses it: the database answers with the password,
+   `/auth/v1/settings` lists `google`, `email` and `anonymous_users`, an anonymous sign-in
+   works, the bucket is private with the 50 MB limit and the eight types, and Realtime answers
+   a public channel with "PrivateOnly".
+8. `push_env.py <environment>` (section 6).
+9. Deploy (section 7). The deploy's first step creates every table in the new database.
+10. Check it (section 8). `curl -sI https://<address>/api/config | grep x-vercel-id` shows the
+    backend's region as the second code, for example `sin1::sin1::…`.
+
+You, about a week later:
+
+11. Delete the old Supabase project (**Project Settings → General → Delete project**).
+12. Remove the old project's callback address from the environment's Google client (2.4).
+
 ## When something is wrong
 
 | What you see | Cause | Fix |
@@ -415,7 +490,11 @@ Watch it with `gh run list --branch develop --limit 1` (or `main`).
 | `push_env.py` stops with "forbidden" | The token's scope is not the team | 3.2 |
 | The deploy fails at "Apply database migrations" | Wrong password or the wrong pooler in `OW_DATABASE_URL` | 1.8 |
 | The site answers with a "project paused" page | A free Supabase project pauses after about a week unused | Open the Supabase dashboard and click **Restore** |
-| Everything is slow | The database is not in Tokyo | 1.2 |
+| Everything is slow | The database and the backend are in different regions | 1.2, `VERCEL_REGION` in section 4 |
+| "password authentication failed" for `postgres.<project id>` | Wrong password in `OW_DATABASE_URL`, or a reset a moment ago | Reset it as at the end of 1.8, wait two minutes |
+| The Data API page shows no Project URL | The Data API is off, as it should be | Take the address from Project Overview (1.8) |
+| Rate Limits has no box for anonymous sign-ins | The dashboard did not offer it on 10 December 2026 | Leave the default (1.3) |
+| No **Database** page under Project Settings | The password reset lives under the left menu's **Database → Settings** | End of 1.8 |
 | Every page times out in the tests, on Prod too | This Mac is nearly out of memory, which stalls the test browser's graphics | Close apps or restart, then run again |
 
 ## Settings at a glance
@@ -425,7 +504,11 @@ means it was set in a dashboard and cannot be read back with the keys the app ho
 
 | Where | Setting | Value | Prod |
 | --- | --- | --- | --- |
-| Supabase, new project | Region | Northeast Asia (Tokyo) | checked |
+| Supabase, new project | Region | Prod: Northeast Asia (Tokyo). Dev: Southeast Asia (Singapore) | checked |
+| Supabase, new project | Enable Data API | Off | by hand |
+| Supabase, new project | Grant API access to new tables automatically | Off | by hand |
+| Supabase, new project | Enable RLS on new tables automatically | On | by hand |
+| Authentication → Rate Limits | Anonymous sign-ins | Supabase's default, 30 an hour per address | not offered in the dashboard |
 | Authentication → Sign In / Providers | Allow anonymous sign-ins | On | checked |
 | same page → Google | Enable Sign in with Google | On | checked |
 | same panel | Skip nonce checks | Off | by hand |
@@ -439,8 +522,10 @@ means it was set in a dashboard and cannot be read back with the keys the app ho
 | Storage → bucket | Restrict file size | On, 50 MB | checked |
 | Storage → bucket | Restrict MIME types | On, the list in 1.6 | checked |
 | Google client | Application type | Web application | by hand |
-| Google client | Authorized redirect URIs | Each Supabase project's callback address | by hand |
+| Google client | One per environment | `OpenWorship web` (Prod), the Dev client in `googleauth-dev.client.json` | by hand |
+| Google client | Authorized redirect URIs | That environment's Supabase callback address | by hand |
 | Google consent screen | Audience, status | External, published | by hand |
 | Vercel | Framework, region, build, cron, Git deploys off | From `vercel.json` | checked |
+| GitHub, environment `dev` | Variable `VERCEL_REGION` | `sin1` | set by `push_env.py dev` |
 | Vercel | Token scope | The team | by hand |
 | GitHub | Environments | `dev` filled; `production` empty, see step 6 | checked |

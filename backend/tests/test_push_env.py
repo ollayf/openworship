@@ -294,6 +294,42 @@ def test_a_refused_lookup_names_the_status_and_hides_the_token(monkeypatch):
     assert DEV["VERCEL_TOKEN"] not in str(stop.value)
 
 
+def test_a_region_line_picks_where_the_backend_runs(world):
+    backend, calls = world
+    write_env(backend / ".env.dev", {**DEV, "VERCEL_REGION": "sin1"})
+
+    report = push_env.push("dev", backend)
+
+    assert gh_sets(calls, "variable")["VERCEL_REGION"] == "sin1"
+    assert "VERCEL_REGION" not in vercel_sets(calls)
+    assert "GitHub ollayf/openworship, environment dev: the backend runs in sin1" in report
+
+
+def test_without_a_region_line_the_deploy_uses_vercel_json(world):
+    backend, calls = world
+    write_env(backend / ".env.dev", DEV)
+
+    report = push_env.push("dev", backend)
+
+    deleted = [
+        c["args"] for c in calls() if c["tool"] == "gh" and c["args"][:2] == ["variable", "delete"]
+    ]
+    assert deleted == [
+        ["variable", "delete", "VERCEL_REGION", "--env", "dev", "--repo", "ollayf/openworship"]
+    ]
+    assert "VERCEL_REGION" not in gh_sets(calls, "variable")
+    assert any("vercel.json's region" in line for line in report)
+
+
+def test_refuses_a_region_that_is_not_a_vercel_region(world):
+    backend, calls = world
+    write_env(backend / ".env.dev", {**DEV, "VERCEL_REGION": "Singapore"})
+
+    with pytest.raises(push_env.Stop, match="VERCEL_REGION"):
+        push_env.push("dev", backend)
+    assert calls() == []
+
+
 def test_token_may_come_from_the_shell(world, monkeypatch):
     backend, calls = world
     write_env(backend / ".env.dev", {k: v for k, v in DEV.items() if k != "VERCEL_TOKEN"})
