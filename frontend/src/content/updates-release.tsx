@@ -20,6 +20,36 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function ChordsWithoutSwitchEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 10, 2026</div>
+
+      <div className={sectionCls}>Chords show by themselves</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          A song shows its chords as soon as one is in its lines. There is no Chords switch to turn
+          on in the song editor any more
+        </FeatureItem>
+        <FeatureItem>
+          A song without chords says so in the editor, with an example of how to add one: type
+          (G)Amazing (C)grace and G shows over Amazing, C over grace. Don&rsquo;t show again hides
+          it on that device
+        </FeatureItem>
+        <FeatureItem>Songs picked from the search box show their chords at once</FeatureItem>
+        <FeatureItem>
+          The Sheet page shows chords from the start. Anyone reading can hide them from the menu,
+          and their choice is remembered on their device
+        </FeatureItem>
+        <FeatureItem>
+          Pasted lyrics are divided into slides by Lines per slide, as a pasted chord sheet already
+          was. Lines you type stay as you typed them
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
 export function AgentAccessEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">
@@ -191,7 +221,7 @@ export function SongModesEntry() {
       <ul className="mt-2 space-y-1">
         <FeatureItem>
           Every song now has a Mode, picked beside the SONG pill: Standard, Multi-Language or Call
-          and Response. Chords can be on or off in any mode
+          and Response. Chords work in any mode
         </FeatureItem>
         <FeatureItem>
           Switching modes never loses anything. Languages and roles you set aside come back when you

@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   centeredTabScroll,
+  loadPrefs,
+  savePrefs,
   phoneQrColors,
   phoneQrUrl,
   phoneSetHasChords,
@@ -16,14 +18,16 @@ describe("phoneSetHasChords", () => {
       slides: [{ id: "a", lines }],
       chords,
     }) as PhoneSet;
-  it("shows chords when the song's Chords switch is on", () => {
+  it("shows chords when the song's lines carry them", () => {
     expect(phoneSetHasChords(song({ key: "G", display: "letters" }))).toBe(true);
   });
-  it("hides them when the song's Chords switch is off", () => {
-    expect(phoneSetHasChords(song({ key: "G", display: "letters", hidden: true }))).toBe(false);
+  it("shows them even when an old Chords switch was saved off", () => {
+    expect(phoneSetHasChords(song({ key: "G", display: "letters", hidden: true } as never))).toBe(
+      true,
+    );
   });
-  it("hides them when chords were never switched on", () => {
-    expect(phoneSetHasChords(song(undefined))).toBe(false);
+  it("shows them when the song has no saved chord setting", () => {
+    expect(phoneSetHasChords(song(undefined))).toBe(true);
   });
   it("needs chord rows in the lyrics", () => {
     expect(phoneSetHasChords(song({ key: "G", display: "letters" }, ["Amazing grace"]))).toBe(
@@ -67,5 +71,28 @@ describe("centeredTabScroll", () => {
   });
   it("no scrolling when every tab fits", () => {
     expect(centeredTabScroll(200, 100, 300, 280)).toBe(0);
+  });
+});
+
+describe("the Sheet page's chords choice", () => {
+  beforeEach(() => localStorage.clear());
+  it("shows chords to a reader who never chose", () => {
+    expect(loadPrefs().showChords).toBe(true);
+  });
+  it("ignores the old setting, which was saved off with any other change", () => {
+    localStorage.setItem("phyto-viewer-chords", "false");
+    expect(loadPrefs().showChords).toBe(true);
+  });
+  it("keeps chords on when the reader changes something else", () => {
+    savePrefs({ ...loadPrefs(), isDark: false });
+    expect(loadPrefs()).toMatchObject({ isDark: false, showChords: true });
+  });
+  it("remembers a reader who hides them, and who shows them again", () => {
+    savePrefs({ ...loadPrefs(), showChords: false });
+    expect(loadPrefs().showChords).toBe(false);
+    savePrefs({ ...loadPrefs(), isDark: false });
+    expect(loadPrefs().showChords).toBe(false);
+    savePrefs({ ...loadPrefs(), showChords: true });
+    expect(loadPrefs().showChords).toBe(true);
   });
 });

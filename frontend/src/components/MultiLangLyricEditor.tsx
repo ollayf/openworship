@@ -17,6 +17,7 @@ import { LANGS, type LangCode, type LangDef, langColor, langDef, langFontStack }
 import {
   reapplyChords,
   setChordAt,
+  songChords,
   splitChordLine,
   stripChordsRaw,
   type SongChords,
@@ -98,8 +99,16 @@ export function MultiLangLyricEditor({
   // Chords live in the cells' words as (G), but a cell only ever shows the
   // words: with chords on, the first column gets a small chord line above
   // each cell; with chords off they're hidden entirely.
-  const chordCfg = phytoSet?.chords;
-  const chordsOn = !!chordCfg && !chordCfg.hidden;
+  const storedChords = phytoSet?.chords;
+  const firstLang = phytoSet?.langs?.[0];
+  const firstColumn = (phytoSet?.slides ?? [])
+    .map((sl) => (firstLang && sl.linesByLang?.[firstLang]) || "")
+    .join("\n");
+  const chordCfg = useMemo(
+    () => songChords(storedChords, firstColumn),
+    [storedChords, firstColumn],
+  );
+  const chordsOn = !!chordCfg;
   const chordsOnRef = useRef(chordsOn);
   chordsOnRef.current = chordsOn;
   const [rows, setRowsRaw] = useState<MultiRow[]>(() => {

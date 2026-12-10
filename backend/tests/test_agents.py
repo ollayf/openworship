@@ -2244,6 +2244,10 @@ def test_the_guides_chord_lines_are_what_the_server_reads(ada, client, lines):
     assert not chords.is_chord("Chorus") and not chords.is_chord("x2")
     assert not chords.is_chord("E♭")
     assert guide.CHORD_RULES in text
+    assert "Chords show on the Sheet page by default" in flat
+    assert "switch chords on" not in flat
+    schema = agent_for(ada, client).ok("guide", topic="song")
+    assert "hidden" not in json.dumps(schema["content_shape"]["json_schema"]["$defs"]["Chords"])
 
 
 def test_an_agents_chords_are_shown_without_content_chords(ada, client, lines):

@@ -36,6 +36,16 @@ def test_content_is_checked(ada):
     assert ada.post(f"/api/workspaces/{ws}/items", json={"kind": "mixed"}).status_code == 422
 
 
+def test_an_old_chords_switch_is_accepted_and_not_kept(ada):
+    body = song()
+    body["content"]["chords"] = {"key": "G", "display": "letters", "hidden": True}
+    made = ada.post(f"/api/workspaces/{ada.personal}/items", json=body)
+    assert made.status_code == 201, made.text
+    assert made.json()["content"]["chords"] == {"key": "G", "display": "letters"}
+    stored = ada.get(f"/api/items/{made.json()['id']}").json()["content"]
+    assert stored["chords"] == {"key": "G", "display": "letters"}
+
+
 def test_other_people_cannot_see_items(ada, ben):
     item = ada.post(f"/api/workspaces/{ada.personal}/items", json=song()).json()
     assert ben.get(f"/api/items/{item['id']}").status_code == 404

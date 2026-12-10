@@ -7,6 +7,7 @@ import { useBackHomeSearch } from "@/hooks/use-back-home";
 import {
   AgentAccessEntry,
   ArrangementsEntry,
+  ChordsWithoutSwitchEntry,
   CatalogueFilesRemovedEntry,
   SongModesEntry,
   UsernamesEntry,
@@ -35,6 +36,7 @@ export default function UpdatesMain() {
         <h1 className="sr-only">Updates</h1>
         {/* No rule above the latest update: the lines only divide entries. */}
         <ul className="mt-8 space-y-12 [&>li:first-child]:border-t-0 [&>li:first-child]:pt-0">
+          <ChordsWithoutSwitchEntry />
           <AgentAccessEntry />
           <CatalogueFilesRemovedEntry />
           <OpenWorshipEntry />
@@ -175,8 +177,8 @@ export default function UpdatesMain() {
                 Chords never appear on the projector. They are only ever for you and your musicians
               </FeatureItem>
               <FeatureItem>
-                Anyone following a gathering on their phone can turn chords on from the menu. They
-                stay hidden unless someone asks for them
+                Anyone following a gathering on their phone sees the chords and can hide them from
+                the menu
               </FeatureItem>
               <FeatureItem>
                 Switch between chord letters and Nashville numbers, and change the key to transpose

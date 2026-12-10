@@ -1,6 +1,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.json_schema import SkipJsonSchema
 
 LangCode = str
 Role = Literal["leader", "people"]
@@ -75,7 +76,7 @@ class HiddenLangs(Strict):
 class Chords(Strict):
     key: str
     display: Literal["letters", "numbers"]
-    hidden: bool | None = None
+    hidden: SkipJsonSchema[bool | None] = Field(default=None, exclude=True)
 
 
 class ContentBase(Strict):

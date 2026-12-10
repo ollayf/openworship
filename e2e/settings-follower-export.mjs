@@ -97,13 +97,9 @@ await untilBody(fp, "amazing", "grace");
 await fp.screenshot({ path: out + "s7-follow.png" });
 const ftext = (await fp.locator("body").innerText()).toLowerCase();
 check(ftext.includes("amazing") && ftext.includes("grace"), "follower sees the set without an account");
-await fp.locator("button").first().click();
-await fp.getByRole("switch", { name: /chords/i }).first().click().catch(async () => fp.getByText(/chords/i).first().click());
-await fp.waitForTimeout(400);
-await fp.keyboard.press("Escape");
 await fp.waitForFunction(() => /\bG\b/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
 await fp.screenshot({ path: out + "s7-follow-chords.png" });
-check(/\bG\b/.test(await fp.locator("body").innerText()), "follower can switch chords on");
+check(/\bG\b/.test(await fp.locator("body").innerText()), "follower sees chords by default");
 
 const P = await signedInPage(browser, ada, { width: 390, height: 844 });
 await P.page.goto(base + "/", { waitUntil: "networkidle" });

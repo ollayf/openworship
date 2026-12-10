@@ -73,7 +73,9 @@ export function ResponseLyricEditor({
   noRoles = false,
   onUndo,
   onRedo,
+  divideLines,
 }: {
+  divideLines?: (lines: string[]) => string[];
   lyrics: string;
   roles: LineRoles;
   /** Chords on: a small chord line above each lyric. */
@@ -647,7 +649,8 @@ export function ResponseLyricEditor({
                     }
                   }
                 }}
-                onPasteLines={(pasted, caret) => {
+                onPasteLines={(raw, caret) => {
+                  const pasted = divideLines ? divideLines(raw) : raw;
                   const d = doc();
                   const [left, right] = splitChordLine(row.text, caret);
                   const extra = pasted.slice(1);
