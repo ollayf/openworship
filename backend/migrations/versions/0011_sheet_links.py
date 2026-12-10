@@ -17,7 +17,6 @@ def upgrade() -> None:
         sa.Column("sheet_code", sa.Text(), nullable=False, server_default=sa.text(NEW_CODE)),
     )
     op.create_unique_constraint("live_sessions_sheet_code_key", "live_sessions", ["sheet_code"])
-    op.execute("DELETE FROM set_links")
 
 
 def downgrade() -> None:
