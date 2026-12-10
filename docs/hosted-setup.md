@@ -30,7 +30,7 @@ OAuth client in it), the Vercel team and the GitHub repository.
 | Address | `https://openworship-dev.vercel.app` | `https://openworship.vercel.app` |
 | Supabase organization | `OpenWorship Dev` | the first one |
 | Supabase project | `openworship-dev` | `openworship` |
-| Region (database and backend) | Southeast Asia (Singapore), `sin1` | Northeast Asia (Tokyo), `hnd1` |
+| Region (database and backend) | Southeast Asia (Singapore), `sin1` | Southeast Asia (Singapore), `sin1` |
 | Storage bucket | `openworship-media-dev` | `openworship-media-prod` |
 | Google client file (git-ignored) | `googleauth-dev.client.json` | `googleauth.client.json` |
 | Vercel project | `openworship-dev` | `openworship` |
@@ -88,7 +88,7 @@ One organization per environment, so each gets its own free allowance.
    | --- | --- | --- |
    | Project name | `openworship` or `openworship-dev` | |
    | Database password | Click **Generate a password**, copy it, and save it in your password manager | Letters and numbers only, so nothing in the database address needs escaping. It goes into `OW_DATABASE_URL` in 1.8 |
-   | Region | The environment's region from the table at the top: **Southeast Asia (Singapore)** for Dev, **Northeast Asia (Tokyo)** for Prod | The backend must run in the same region (section 3.1 and the `VERCEL_REGION` line in section 4). A database far from the backend makes every request slower. **It cannot be changed later** |
+   | Region | The environment's region from the table at the top: **Southeast Asia (Singapore)** for both Dev and Prod | The backend must run in the same region (section 3.1 and the `VERCEL_REGION` line in section 4). A database far from the backend makes every request slower. **It cannot be changed later** |
 
 3. Under **Data access** (it may sit under "Security options" or "Advanced"):
 
@@ -300,9 +300,9 @@ Everything the project needs is in `vercel.json`: no framework, the build comman
 backend function's region, the nightly cleanup, and Vercel's own Git deploys switched off so
 that only GitHub Actions deploys.
 
-`vercel.json` names Tokyo (`hnd1`), Prod's region. An environment whose database is elsewhere
-names its region in the keys file (`VERCEL_REGION`, section 4); the deploy then runs the backend
-there instead. Dev uses `sin1` (Singapore).
+`vercel.json` names Tokyo (`hnd1`), where Prod used to be. Each environment names its own region
+in the keys file (`VERCEL_REGION`, section 4), and the deploy runs the backend there instead. Dev
+and Prod both use `sin1` (Singapore).
 
 For the first project, from the repository root:
 
@@ -354,7 +354,7 @@ OW_SUPABASE_PUBLISHABLE_KEY=<from 1.7>
 OW_SUPABASE_SECRET_KEY=<from 1.7>
 OW_DATABASE_URL=<from 1.8>
 VERCEL_TOKEN=<from 3.2>
-VERCEL_REGION=<Dev: sin1. Prod: leave this line out, so vercel.json's hnd1 is used>
+VERCEL_REGION=sin1
 CRON_SECRET=<leave this line out: step 6 makes it and saves it here>
 ```
 
@@ -363,7 +363,7 @@ CRON_SECRET=<leave this line out: step 6 makes it and saves it here>
 | `OW_MODE` | `supabase` switches the backend from the local stand-ins to Supabase |
 | `OW_PUBLIC_ORIGIN` | The app's address, used in share links and to check where requests come from |
 | `VITE_SITE_URL` | The same address, built into the web app for page titles and link previews |
-| `VERCEL_REGION` | Where the backend runs, next to the database. Only needed when that is not `vercel.json`'s `hnd1` |
+| `VERCEL_REGION` | Where the backend runs, next to the database. Without it the deploy uses `vercel.json`'s `hnd1` (Tokyo), far from a Singapore database |
 | `CRON_SECRET` | Lets only Vercel's nightly job call the cleanup. This file is the only copy |
 
 Optional lines: `OW_YOUVERSION_APP_KEY` (Bible versions read from YouVersion) and
@@ -442,8 +442,9 @@ Watch it with `gh run list --branch develop --limit 1` (or `main`).
 ## 9. Moving an environment to a new Supabase project
 
 For a new region, or a fresh start. A Supabase project cannot change region, so the move is a new
-project. Dev moved this way from Seoul to Singapore on 10 December 2026. The new project starts
-empty: songs, Sets and accounts in the old one do not come across.
+project. On 10 December 2026 Dev moved this way from Seoul to Singapore, and Prod from Tokyo to
+Singapore. The new project starts empty: songs, Sets and accounts in the old one do not come
+across. Prod chose to start fresh.
 
 You:
 
@@ -457,7 +458,9 @@ You:
    address in Google for now.
 5. In the keys file, replace only `OW_SUPABASE_URL`, `OW_SUPABASE_PUBLISHABLE_KEY`,
    `OW_SUPABASE_SECRET_KEY` and `OW_DATABASE_URL` (1.7, 1.8). Leave every other line as it
-   is. If the region changed, set `VERCEL_REGION` to match (section 4).
+   is. If the region changed, set `VERCEL_REGION` to match (section 4). To copy the old data
+   across later, save the old four values somewhere first: the copy needs the old
+   `OW_DATABASE_URL`.
 6. Never paste a key into a chat.
 
 Then (an agent may do these):
@@ -467,7 +470,8 @@ Then (an agent may do these):
    works, the bucket is private with the 50 MB limit and the eight types, and Realtime answers
    a public channel with "PrivateOnly".
 8. `push_env.py <environment>` (section 6).
-9. Deploy (section 7). The deploy's first step creates every table in the new database.
+9. Deploy (section 7). The deploy's first step creates every table in the new database. For
+   Prod the deploy is the release: the owner merges `develop` into `main`.
 10. Check it (section 8). `curl -sI https://<address>/api/config | grep x-vercel-id` shows the
     backend's region as the second code, for example `sin1::sin1::…`.
 
@@ -499,12 +503,12 @@ You, about a week later:
 
 ## Settings at a glance
 
-"Checked" means the value was read back from the live Prod project on 2026-11-30. "By hand"
+"Checked" means the value was read back from the live Prod project on 2026-12-10. "By hand"
 means it was set in a dashboard and cannot be read back with the keys the app holds.
 
 | Where | Setting | Value | Prod |
 | --- | --- | --- | --- |
-| Supabase, new project | Region | Prod: Northeast Asia (Tokyo). Dev: Southeast Asia (Singapore) | checked |
+| Supabase, new project | Region | Southeast Asia (Singapore), for Dev and Prod | checked |
 | Supabase, new project | Enable Data API | Off | by hand |
 | Supabase, new project | Grant API access to new tables automatically | Off | by hand |
 | Supabase, new project | Enable RLS on new tables automatically | On | by hand |
