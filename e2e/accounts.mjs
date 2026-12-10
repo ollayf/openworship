@@ -1,19 +1,27 @@
+const SIGN_IN_TRIES = 8;
+const SIGN_IN_WAIT_MS = 15_000;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
 export async function sessionFor(ctx, email) {
-  const link = await ctx.fetch(`${ctx.supabaseUrl}/auth/v1/admin/generate_link`, {
-    method: "POST",
-    headers: ctx.adminHeaders(),
-    body: JSON.stringify({ type: "magiclink", email }),
-  });
-  if (!link.ok) return null;
-  const d = await link.json();
-  const hash = d.hashed_token ?? d.properties?.hashed_token;
-  if (!hash) return null;
-  const r = await ctx.fetch(`${ctx.supabaseUrl}/auth/v1/verify`, {
-    method: "POST",
-    headers: { apikey: ctx.publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "magiclink", token_hash: hash }),
-  });
-  return r.ok ? r.json() : null;
+  for (let attempt = 1; ; attempt += 1) {
+    const link = await ctx.fetch(`${ctx.supabaseUrl}/auth/v1/admin/generate_link`, {
+      method: "POST",
+      headers: ctx.adminHeaders(),
+      body: JSON.stringify({ type: "magiclink", email }),
+    });
+    if (!link.ok) return null;
+    const d = await link.json();
+    const hash = d.hashed_token ?? d.properties?.hashed_token;
+    if (!hash) return null;
+    const r = await ctx.fetch(`${ctx.supabaseUrl}/auth/v1/verify`, {
+      method: "POST",
+      headers: { apikey: ctx.publishableKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "magiclink", token_hash: hash }),
+    });
+    if (r.ok) return r.json();
+    if (r.status !== 429 || attempt >= SIGN_IN_TRIES) return null;
+    await (ctx.pause ?? pause)(SIGN_IN_WAIT_MS);
+  }
 }
 
 export async function signInExists(ctx, id) {

@@ -5,12 +5,14 @@ import { removeAccounts } from "../accounts.mjs";
 const base = "https://app.test";
 const supabaseUrl = "https://ref.supabase.test";
 
-function world({ refuseDelete = false, cannotSignIn = [], signInDeleteStatus = 200, signInLookupStatus = 200, feedbackDeleteStatus = 204 } = {}) {
+function world({ refuseDelete = false, cannotSignIn = [], signInDeleteStatus = 200, signInLookupStatus = 200, feedbackDeleteStatus = 204, signInBusy = 0 } = {}) {
   const users = new Map();
   const signIns = new Map();
   const groups = new Map();
   const feedback = [];
   const calls = [];
+  const pauses = [];
+  let busy = signInBusy;
   const add = (id, email) => {
     users.set(id, { id, email });
     signIns.set(id, email);
@@ -35,6 +37,10 @@ function world({ refuseDelete = false, cannotSignIn = [], signInDeleteStatus = 2
       return reply(200, { hashed_token: `h-${id}` });
     }
     if (path === "supabase:/auth/v1/verify") {
+      if (busy > 0) {
+        busy -= 1;
+        return reply(429, { error_code: "over_request_rate_limit" });
+      }
       return reply(200, { access_token: `t-${JSON.parse(init.body).token_hash.slice(2)}` });
     }
     if (path.startsWith("supabase:/auth/v1/admin/users/")) {
@@ -78,7 +84,10 @@ function world({ refuseDelete = false, cannotSignIn = [], signInDeleteStatus = 2
     }
     return reply(404, {});
   };
-  return { users, signIns, groups, feedback, calls, add, send, group, ctx: { fetch, base, supabaseUrl, publishableKey: "pk", adminHeaders: () => ({}) } };
+  const pause = async (ms) => {
+    pauses.push(ms);
+  };
+  return { users, signIns, groups, feedback, calls, pauses, add, send, group, ctx: { fetch, base, supabaseUrl, publishableKey: "pk", adminHeaders: () => ({}), pause } };
 }
 
 const ada = { id: "ada", email: "ada@example.test" };
@@ -203,4 +212,23 @@ test("a network error on one account does not stop the others", async () => {
   };
   const result = await removeAccounts(w.ctx, [ada, ben]);
   assert.deepEqual(result, { removed: 1, failed: ["ada@example.test (fetch failed)"], keep: [ada] });
+});
+
+test("a sign-in the limit refuses is tried again after a wait, and the account is removed", async () => {
+  const w = world({ signInBusy: 2 });
+  w.add("ada", ada.email);
+  const result = await removeAccounts(w.ctx, [ada]);
+  assert.deepEqual(result, { removed: 1, failed: [], keep: [] });
+  assert.deepEqual(w.pauses, [15000, 15000]);
+  assert.equal(w.calls.filter((c) => c === "POST supabase:/auth/v1/verify").length, 3);
+  assert.equal(w.signIns.has("ada"), false);
+});
+
+test("a sign-in the limit keeps refusing is given up after eight tries, and the account is kept", async () => {
+  const w = world({ signInBusy: 100 });
+  w.add("ada", ada.email);
+  const result = await removeAccounts(w.ctx, [ada]);
+  assert.deepEqual(result, { removed: 0, failed: ["ada@example.test (it could not be signed in)"], keep: [ada] });
+  assert.equal(w.pauses.length, 7);
+  assert.equal(w.calls.filter((c) => c === "POST supabase:/auth/v1/verify").length, 8);
 });
