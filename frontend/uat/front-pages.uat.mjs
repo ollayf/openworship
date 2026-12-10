@@ -28,3 +28,21 @@ test("front-pages", async ({ page, uat }) => {
     page.getByRole("main").getByRole("listitem").first(),
   );
 });
+
+test("front-pages~updates-link", async ({ page, uat }) => {
+  const footerUpdates = page
+    .getByRole("link", { name: "Updates", exact: true })
+    .filter({ visible: true })
+    .last();
+  await uat.act("Open / signed out", page.locator("body"), () => uat.open("/"));
+  await uat.check("→ The front page's footer has an Updates link", footerUpdates);
+  await uat.act("Click Updates in the footer", footerUpdates);
+  await uat.check(
+    "→ The Updates page opens with at least one update",
+    page.getByRole("main").getByRole("listitem").first(),
+    async () => {
+      await expect(page).toHaveURL(/\/updates$/);
+      await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+    },
+  );
+});
