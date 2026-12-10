@@ -697,7 +697,7 @@ export function PhoneViewer({
                   aria-label={`Pinned ${label}`}
                   className={`flex min-h-0 flex-1 flex-col max-sm:portrait:flex-initial ${n > 0 ? `border-t ${borderClass}` : ""}`}
                 >
-                  <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3">
+                  <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1 pt-3">
                     <p
                       className={`text-xs uppercase tracking-widest ${prefs.isDark ? "opacity-40" : "opacity-50"}`}
                     >
@@ -713,7 +713,7 @@ export function PhoneViewer({
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">
+                  <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-3 [mask-image:linear-gradient(to_bottom,transparent,#000_0.75rem)]">
                     <SlideBlock
                       section={undefined}
                       lines={group.lines}

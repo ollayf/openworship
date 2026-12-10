@@ -3,6 +3,23 @@ import type { ChannelAccess, ListenHandlers, ListenOptions, Listener } from "./t
 
 export type { ChannelAccess, ChannelMessage, Listener, ListenOptions } from "./types";
 
+export const READ_WHILE_DOWN_MS = 5000;
+
+export function readWhileDown(read: () => void) {
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const stop = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+  return {
+    connected(up: boolean) {
+      if (up) stop();
+      else timer ??= setInterval(read, READ_WHILE_DOWN_MS);
+    },
+    stop,
+  };
+}
+
 export function listen(
   access: ChannelAccess,
   h: ListenHandlers,
