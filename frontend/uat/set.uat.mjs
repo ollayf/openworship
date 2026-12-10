@@ -16,6 +16,14 @@ async function makeSong(page, uat, title, lyrics) {
   await page.waitForLoadState("networkidle");
 }
 
+async function endSession(page) {
+  await page.getByRole("banner").getByRole("button", { name: "End session" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
+  await expect(page.getByRole("banner").getByRole("button", { name: "End session" })).toHaveCount(
+    0,
+  );
+}
+
 test("set", async ({ page, uat }) => {
   const id = stamp();
   const songA = `Set A ${id}`;
@@ -145,4 +153,5 @@ test("set", async ({ page, uat }) => {
     songSection,
     async () => shows(songSection),
   );
+  await endSession(page);
 });

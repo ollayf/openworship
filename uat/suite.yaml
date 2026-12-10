@@ -96,6 +96,8 @@ pages:
       - frontend/src/lib/song*.ts
       - frontend/src/lib/chord*.ts
       - frontend/src/lib/grid-chord-bus.ts
+      - frontend/src/components/NoChordsNotice.tsx
+      - frontend/src/lib/no-chords-notice.ts
       - frontend/src/lib/apply-dividers.ts
       - frontend/src/lib/balance-rows.ts
       - frontend/src/lib/parsers.ts
@@ -195,9 +197,8 @@ pages:
       - frontend/src/routes/g.*.tsx
       - frontend/src/components/Share*.tsx
       - frontend/src/components/Follower*.tsx
-      - frontend/src/components/*Sheet*.tsx
-      - frontend/src/components/*Pin*.tsx
-      - frontend/src/components/*Projection*.tsx
+      - frontend/src/components/PhoneViewer.tsx
+      - frontend/src/lib/background-override.ts
       - frontend/src/lib/screen-device.ts
       - frontend/src/lib/share-origin.ts
       - frontend/src/lib/public-view.ts
@@ -208,8 +209,6 @@ pages:
       - frontend/src/hooks/use-*link*.ts
       - frontend/src/hooks/use-follower-*.ts
       - frontend/src/hooks/use-public-*.ts
-      - frontend/src/hooks/use-*sheet*.ts
-      - frontend/src/hooks/use-*pin*.ts
   phone:
     covers:
       - frontend/src/components/phone/**
@@ -333,18 +332,20 @@ cases:
   - id: home
     page: home
     title: Home shows the library once signed in
-    driver: browser
+    driver: script
+    script: home.uat.mjs
     devices: [desktop, phone]
     steps:
       - do: Sign in. If Home shows the first-time intro, make a song with a title and go back to Home
-        expect: Home shows Sets and the Catalogue, with New item and New set
+        expect: Home shows Sets and the Catalogue, each with its own New button (on a phone the Catalogue is its own tab in the bottom bar)
 
   - id: song
     page: songs
     title: Write a song and keep it
-    driver: browser
+    driver: script
+    script: song.uat.mjs
     steps:
-      - do: Click New item, then Song
+      - do: Click New beside the Catalogue, then New Song
         expect: The song editor opens
       - do: Type a title, then two sections with two lines each
         expect: The sections appear as slides
@@ -362,7 +363,8 @@ cases:
   - id: song-tools
     page: songs
     title: Song tools change the slides and are kept
-    driver: browser
+    driver: script
+    script: song-tools.uat.mjs
     steps:
       - do: Open a song with four lines in one section (make one when there is none), and type a chord in round brackets just before a word, such as (G)Morning
         expect: The chord shows above its word in the Chord sheet, and the slides show the lyrics without chords
@@ -390,7 +392,7 @@ cases:
       - id: pasted-lyrics-divided
         title: Pasted plain lyrics are divided by Lines per slide
         steps:
-          - do: Click New item, then Song, and press Fewer or More lines per slide until it reads 2
+          - do: Click New beside the Catalogue, then New Song, and press Fewer or More lines per slide until it reads 2
             expect: Lines per slide reads 2
           - do: Paste four plain lines with no chords and no blank lines into the lyrics, such as "Line one", "Line two", "Line three", "Line four"
             expect: The four lines become two slides of two lines each
@@ -398,9 +400,10 @@ cases:
   - id: song-chords
     page: songs
     title: Chords show when a song has them, with no switch
-    driver: browser
+    driver: script
+    script: song-chords.uat.mjs
     steps:
-      - do: Click New item, then Song, and type a title and two lines with no chords
+      - do: Click New beside the Catalogue, then New Song, and type a title and two lines with no chords
         expect: The editor has no Chords switch anywhere, and no key or letters-or-numbers controls
       - do: Type a chord in round brackets just before a word, such as (G)Grace
         expect: The chord shows above its word in the Chord sheet straight away, and the key and letters-or-numbers controls appear
@@ -410,27 +413,28 @@ cases:
       - id: no-chords-notice
         title: A song without chords explains how to add them, until told not to
         steps:
-          - do: In a fresh signed-in browser session (one where Don't show again was never pressed), click New item, then Song, and type a title and one line with no chords
+          - do: In a fresh signed-in browser session (one where Don't show again was never pressed), click New beside the Catalogue, then New Song, and type a title and one line with no chords
             expect: The chord panel shows a notice on the same page, with no link out, saying the song has no chords yet, that a chord is typed in round brackets just before the word it lands on, with a small example of a typed line and how it looks, and that a pasted chord sheet is picked up
           - do: Press Don't show again in the notice
             expect: The notice goes
-          - do: Click Back, then New item, then Song, and type a line with no chords
+          - do: Click Back, then New beside the Catalogue, then New Song, and type a line with no chords
             expect: The notice does not show
           - do: Reload the page
             expect: The notice still does not show
       - id: search-song-chords
         title: A song from search shows its chords at once
         steps:
-          - do: Click New item, then Song, search for "10,000 Reasons" in the song search, and pick the result by Jonas Myrin and Matt Redman
+          - do: Click New beside the Catalogue, then New Song, search for "10,000 Reasons" in the song search, and pick the result by Jonas Myrin and Matt Redman
             expect: The lyrics come in with their chords shown above the words in the Chord sheet, with no switch to turn on, and the slides show the lyrics without chords
 
   - id: scripture
     page: scripture
     title: Add a scripture passage
-    driver: browser
+    driver: script
+    script: scripture.uat.mjs
     shared: [scripture-settings]
     steps:
-      - do: Click New item, then Scripture, and look up John 3:16 in KJV
+      - do: Click New beside the Catalogue, then New Scripture, and look up John 3:16 in KJV
         expect: The verse text loads into the slides
       - do: Add a second version
         expect: Both versions show
@@ -452,9 +456,10 @@ cases:
   - id: media
     page: media
     title: Pictures and PDFs become slides
-    driver: browser
+    driver: script
+    script: media.uat.mjs
     steps:
-      - do: Click New item, then Media, and upload e2e/photo.png
+      - do: Click New beside the Catalogue, then New Media, and upload e2e/photo.png
         expect: The picture shows as a slide
       - do: Import uat/fixtures/two-pages.pdf
         expect: The PDF's two pages become two slides
@@ -475,9 +480,10 @@ cases:
   - id: message
     page: message
     title: A message with a statement, a quote and bullets
-    driver: browser
+    driver: script
+    script: message.uat.mjs
     steps:
-      - do: Click New item, then Scripture
+      - do: Click New beside the Catalogue, then New Scripture
         expect: The scripture editor opens, with Add a point under Import
       - do: Click Add a point, then Statement, and type a short statement
         expect: The statement shows as its own slide
@@ -508,7 +514,8 @@ cases:
   - id: share
     page: links
     title: Presenting a Set gives its Sheet link and Projection link, nothing to switch on
-    driver: browser
+    driver: script
+    script: share.uat.mjs
     shared: [anonymous-sign-in]
     steps:
       - do: On Home, look at the card of a set with one song (made first when there is none)
@@ -539,9 +546,9 @@ cases:
         title: The phone offers Share while it controls
         devices: [phone]
         steps:
-          - do: On the phone's Home, open a set with one song (made first when there is none)
-            expect: The set offers Edit and Present, and no Share
-          - do: Press Present
+          - do: On the phone's Home, look at the row of a set with one song in Sets (made first when there is none)
+            expect: The row offers Edit and Present, and no Share
+          - do: Press Present on that row, then open the Projection link the phone shows in a separate signed-out session as the Screen
             expect: The phone controls the slides and offers Share
           - do: Press Share
             expect: The Sheet link and the Projection link show, each with Copy and a QR code, and nothing to switch on or off
@@ -556,9 +563,10 @@ cases:
   - id: present
     page: live
     title: Present drives the output
-    driver: browser
+    driver: script
+    script: present.uat.mjs
     steps:
-      - do: On Home, click Present on a set with two songs of at least two slides each (made first when there is none)
+      - do: Make two new songs of at least two slides each for this Case and a new set holding both, so neither song is on the output already; then on Home click Present on that set
         expect: Present shows the set's slides, Share and End session show in the top bar because presenting started the Live session, and the Output preview shows no slide until one is clicked
       - do: Click Output in the top bar
         expect: An Output window opens on /output
@@ -588,13 +596,14 @@ cases:
   - id: output-follows
     page: live
     title: The Output window follows Present without a click, also for a second Set
-    driver: browser
+    driver: script
+    script: output-follows.uat.mjs
     steps:
       - do: On Home, click Present on a set with a song of at least two slides (made first when there is none), click Output in the top bar, then go back to the Present tab and click the first slide
         expect: The Output window shows that slide without being clicked
       - do: Without touching the Output window, press → twice in Present
         expect: The Output window follows each change straight away
-      - do: Click Home in Present, then click Present on a second, different set with a song (made first when there is none), and click its first slide
+      - do: Click Home in Present, then click Present on a second, different set whose first song has at least two slides (made first when there is none), and click its first slide
         expect: The Output window shows the second set's slide, not the first set's
       - do: Press → in Present
         expect: The Output window follows, still without a click
@@ -602,7 +611,8 @@ cases:
   - id: projection-link
     page: links
     title: The Projection link follows the slides with no account
-    driver: browser
+    driver: script
+    script: projection-link.uat.mjs
     shared: [anonymous-sign-in]
     steps:
       - do: Present a set holding a song and a media item with a picture (made first from e2e/photo.png when there is none), open Share and copy the Projection link
@@ -627,13 +637,14 @@ cases:
   - id: sheet-link
     page: links
     title: The Sheet link shows the whole set with chords, with no account
-    driver: browser
+    driver: script
+    script: sheet-link.uat.mjs
     devices: [desktop, phone]
     shared: [anonymous-sign-in]
     steps:
-      - do: Present a set holding a song with chords and a Verse 1 and a Chorus 1 (made first when there is none, chords typed in round brackets), open Share and copy the Sheet link
+      - do: In a signed-in session at computer size, present a set holding a song with chords and a Verse 1 and a Chorus 1 (made first when there is none, chords typed in round brackets), open Share and copy the Sheet link
         expect: The Sheet link shows, its address ending in /sheet/ and a code
-      - do: Open it in a separate signed-out session
+      - do: Open it in a separate signed-out session on this device
         expect: The whole set shows, each song on one scrolling page with its section labels, and chords show above the words without being turned on
       - do: In Present, click the first slide of Chorus 1
         expect: The Sheet page marks Chorus 1 as current and scrolls to it
@@ -651,11 +662,12 @@ cases:
   - id: sheet-pins
     page: links
     title: A reader pins up to two sections on the Sheet page
-    driver: browser
+    driver: script
+    script: sheet-pins.uat.mjs
     devices: [desktop, phone]
     shared: [anonymous-sign-in]
     steps:
-      - do: Present a set holding a song with chords and the sections Verse 1, Chorus 1 and Bridge 1, then a second song (both made first when there are none), open Share, and open the Sheet link in a separate signed-out session
+      - do: In a signed-in session at computer size, present a set holding a song with chords and the sections Verse 1, Chorus 1 and Bridge 1, then a second song (both made first when there are none), open Share, and open the Sheet link in a separate signed-out session on this device
         expect: Each section label on the sheet has a pin icon, nothing is pinned, and the sheet takes the whole screen
       - do: Press the pin icon on Chorus 1
         expect: A pinned panel shows the whole of Chorus 1 (every slide of it), taking the whole pinned area; on a computer or a phone held sideways it sits to the right of the sheet
@@ -663,10 +675,12 @@ cases:
         expect: Two pinned panels show, Chorus 1 and Bridge 1, one above the other
       - do: Press the pin icon on Verse 1
         expect: Verse 1 replaces Chorus 1, the one pinned first; Bridge 1 stays, and there are still two panels
-      - do: Hide chords and change the key on the sheet
-        expect: The pinned panels follow, with chords hidden and the same key as the sheet
+      - do: Change the key on the sheet
+        expect: The pinned panels follow, with the same key as the sheet
       - do: Scroll the sheet down and back
         expect: The pinned panels do not move
+      - do: Hide chords on the sheet
+        expect: The pinned panels follow, with chords hidden
       - do: Reload the page
         expect: Verse 1 and Bridge 1 are still pinned
       - do: Press the unpin control on the Verse 1 panel
@@ -677,7 +691,7 @@ cases:
       - id: per-song
         title: Pins belong to one song
         steps:
-          - do: Present a set holding two songs with labelled sections (made first when there are none), open its Sheet link in a separate signed-out session, and pin one section of the first song
+          - do: In a signed-in session at computer size, present a set holding two songs with labelled sections (made first when there are none), open its Sheet link in a separate signed-out session on this device, and pin one section of the first song
             expect: The first song shows its pinned panel
           - do: Go to the second song on the sheet
             expect: No section of the second song is pinned
@@ -687,7 +701,7 @@ cases:
         title: Pins sit on top on a phone held upright
         devices: [phone]
         steps:
-          - do: Present a set holding a song with three labelled sections, one of them at least eight lines long (made first when there is none), and open its Sheet link in a separate signed-out session on a phone held upright
+          - do: In a signed-in session at computer size, present a set holding a song with three labelled sections, one of them at least eight lines long (made first when there is none), and open its Sheet link in a separate signed-out session on a phone held upright
             expect: The sheet takes the whole screen
           - do: Pin the long section and one other
             expect: The two pinned panels sit at the top, one above the other, taking at most half the screen
@@ -697,6 +711,7 @@ cases:
             expect: The long section scrolls inside its panel
       - id: not-in-present
         title: Present's Mobile view has no pins
+        devices: [desktop]
         steps:
           - do: Present a set holding a song with labelled sections (made first when there is none) and switch on the mobile preview in Present's top bar
             expect: The section labels have no pin icon
@@ -709,18 +724,19 @@ cases:
     steps:
       - do: Sign in on the phone
         expect: The phone home shows the sets
-      - do: Open a set with at least two slides (made first when there is none) and start presenting it
-        expect: The phone shows the slide with its controls
+      - do: Press Present on the row of a set with at least two slides in the phone's Sets (made first when there is none), then open the Projection link the phone shows in a separate signed-out session as the Screen
+        expect: The phone shows that set's slide with its controls
       - do: Swipe or tap to the next slide
         expect: The next slide shows
 
   - id: groups
     page: groups
     title: A Group shares its catalogue
-    driver: browser
+    driver: script
+    script: groups.uat.mjs
     accounts: 2
     steps:
-      - do: As person 1, create a Group and copy its invite link
+      - do: As person 1, create a Group and copy its invite link (when person 1 is already in 3 Groups, the most allowed, first delete a Group of theirs that an earlier test made)
         expect: The invite link shows
       - do: As person 2, open the invite link and join
         expect: Person 2 is a Member of the Group
@@ -732,7 +748,8 @@ cases:
   - id: two-editors
     page: groups
     title: Two editors on one item
-    driver: browser
+    driver: script
+    script: two-editors.uat.mjs
     accounts: 2
     steps:
       - do: Person 1 makes a Group (when they have none), invites person 2, and adds a song to it; both people open that song, and person 1 saves a change
@@ -743,7 +760,8 @@ cases:
   - id: recently-deleted
     page: trash
     title: Restore a deleted item
-    driver: browser
+    driver: script
+    script: recently-deleted.uat.mjs
     steps:
       - do: Make a song called "To delete", then delete it
         expect: It leaves the catalogue
@@ -753,7 +771,8 @@ cases:
   - id: settings
     page: settings
     title: Settings are kept
-    driver: browser
+    driver: script
+    script: settings.uat.mjs
     shared: [settings]
     steps:
       - do: Open a set in the presenter and, in its sidebar, change the background, the song template and the fade
@@ -766,7 +785,8 @@ cases:
   - id: feedback
     page: feedback
     title: Send feedback
-    driver: browser
+    driver: script
+    script: feedback.uat.mjs
     steps:
       - do: Open Feedback and send a short message
         expect: A confirmation shows
@@ -774,7 +794,8 @@ cases:
   - id: agent-access
     page: agent-access
     title: An agent key works, and stops when switched off
-    driver: browser
+    driver: script
+    script: agent-access.uat.mjs
     steps:
       - do: Open Settings, then Agent access, and make a key
         expect: The key shows once, with its setup lines
@@ -804,7 +825,8 @@ cases:
   - id: sign-out
     page: login
     title: Sign out
-    driver: browser
+    driver: script
+    script: sign-out.uat.mjs
     steps:
       - do: Sign in, then sign out
         expect: Back on the signed-out home
