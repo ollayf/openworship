@@ -10,11 +10,10 @@ from app.features.items.models import Item
 from app.features.items.service import by_ids
 from app.features.live.models import LiveSession
 from app.features.live.schemas import LiveState
-from app.features.live.service import follow_topic, join_topic, screen_topic
+from app.features.live.service import join_topic, screen_topic, sheet_topic
 from app.features.media import links
 from app.features.public import preview as preview_links
 from app.features.public.schemas import (
-    FollowView,
     PreviewView,
     PublicEntry,
     PublicItem,
@@ -23,7 +22,7 @@ from app.features.public.schemas import (
     ScreenView,
     SessionView,
 )
-from app.features.sets.models import Set, SetLink
+from app.features.sets.models import Set
 from app.features.sets.service import active_session, entries_of
 from app.features.workspaces.models import Workspace
 
@@ -74,15 +73,24 @@ def _public_set(db: Session, s: Set, expires: int | None = None) -> PublicSet:
     )
 
 
-def screen(db: Session, code: str) -> ScreenView:
-    session = db.scalar(select(LiveSession).where(LiveSession.screen_code == code))
+LINK_ENDED = "This link has ended"
+PROJECTION_ENDED = "This Projection link has ended"
+
+
+def _running(db: Session, column, code: str, ended: str) -> tuple[LiveSession, Set]:
+    session = db.scalar(select(LiveSession).where(column == code))
     if session is None or session.ended_at is not None:
-        raise not_found("This screen link has ended")
+        raise not_found(ended)
     if active_session(db, session.set_id) is None:
-        raise not_found("This screen link has ended")
+        raise not_found(ended)
     s = db.get(Set, session.set_id)
     if s is None or s.deleted_at is not None:
-        raise not_found("This screen link has ended")
+        raise not_found(ended)
+    return session, s
+
+
+def screen(db: Session, code: str) -> ScreenView:
+    session, s = _running(db, LiveSession.projection_code, code, PROJECTION_ENDED)
     _live_workspace(db, s.workspace_id, "set")
     return ScreenView(
         set=_public_set(db, s),
@@ -91,31 +99,18 @@ def screen(db: Session, code: str) -> ScreenView:
     )
 
 
-def follow(db: Session, code: str) -> FollowView:
-    link = db.scalar(select(SetLink).where(SetLink.code == code))
-    if link is None:
-        raise not_found("This set link is switched off")
-    s = db.get(Set, link.set_id)
-    if s is None or s.deleted_at is not None:
-        raise not_found("This set link is switched off")
+def sheet(db: Session, code: str) -> SessionView:
+    live, s = _running(db, LiveSession.sheet_code, code, LINK_ENDED)
     _live_workspace(db, s.workspace_id, "set")
-    session = active_session(db, s.id)
-    return FollowView(
+    return SessionView(
         set=_public_set(db, s),
-        live=PublicLive(seq=session.seq, state=LiveState.model_validate(session.state or {}))
-        if session
-        else None,
-        channel=get_live_channel().listener_access(follow_topic(code)),
+        live=PublicLive(seq=live.seq, state=LiveState.model_validate(live.state or {})),
+        channel=get_live_channel().listener_access(sheet_topic(code)),
     )
 
 
 def session(db: Session, code: str) -> SessionView:
-    live = db.scalar(select(LiveSession).where(LiveSession.join_code == code))
-    if live is None or live.ended_at is not None or active_session(db, live.set_id) is None:
-        raise not_found("This session has ended")
-    s = db.get(Set, live.set_id)
-    if s is None or s.deleted_at is not None:
-        raise not_found("This session has ended")
+    live, s = _running(db, LiveSession.join_code, code, "This session has ended")
     _live_workspace(db, s.workspace_id, "set")
     return SessionView(
         set=_public_set(db, s),

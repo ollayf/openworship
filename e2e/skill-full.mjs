@@ -44,17 +44,13 @@ try {
   await s.call("browser_click", { handle: A, selector: 'role=link[name="Present"] >> nth=0' });
   const started = (await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (sets) => !!sets[0].live))[0];
   await s.call("browser_click", { handle: A, selector: 'role=button[name="Share"] >> nth=0', timeout_ms: 15000 });
-  const offered = await untilText(() => text(A), (x) => x.includes("/screen/") && x.includes("turn on link"));
-  check(!!started.live && !started.link && offered.includes("turn on link"), "skill: Present starts a session, leaves the set link off, and Share offers to turn it on");
-  await s.call("browser_click", { handle: A, selector: "role=button[name=/^turn on link$/i] >> nth=0" });
-  const live = (await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (sets) => !!sets[0].live && !!sets[0].link))[0];
-  check(!!live.live && !!live.link, "skill: Turn on link switches the set link on");
-  const t = await untilText(() => text(A), (x) => x.includes("/screen/") && x.includes("/follow/"));
-  check(t.includes("/screen/") && t.includes("/follow/"), "skill: share dialog shows screen and follower links");
+  const live = started;
+  const t = await untilText(() => text(A), (x) => x.includes("/projection/") && x.includes("/sheet/"));
+  check(!!started.live && t.includes("/projection/") && t.includes("/sheet/") && !t.includes("turn on link"), "skill: Present starts a session and Share shows its Sheet link and Projection link");
   const shot = await s.call("browser_screenshot", { handle: A });
   console.log("SHOT", shot.screenshot_path);
 
-  const { handle: S } = await s.call("browser_open", { url: live.live.screen_url, purpose: "screen" });
+  const { handle: S } = await s.call("browser_open", { url: live.live.projection_url, purpose: "screen" });
   await wait(1500);
   await s.call("browser_click", { handle: S, selector: "role=button[name=/close/i]", timeout_ms: 5000 }).catch(() => {});
   const { handle: P } = await s.call("browser_open", { url: `${base}/present?gathering=${set.id}`, purpose: "operator" });
@@ -66,7 +62,7 @@ try {
   check(next.includes("my chains are gone"), "skill: screen follows the next slide");
   console.log("SHOT", (await s.call("browser_screenshot", { handle: S })).screenshot_path);
 
-  const { handle: F } = await s.call("browser_open", { url: `${base}/follow/${live.link.code}`, purpose: "follower" });
+  const { handle: F } = await s.call("browser_open", { url: live.live.sheet_url, purpose: "follower" });
   const ft = await untilText(() => text(F), (x) => x.includes("amazing grace") && x.includes("my chains are gone"));
   check(ft.includes("amazing grace") && ft.includes("my chains are gone"), "skill: follower page shows the whole set");
 

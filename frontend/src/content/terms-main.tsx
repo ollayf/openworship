@@ -8,7 +8,7 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
   return (
     <div>
       <p className="mono mt-6 text-xs uppercase tracking-wider opacity-70">
-        Effective Date: November 28, 2026
+        Effective Date: December 10, 2026
       </p>
       <div className="mt-6 space-y-6 text-base leading-relaxed opacity-90">
         <section>
@@ -101,9 +101,10 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
         <section>
           <h2 className={H}>6. Live Sessions and Links</h2>
           <p className={P}>
-            A screen link shows the current slide to anyone who has it, until the session ends. A
-            set link lets anyone who has it read the whole set until it is turned off. Share these
-            links only with people who should see the content.
+            Presenting a set while signed in starts a live session with two links. The Projection
+            link shows the current slide to anyone who has it, and the Sheet link lets anyone who
+            has it read the whole set. Both stop working when the session ends. Share these links
+            only with people who should see the content.
           </p>
         </section>
 
@@ -120,7 +121,9 @@ export default function TermsMain(_props: { defaultSection?: "offline" | "online
           <p className={P}>You agree not to:</p>
           <ul className={UL}>
             <li>Access another person's account, workspace, or content without permission</li>
-            <li>Use screen or set links to publicly distribute unlicensed copyrighted content</li>
+            <li>
+              Use Projection or Sheet links to publicly distribute unlicensed copyrighted content
+            </li>
             <li>Upload media that is unlawful, infringing, or malicious</li>
             <li>Use automated tools to abuse sign-in, storage, or the live channel</li>
           </ul>

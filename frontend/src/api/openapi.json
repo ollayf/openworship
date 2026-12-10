@@ -1681,125 +1681,6 @@
         }
       }
     },
-    "/api/sets/{set_id}/link": {
-      "put": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Link On",
-        "operationId": "link_on_api_sets__set_id__link_put",
-        "parameters": [
-          {
-            "name": "set_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Set Id"
-            }
-          },
-          {
-            "name": "replace",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Replace"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SetLinkOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Link Off",
-        "operationId": "link_off_api_sets__set_id__link_delete",
-        "parameters": [
-          {
-            "name": "set_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Set Id"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/sets/{set_id}/live": {
       "post": {
         "tags": [
@@ -2470,13 +2351,13 @@
         }
       }
     },
-    "/api/public/follow/{code}": {
+    "/api/public/sheet/{code}": {
       "get": {
         "tags": [
           "public"
         ],
-        "summary": "Follow",
-        "operationId": "follow_api_public_follow__code__get",
+        "summary": "Sheet",
+        "operationId": "sheet_api_public_sheet__code__get",
         "parameters": [
           {
             "name": "code",
@@ -2494,7 +2375,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FollowView"
+                  "$ref": "#/components/schemas/SessionView"
                 }
               }
             }
@@ -3891,11 +3772,6 @@
               }
             ],
             "title": "Undone At"
-          },
-          "set_link_on": {
-            "type": "boolean",
-            "title": "Set Link On",
-            "default": false
           }
         },
         "type": "object",
@@ -4318,35 +4194,6 @@
           "message"
         ],
         "title": "FeedbackIn"
-      },
-      "FollowView": {
-        "properties": {
-          "set": {
-            "$ref": "#/components/schemas/PublicSet"
-          },
-          "live": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PublicLive"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "channel": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Channel"
-          }
-        },
-        "type": "object",
-        "required": [
-          "set",
-          "live",
-          "channel"
-        ],
-        "title": "FollowView"
       },
       "GroupAgentKeyOut": {
         "properties": {
@@ -4891,13 +4738,21 @@
             ],
             "title": "Operator Id"
           },
-          "screen_code": {
+          "projection_code": {
             "type": "string",
-            "title": "Screen Code"
+            "title": "Projection Code"
           },
-          "screen_url": {
+          "projection_url": {
             "type": "string",
-            "title": "Screen Url"
+            "title": "Projection Url"
+          },
+          "sheet_code": {
+            "type": "string",
+            "title": "Sheet Code"
+          },
+          "sheet_url": {
+            "type": "string",
+            "title": "Sheet Url"
           },
           "join_code": {
             "type": "string",
@@ -5004,8 +4859,10 @@
           "set_id",
           "workspace_id",
           "operator_id",
-          "screen_code",
-          "screen_url",
+          "projection_code",
+          "projection_url",
+          "sheet_code",
+          "sheet_url",
           "join_code",
           "join_url",
           "state",
@@ -5127,13 +4984,21 @@
             "format": "uuid",
             "title": "Id"
           },
-          "screen_code": {
+          "projection_code": {
             "type": "string",
-            "title": "Screen Code"
+            "title": "Projection Code"
           },
-          "screen_url": {
+          "projection_url": {
             "type": "string",
-            "title": "Screen Url"
+            "title": "Projection Url"
+          },
+          "sheet_code": {
+            "type": "string",
+            "title": "Sheet Code"
+          },
+          "sheet_url": {
+            "type": "string",
+            "title": "Sheet Url"
           },
           "join_url": {
             "type": "string",
@@ -5160,8 +5025,10 @@
         "type": "object",
         "required": [
           "id",
-          "screen_code",
-          "screen_url",
+          "projection_code",
+          "projection_url",
+          "sheet_code",
+          "sheet_url",
           "join_url",
           "started_at",
           "operator_id"
@@ -5625,16 +5492,6 @@
               }
             ]
           },
-          "link": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SetLinkOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "created_by": {
             "anyOf": [
               {
@@ -5696,7 +5553,6 @@
           "version",
           "entries",
           "live",
-          "link",
           "created_by",
           "added_by",
           "created_at",
@@ -5704,24 +5560,6 @@
           "items"
         ],
         "title": "SetDetail"
-      },
-      "SetLinkOut": {
-        "properties": {
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "code",
-          "url"
-        ],
-        "title": "SetLinkOut"
       },
       "SetOut": {
         "properties": {
@@ -5754,16 +5592,6 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LiveSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "link": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SetLinkOut"
               },
               {
                 "type": "null"
@@ -5824,7 +5652,6 @@
           "version",
           "entries",
           "live",
-          "link",
           "created_by",
           "added_by",
           "created_at",

@@ -17,7 +17,6 @@ function gathering(patch: Partial<Gathering> = {}): Gathering {
     id: G,
     name: "Sunday",
     setIds: ["a", "b"],
-    share_token: "",
     is_live: true,
     live_started_at: Date.now(),
     createdAt: 0,
@@ -39,13 +38,14 @@ beforeEach(() => {
     ],
     live: {
       id: LIVE,
-      screen_code: "code",
-      screen_url: "http://x/screen/code",
+      projection_code: "code",
+      projection_url: "http://x/projection/code",
+      sheet_code: "sheet",
+      sheet_url: "http://x/sheet/sheet",
       join_url: "http://x/live/join",
       started_at: new Date().toISOString(),
       operator_id: null,
     },
-    link: null,
   });
   useLibrary.setState({ gatherings: { [G]: gathering() } });
   setReportTarget(() => ({ liveId: LIVE, gatheringId: G, device: "device-0001" }));

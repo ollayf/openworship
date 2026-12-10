@@ -71,9 +71,9 @@ for (const width of [360, 390, 430]) {
   }
   if (width === 390) await page.screenshot({ path: out + "sideways-remote-entry.png" });
   await page.getByText("Remote", { exact: true }).first().click();
-  await page.getByText(live.screen_code, { exact: false }).first().waitFor({ timeout: 15000 }).catch(() => {});
-  await state("the Screen link with its QR and long address");
-  await screen.goto(live.screen_url, { waitUntil: "networkidle" });
+  await page.getByText(live.projection_code, { exact: false }).first().waitFor({ timeout: 15000 }).catch(() => {});
+  await state("the Projection link with its QR and long address");
+  await screen.goto(live.projection_url, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Disconnect", exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
   await state("connected, with the slides and Controls");
   await page.getByRole("button", { name: "Amazing Grace", exact: true }).first().click().catch(() => {});

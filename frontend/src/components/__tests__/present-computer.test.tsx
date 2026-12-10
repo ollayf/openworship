@@ -97,7 +97,6 @@ describe("Present's arrow keys on a computer", () => {
           id: "g1",
           name: "Sunday",
           setIds: ["a", "b"],
-          share_token: "",
           is_live: false,
           live_started_at: null,
           createdAt: 0,

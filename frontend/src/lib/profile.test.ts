@@ -57,6 +57,8 @@ describe("needsWelcome", () => {
   it("never on live links, sign in or the screen", () => {
     expect(needsWelcome("/g/abc", true, null)).toBe(false);
     expect(needsWelcome("/screen/abc", true, null)).toBe(false);
+    expect(needsWelcome("/sheet/abc", true, null)).toBe(false);
+    expect(needsWelcome("/projection/abc", true, null)).toBe(false);
     expect(needsWelcome("/login", true, null)).toBe(false);
   });
 });
