@@ -79,7 +79,7 @@ const pinned = async () =>
 await reader.getByRole("button", { name: "Pin Chorus", exact: true }).click();
 await reader.getByRole("button", { name: "Pin Bridge", exact: true }).click();
 check(JSON.stringify(await pinned()) === JSON.stringify(["Pinned Chorus", "Pinned Bridge"]), "pins Chorus then Bridge");
-const chorusPanel = await reader.getByRole("region", { name: "Pinned Chorus", exact: true }).innerText();
+const chorusPanel = (await reader.getByRole("region", { name: "Pinned Chorus", exact: true }).innerText()).replace(/\s+/g, " ");
 check(
   chorusPanel.includes("Holy forever") && chorusPanel.includes("Your name is the highest"),
   "a pinned panel shows the whole section",

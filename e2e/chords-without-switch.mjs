@@ -129,16 +129,17 @@ for (const [per, slides] of [[1, 4], [2, 2], [4, 1]]) {
 }
 
 const set = await api("POST", `/workspaces/${p.ws}/sets`, p.token, { title: "Chord Sunday", entries: [{ item_id: old.id }] });
-const link = await api("PUT", `/sets/${set.id}/link`, p.token).catch(() => null);
-if (link?.code) {
+const live = await api("POST", `/sets/${set.id}/live`, p.token).catch(() => null);
+if (live?.sheet_url) {
   const F = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const fp = await F.newPage();
-  await fp.goto(`${base}/follow/${link.code}`, { waitUntil: "networkidle" });
+  await fp.goto(base + new URL(live.sheet_url).pathname, { waitUntil: "networkidle" });
   await fp.waitForFunction(() => /amazing/i.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
   await fp.waitForTimeout(500);
   await fp.screenshot({ path: out + "chords-sheet-default.png" });
   check(/\bG\b/.test(await fp.locator("body").innerText()) && /\bC\b/.test(await fp.locator("body").innerText()), "the Sheet page shows chords to a reader who never chose");
   await F.close();
+  await api("POST", `/live/${live.id}/end`, p.token);
 } else {
   check(false, "the Sheet page: no link to open");
 }
