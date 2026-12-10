@@ -12,3 +12,4 @@ email-templates
 .claude/worktrees
 src/api/schema.d.ts
 src/api/openapi.json
+uat/uat-fixture.mjs

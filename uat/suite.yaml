@@ -1,0 +1,513 @@
+schema: 1
+app: OpenWorship
+
+settings:
+  fix_attempts: 3
+  base_branch: origin/develop
+
+scripts:
+  dir: frontend/uat
+
+environments:
+  local:
+    url: http://localhost:5173
+    start: cd backend && uv run python scripts/dev.py
+    ready: { get: /api/config, contains: '"signin":"local"' }
+    sign_in:
+      method: test-people
+      path: /login
+      people: [Ada Operator, Ben Member, Cy Admin]
+    max_parallel: 3
+  dev:
+    url: https://openworship-dev.vercel.app
+    ready: { get: /api/config, contains: '"signin":"supabase"' }
+    sign_in:
+      method: link
+      command: node .agents/skills/app-walkthrough/scripts/login-link.mjs {email} {name}
+      accounts: uat-{run}-{n}@example.test
+    cleanup: node .agents/skills/app-walkthrough/scripts/cleanup.mjs
+    max_parallel: 1
+  prod:
+    url: https://openworship.vercel.app
+    ready: { get: /api/config, contains: '"signin":"supabase"' }
+    sign_in: { method: none }
+    read_only: true
+
+pages:
+  front:
+    covers:
+      - frontend/src/routes/index.tsx
+      - frontend/src/routes/about.tsx
+      - frontend/src/routes/legal.tsx
+      - frontend/src/routes/updates.tsx
+      - frontend/src/routes/privacy.tsx
+      - frontend/src/routes/terms.tsx
+      - frontend/src/routes/welcome.tsx
+      - frontend/src/content/**
+      - frontend/src/components/FirstTimeLanding.tsx
+      - frontend/src/components/Footer.tsx
+      - frontend/src/components/LegalLayout.tsx
+  login:
+    covers:
+      - frontend/src/routes/login.tsx
+      - frontend/src/routes/auth.callback.tsx
+      - frontend/src/adapters/signin/**
+      - frontend/src/lib/auth.ts
+      - frontend/src/lib/authStore.ts
+      - frontend/src/lib/account*.ts
+      - frontend/src/components/SignedOutDialog.tsx
+      - frontend/src/components/NoAccountChoice.tsx
+      - backend/app/features/dev/**
+      - backend/app/auth*
+  home:
+    covers:
+      - frontend/src/routes/index.tsx
+      - frontend/src/lib/home-title.ts
+      - frontend/src/lib/library-api.ts
+      - frontend/src/lib/kind-filter.ts
+  songs:
+    covers:
+      - frontend/src/components/Song*.tsx
+      - frontend/src/components/MultiLangLyricEditor.tsx
+      - frontend/src/components/ResponseLyricEditor.tsx
+      - frontend/src/components/Chord*.tsx
+      - frontend/src/lib/song*.ts
+      - frontend/src/lib/chord*.ts
+      - frontend/src/lib/multiling.ts
+      - frontend/src/lib/response-grid.ts
+      - backend/app/features/items/**
+  scripture:
+    covers:
+      - frontend/src/components/Scripture*.tsx
+      - frontend/src/components/VersionPicker.tsx
+      - frontend/src/components/VersionWarning.tsx
+      - frontend/src/components/BibleCopyrights.tsx
+      - frontend/src/hooks/use-scripture-versions.ts
+      - frontend/src/hooks/use-yv-names.ts
+      - frontend/src/lib/scripture-import.ts
+      - frontend/src/lib/bible.ts
+      - frontend/src/lib/youversion*
+      - frontend/src/lib/verse-ref.ts
+      - frontend/src/lib/versions.ts
+      - backend/app/features/scripture/**
+  media:
+    covers:
+      - frontend/src/components/Media*.tsx
+      - frontend/src/components/VideoBar.tsx
+      - frontend/src/components/PreloadVideos.tsx
+      - frontend/src/lib/media*.ts
+      - frontend/src/lib/image-upload.ts
+      - frontend/src/lib/pdf-build*.ts
+      - frontend/src/lib/pptx-images.ts
+      - backend/app/features/media/**
+  message:
+    covers:
+      - frontend/src/components/Message*.tsx
+      - frontend/src/components/RichText.tsx
+      - frontend/src/lib/inline-format.tsx
+  sets:
+    covers:
+      - frontend/src/routes/set.$setId.tsx
+      - frontend/src/components/ArrangementRow.tsx
+      - frontend/src/components/SetHoverPreview.tsx
+      - frontend/src/lib/arrangements.ts
+      - frontend/src/lib/sections.ts
+      - frontend/src/lib/set-*.ts
+      - backend/app/features/sets/**
+  live:
+    covers:
+      - frontend/src/routes/present.tsx
+      - frontend/src/routes/output.tsx
+      - frontend/src/routes/screen.$code.tsx
+      - frontend/src/routes/follow.$code.tsx
+      - frontend/src/routes/g.$token.tsx
+      - frontend/src/components/ShareSetDialog.tsx
+      - frontend/src/components/ShareGatheringDialog.tsx
+      - frontend/src/adapters/live-channel/**
+      - frontend/src/lib/live-*.ts
+      - frontend/src/lib/kind-live.ts
+      - frontend/src/lib/remote-*.ts
+      - frontend/src/lib/screen-device.ts
+      - frontend/src/hooks/use-set-link.ts
+      - frontend/src/hooks/use-set-audience.ts
+      - backend/app/features/live/**
+  phone:
+    covers:
+      - frontend/src/components/phone/**
+      - frontend/src/components/PhoneViewer.tsx
+      - frontend/src/components/GatheringPhonePreview.tsx
+      - frontend/src/hooks/use-phone-*.ts
+      - frontend/src/hooks/use-mobile.tsx
+      - frontend/src/lib/phone-*.ts
+  groups:
+    covers:
+      - frontend/src/components/GroupPanelDialog.tsx
+      - frontend/src/components/CopyToWorkspaceList.tsx
+      - frontend/src/components/WorkspaceSettingsRows.tsx
+      - frontend/src/routes/join.$code.tsx
+      - frontend/src/lib/workspace*.ts
+      - frontend/src/lib/group-catalogue.ts
+      - backend/app/features/workspaces/**
+      - backend/app/features/invitations/**
+  trash:
+    covers:
+      - frontend/src/components/RecentlyDeletedDialog.tsx
+      - frontend/src/lib/trash.ts
+  settings:
+    covers:
+      - frontend/src/components/SettingsDialog.tsx
+      - frontend/src/components/BackgroundEditor.tsx
+      - frontend/src/components/*TemplateEditor.tsx
+      - frontend/src/components/LanguagePicker.tsx
+      - frontend/src/components/ThemeToggle.tsx
+      - frontend/src/lib/slide-settings.ts
+      - frontend/src/lib/background*.ts
+      - frontend/src/lib/template-fonts.ts
+  feedback:
+    covers:
+      - frontend/src/routes/feedback.tsx
+      - frontend/src/lib/feedback-device.ts
+      - backend/app/features/feedback/**
+  agent-access:
+    covers:
+      - frontend/src/components/AgentAccessDialog.tsx
+      - frontend/src/lib/agent-access.ts
+      - frontend/src/routes/preview.$token.tsx
+      - backend/app/features/agents/**
+      - backend/app/features/public/**
+
+cases:
+  - id: front-pages
+    page: front
+    title: The front pages render signed out
+    driver: script
+    script: front-pages.uat.mjs
+    devices: [desktop, phone]
+    accounts: 0
+    writes: false
+    steps:
+      - do: Open /
+        expect: The signed-out home page renders, with the footer
+      - do: Click About in the footer
+        expect: The About page renders with its heading
+      - do: Open /legal
+        expect: The Legal page renders with its heading
+      - do: Open /updates
+        expect: The Updates page renders with at least one update
+
+  - id: login-local
+    page: login
+    title: The login page offers the test people
+    driver: script
+    script: login-local.uat.mjs
+    accounts: 0
+    writes: false
+    environments: [local]
+    steps:
+      - do: Open /login
+        expect: Ada Operator, Ben Member and Cy Admin are offered as test people
+
+  - id: login-hosted
+    page: login
+    title: The login page offers Google and no test people
+    driver: browser
+    accounts: 0
+    writes: false
+    environments: [dev, prod]
+    steps:
+      - do: Open /login
+        expect: Continue with Google is offered, and no test people are
+
+  - id: google-sign-in
+    page: login
+    title: Google sign-in comes back to the app
+    driver: browser
+    devices: [desktop, phone]
+    accounts: 0
+    environments: [dev]
+    steps:
+      - do: Open /login
+        expect: Continue with Google is offered
+      - do: Click Continue with Google and sign in with your own Google account
+        manual: true
+        expect: You land back on the Dev app's home, signed in, not on localhost
+
+  - id: home
+    page: home
+    title: Home shows the library once signed in
+    driver: browser
+    devices: [desktop, phone]
+    steps:
+      - do: Sign in. If Home shows the first-time intro, make a song with a title and go back to Home
+        expect: Home shows Sets and the Catalogue, with New item and New set
+
+  - id: song
+    page: songs
+    title: Write a song and keep it
+    driver: browser
+    steps:
+      - do: Click New item, then Song
+        expect: The song editor opens
+      - do: Type a title, then two sections with two lines each
+        expect: The sections appear as slides
+      - do: Rename the song
+        expect: The new name shows in the editor
+      - do: Reload the page
+        expect: The song, its sections and its new name are still there
+    edge_cases:
+      - id: long-line
+        title: A very long line still fits its slide
+        steps:
+          - do: Open a new song and type one line of about 200 characters
+            expect: The slide shows the whole line, smaller or wrapped, nothing cut off
+
+  - id: song-tools
+    page: songs
+    title: Song tools change the slides and are kept
+    driver: browser
+    steps:
+      - do: Open a song with a few lines (make one when there is none), add a chord above a word, and turn chords on
+        expect: The chord shows above its word in the Chord sheet, and the projector slide shows the lyrics without chords
+      - do: Switch chords to numbers, then to letters
+        expect: The Chord sheet shows the chord as a number, then as a letter again
+      - do: Set two lines per slide
+        expect: Each slide holds two lines
+      - do: Switch between table view and text view
+        expect: Both views show the same lines
+      - do: Choose the serif template, capitals, and text at the top
+        expect: The slides change to serif capitals at the top
+      - do: Reload the page
+        expect: Every choice above is still applied
+    edge_cases:
+      - id: call-and-response
+        title: Call and response
+        steps:
+          - do: Open a new song and turn on call and response, then give two lines different roles
+            expect: The slides show the two roles differently
+      - id: multi-language
+        title: A second language
+        steps:
+          - do: Open a new song, add a second language, and type a line in it under the first
+            expect: The slides show both languages
+
+  - id: scripture
+    page: scripture
+    title: Add a scripture passage
+    driver: browser
+    shared: [scripture-settings]
+    steps:
+      - do: Click New item, then Scripture, and look up John 3:16 in KJV
+        expect: The verse text loads into the slides
+      - do: Add a second version
+        expect: Both versions show
+      - do: Reload the page
+        expect: The passage and both versions are still there
+    edge_cases:
+      - id: no-key-default
+        title: No YouVersion key set
+        steps:
+          - do: With no YouVersion key set, start a new scripture passage and open the version list
+            expect: NIV is not offered
+      - id: niv-with-key
+        title: NIV with a YouVersion key
+        known_failure: Waiting for YouVersion NIV access
+        steps:
+          - do: Set a YouVersion key, then add John 3:16 in NIV
+            expect: The NIV text loads
+
+  - id: media
+    page: media
+    title: Pictures and PDFs become slides
+    driver: browser
+    steps:
+      - do: Click New item, then Media, and upload e2e/photo.png
+        expect: The picture shows as a slide
+      - do: Import uat/fixtures/two-pages.pdf
+        expect: The PDF's two pages become two slides
+      - do: Turn on auto-advance
+        expect: Auto-advance shows as on with its timing
+    edge_cases:
+      - id: picture-link
+        title: A picture's link carries its signature
+        steps:
+          - do: Open a media item with a picture (made first from e2e/photo.png when there is none) and read the picture's address
+            expect: The address carries ?e=… and &s=…
+      - id: youtube
+        title: A YouTube slide
+        steps:
+          - do: Open a new media item and add a YouTube slide from a YouTube link
+            expect: The video's slide shows its preview
+
+  - id: message
+    page: message
+    title: A message with points, a quote and bullets
+    driver: browser
+    steps:
+      - do: Click New item, then Message, and add a point, a quote and a bulleted list
+        expect: Each renders as its own slide
+
+  - id: set
+    page: sets
+    title: Build a set and keep it
+    driver: browser
+    steps:
+      - do: Click New set and add two items to it
+        expect: Both items are in the set
+      - do: Reorder the two items
+        expect: They swap places
+      - do: Open a song in the set, change its arrangement, and hide one section
+        expect: The arrangement changes and the hidden section is left out of the slides
+      - do: Rename the set, then reload the page
+        expect: The order, arrangement, hidden section and new name are all kept
+
+  - id: go-live
+    page: live
+    title: Going live keeps the Set link off until turned on
+    driver: browser
+    steps:
+      - do: Open the share dialog of a set with one song (made first when there is none) while its Set link is off, then close it
+        expect: The Set link is still off
+      - do: Go live from the set
+        expect: The Screen link shows, and the dialog says the Set link is off and offers Turn on link
+      - do: Press Turn on link
+        expect: The Follower link shows
+      - do: Press Turn off link
+        expect: The dialog stays open and shows the Set link off
+
+  - id: present
+    page: live
+    title: Present drives the output
+    driver: browser
+    steps:
+      - do: Open /present?gathering=<the id of a set with at least two slides, made first when there is none>, and /output in a second tab as the same person
+        expect: The presenter shows the set's slides and nothing is live yet
+      - do: Click the first slide
+        expect: The output shows that slide
+      - do: Click a later slide, then use the arrow keys
+        expect: The output follows each move
+      - do: Turn on blackout, then clear
+        expect: The output goes black, then shows no slide
+
+  - id: screen-link
+    page: live
+    title: The Screen link follows the slides with no account
+    driver: browser
+    shared: [anonymous-sign-in]
+    steps:
+      - do: Go live from a set holding a media item with a picture (made first from e2e/photo.png when there is none) and copy its Screen link
+        expect: The Screen link shows
+      - do: In a separate signed-out session, open the Screen link after the other pages have loaded
+        expect: It shows the current slide
+      - do: Move to the picture slide in the presenter
+        expect: The Screen follows and the picture loads
+      - do: End the Live session
+        expect: The Screen says the session ended
+
+  - id: follower
+    page: live
+    title: The Follower link shows the set with no account
+    driver: browser
+    shared: [anonymous-sign-in]
+    steps:
+      - do: Turn on the Set link of a set holding a song with chords (made first when there is none) and copy the Follower link
+        expect: The Follower link shows
+      - do: Open it in a separate signed-out session
+        expect: The set shows
+      - do: Toggle chords
+        expect: Chords appear and disappear
+
+  - id: phone-home
+    page: phone
+    title: The phone shows the library and presents
+    driver: browser
+    devices: [phone]
+    steps:
+      - do: Sign in on the phone
+        expect: The phone home shows the sets
+      - do: Open a set with at least two slides (made first when there is none) and start presenting it
+        expect: The phone shows the slide with its controls
+      - do: Swipe or tap to the next slide
+        expect: The next slide shows
+
+  - id: groups
+    page: groups
+    title: A Group shares its catalogue
+    driver: browser
+    accounts: 2
+    steps:
+      - do: As person 1, create a Group and copy its invite link
+        expect: The invite link shows
+      - do: As person 2, open the invite link and join
+        expect: Person 2 is a Member of the Group
+      - do: As person 1, change person 2's role
+        expect: The new role shows for person 2
+      - do: As person 1, copy an item with a picture into the Group
+        expect: Person 2 sees the item in the Group's catalogue, and its picture loads
+
+  - id: two-editors
+    page: groups
+    title: Two editors on one item
+    driver: browser
+    accounts: 2
+    steps:
+      - do: Person 1 makes a Group (when they have none), invites person 2, and adds a song to it; both people open that song, and person 1 saves a change
+        expect: Person 1's change is saved
+      - do: Person 2, still on the old version, saves a different change
+        expect: Person 2 is told someone else saved first, and the editor refreshes
+
+  - id: recently-deleted
+    page: trash
+    title: Restore a deleted item
+    driver: browser
+    steps:
+      - do: Make a song called "To delete", then delete it
+        expect: It leaves the catalogue
+      - do: Open Recently deleted and restore it
+        expect: It is back in the catalogue
+
+  - id: settings
+    page: settings
+    title: Settings are kept
+    driver: browser
+    shared: [settings]
+    steps:
+      - do: Open a set in the presenter and, in its sidebar, change the background, the song template and the fade
+        expect: Each change shows on the slides straight away
+      - do: Open Settings and switch between light and dark
+        expect: The app switches theme
+      - do: Reload the page
+        expect: Every change is still applied
+
+  - id: feedback
+    page: feedback
+    title: Send feedback
+    driver: browser
+    steps:
+      - do: Open Feedback and send a short message
+        expect: A confirmation shows
+
+  - id: agent-access
+    page: agent-access
+    title: An agent key works, and stops when switched off
+    driver: browser
+    steps:
+      - do: Open Settings, then Agent access, and make a key
+        expect: The key shows once, with its setup lines
+      - do: Call the agent API's tools/list with the key, the way rpc() in e2e/agent-access.mjs does (curl from the project root to /api/mcp on this environment)
+        expect: The list of keys shows when the key was last used
+      - do: Switch the key off, then call tools/list with it again
+        expect: The call is refused
+    edge_cases:
+      - id: preview-link
+        title: The Preview link draws slides with no account
+        steps:
+          - do: Make a key, ask the agent API for a Preview link the way e2e/agent-access.mjs does, and open it in a separate signed-out session
+            expect: The Preview link draws the slides
+
+  - id: sign-out
+    page: login
+    title: Sign out
+    driver: browser
+    steps:
+      - do: Sign in, then sign out
+        expect: Back on the signed-out home
