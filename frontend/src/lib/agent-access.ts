@@ -90,11 +90,11 @@ export function changeName(c: Pick<AgentChangeOut, "action" | "name" | "name_bef
 export interface ChangeShown {
   word: "Made" | "Changed" | "Deleted" | "Set link switched on" | "Set link switched off";
   state: string | null;
-  button: "Undo" | "Restore" | "Switch off" | null;
+  button: "Undo" | "Restore" | null;
 }
 
 export function changeShown(
-  c: Pick<AgentChangeOut, "action" | "undone_at" | "target_state" | "set_link_on">,
+  c: Pick<AgentChangeOut, "action" | "undone_at" | "target_state">,
 ): ChangeShown {
   const where =
     c.target_state === "deleted"
@@ -105,10 +105,7 @@ export function changeShown(
   if (c.action === "made") return { word: "Made", state: where, button: null };
   if (c.action === "link_off") return { word: "Set link switched off", state: where, button: null };
   if (c.action === "link_on") {
-    if (where) return { word: "Set link switched on", state: where, button: null };
-    return c.set_link_on
-      ? { word: "Set link switched on", state: null, button: "Switch off" }
-      : { word: "Set link switched on", state: "Switched off", button: null };
+    return { word: "Set link switched on", state: where ?? "Ended", button: null };
   }
   if (c.action === "deleted") {
     if (c.undone_at || c.target_state === "present") {

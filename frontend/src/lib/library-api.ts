@@ -1,5 +1,5 @@
 import { ApiError, del, get, post, put } from "@/api/client";
-import type { EntryIn, ItemKind, ItemOut, LiveOut, SetLinkOut, SetOut } from "@/api/types";
+import type { EntryIn, ItemKind, ItemOut, LiveOut, SetOut } from "@/api/types";
 import { notify } from "./notice";
 import type { Gathering, Set as PhytoSet } from "./types";
 
@@ -59,7 +59,6 @@ export type SetMeta = {
   version: number;
   entryPairs: [string, string][];
   live: SetOut["live"];
-  link: SetOut["link"];
 };
 
 export function setToGathering(s: SetOut, ws: WorkspaceRef): Gathering {
@@ -67,7 +66,6 @@ export function setToGathering(s: SetOut, ws: WorkspaceRef): Gathering {
     id: s.id,
     name: s.title,
     setIds: s.entries.map((e) => e.item_id),
-    share_token: s.link?.code ?? "",
     group_id: ws.kind === "group" ? ws.id : null,
     is_live: !!s.live,
     live_started_at: s.live ? Date.parse(s.live.started_at) : null,
@@ -347,7 +345,6 @@ export function rememberSet(s: SetOut) {
     version: s.version,
     entryPairs: s.entries.map((e) => [e.item_id, e.id]),
     live: s.live,
-    link: s.link,
   });
 }
 
@@ -392,14 +389,6 @@ export async function startLive(
 }
 
 export const endLive = (liveId: string) => post<LiveOut>(`/live/${liveId}/end`);
-
-export async function ensureSetLink(setId: string, replace = false): Promise<SetLinkOut> {
-  await setQueue.settle(setId);
-  if (!created.has(setId)) await saveSet(setId, true);
-  return put<SetLinkOut>(`/sets/${setId}/link${replace ? "?replace=true" : ""}`);
-}
-
-export const switchOffSetLink = (setId: string) => del<void>(`/sets/${setId}/link`);
 
 export function flushAll(): Promise<void> {
   return new Promise((resolve) => {

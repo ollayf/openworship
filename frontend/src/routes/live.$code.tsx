@@ -8,7 +8,7 @@ import { isTablet } from "@/lib/native-app";
 import { phoneLayoutFor } from "@/lib/phone-layout";
 import { useRemote } from "@/lib/remote-client";
 import { useLibrary } from "@/lib/store";
-import { SESSION_ENDED } from "@/lib/live-words";
+import { EMPTY_SET, SESSION_ENDED } from "@/lib/live-words";
 import { usePublicFollow } from "@/hooks/use-public-follow";
 import { useFollowerSets } from "@/hooks/use-follower-sets";
 import { FollowerMessage } from "@/components/FollowerViewer";
@@ -99,8 +99,7 @@ function SessionFollower({ code, signedIn }: { code: string; signedIn: boolean }
     );
   }
   if (status === "not-found") return <FollowerMessage>{SESSION_ENDED}</FollowerMessage>;
-  if (sets.length === 0)
-    return <FollowerMessage>This set hasn&apos;t started yet!</FollowerMessage>;
+  if (sets.length === 0) return <FollowerMessage>{EMPTY_SET}</FollowerMessage>;
   return (
     <>
       <PhoneViewer
@@ -110,6 +109,7 @@ function SessionFollower({ code, signedIn }: { code: string; signedIn: boolean }
         activeId={liveSetId}
         liveSlideId={liveSlide.id}
         liveSlideOcc={liveSlide.occ}
+        pins
       />
       {!signedIn && (
         <Link

@@ -320,24 +320,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sets/{set_id}/link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Link On */
-        put: operations["link_on_api_sets__set_id__link_put"];
-        post?: never;
-        /** Link Off */
-        delete: operations["link_off_api_sets__set_id__link_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sets/{set_id}/live": {
         parameters: {
             query?: never;
@@ -509,15 +491,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/follow/{code}": {
+    "/api/public/sheet/{code}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Follow */
-        get: operations["follow_api_public_follow__code__get"];
+        /** Sheet */
+        get: operations["sheet_api_public_sheet__code__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -929,11 +911,6 @@ export interface components {
             created_at: string;
             /** Undone At */
             undone_at: string | null;
-            /**
-             * Set Link On
-             * @default false
-             */
-            set_link_on: boolean;
         };
         /** AgentKeyCreate */
         AgentKeyCreate: {
@@ -1105,15 +1082,6 @@ export interface components {
              * @default
              */
             device: string;
-        };
-        /** FollowView */
-        FollowView: {
-            set: components["schemas"]["PublicSet"];
-            live: components["schemas"]["PublicLive"] | null;
-            /** Channel */
-            channel: {
-                [key: string]: unknown;
-            };
         };
         /** GroupAgentKeyOut */
         GroupAgentKeyOut: {
@@ -1361,10 +1329,14 @@ export interface components {
             workspace_id: string;
             /** Operator Id */
             operator_id: string | null;
-            /** Screen Code */
-            screen_code: string;
-            /** Screen Url */
-            screen_url: string;
+            /** Projection Code */
+            projection_code: string;
+            /** Projection Url */
+            projection_url: string;
+            /** Sheet Code */
+            sheet_code: string;
+            /** Sheet Url */
+            sheet_url: string;
             /** Join Code */
             join_code: string;
             /** Join Url */
@@ -1432,10 +1404,14 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Screen Code */
-            screen_code: string;
-            /** Screen Url */
-            screen_url: string;
+            /** Projection Code */
+            projection_code: string;
+            /** Projection Url */
+            projection_url: string;
+            /** Sheet Code */
+            sheet_code: string;
+            /** Sheet Url */
+            sheet_url: string;
             /** Join Url */
             join_url: string;
             /**
@@ -1638,7 +1614,6 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["EntryOut"][];
             live: components["schemas"]["LiveSummary"] | null;
-            link: components["schemas"]["SetLinkOut"] | null;
             /** Created By */
             created_by: string | null;
             /** Added By */
@@ -1657,13 +1632,6 @@ export interface components {
             deleted_at?: string | null;
             /** Items */
             items: components["schemas"]["ItemOut"][];
-        };
-        /** SetLinkOut */
-        SetLinkOut: {
-            /** Code */
-            code: string;
-            /** Url */
-            url: string;
         };
         /** SetOut */
         SetOut: {
@@ -1684,7 +1652,6 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["EntryOut"][];
             live: components["schemas"]["LiveSummary"] | null;
-            link: components["schemas"]["SetLinkOut"] | null;
             /** Created By */
             created_by: string | null;
             /** Added By */
@@ -2771,72 +2738,6 @@ export interface operations {
             };
         };
     };
-    link_on_api_sets__set_id__link_put: {
-        parameters: {
-            query?: {
-                replace?: boolean;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                set_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SetLinkOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    link_off_api_sets__set_id__link_delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                set_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     current_api_sets__set_id__live_get: {
         parameters: {
             query?: never;
@@ -3214,7 +3115,7 @@ export interface operations {
             };
         };
     };
-    follow_api_public_follow__code__get: {
+    sheet_api_public_sheet__code__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3231,7 +3132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FollowView"];
+                    "application/json": components["schemas"]["SessionView"];
                 };
             };
             /** @description Validation Error */

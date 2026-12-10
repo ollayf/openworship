@@ -62,10 +62,9 @@ try {
   check((await op.locator("body").innerText()).includes(`Check set ${stamp}`), "operator's home page lists the new set");
 
   const live = await api("POST", `/sets/${set.id}/live`);
-  const link = await api("PUT", `/sets/${set.id}/link`);
   const screenCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const screen = await screenCtx.newPage();
-  await screen.goto(`${base}/screen/${live.screen_code}`, { waitUntil: "networkidle" });
+  await screen.goto(`${base}/projection/${live.projection_code}`, { waitUntil: "networkidle" });
   await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
   await screen.waitForTimeout(4000);
   const text = async () => (await screen.locator("body").innerText()).replace(/\s+/g, " ").toLowerCase();
@@ -107,7 +106,7 @@ try {
   check(shown.some((i) => i.signed && i.loaded), "screen loads the uploaded picture through a signed link");
 
   const follower = await (await browser.newContext()).newPage();
-  await follower.goto(`${base}/follow/${link.code}`, { waitUntil: "networkidle" });
+  await follower.goto(`${base}/sheet/${live.sheet_code}`, { waitUntil: "networkidle" });
   await untilBody(follower, `Check song ${stamp}`);
   check(
     (await follower.locator("body").innerText()).includes(`Check song ${stamp}`),

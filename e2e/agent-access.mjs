@@ -170,19 +170,10 @@ check(trash.some((t) => t.id === extra.id), "a deleted item goes to Recently del
 
 const renamed = await tool(secret, "update_set", { id: set.id, version: 1, title: "Agent Monday" });
 check(renamed.content[0].text.includes("kept for 30 days"), "an update tells the agent its person can undo it");
-const follow = (url) => fetch(`${base}/api/public/follow/${url.split("/follow/")[1]}`);
-const linked = await ok(secret, "update_set", { id: set.id, version: 2, set_link: "on" });
-const following = await follow(linked.set_link.url);
-check(linked.version === 2 && linked.set_link.on && following.status === 200 && (await following.json()).set.title === "Agent Monday", "an Agent switches a Set link on, and a Follower reads the Set without an account");
-const unlinked = await ok(secret, "update_set", { id: set.id, version: 2, set_link: "off" });
-const unfollowed = await follow(linked.set_link.url);
-check(unlinked.set_link.on === false && unfollowed.status === 404 && (await unfollowed.json()).detail === "This set link is switched off", "the Agent switches the Set link off, and its address says it is switched off");
-const relinked = await ok(secret, "update_set", { id: set.id, version: 2, set_link: "on" });
-check(relinked.set_link.url !== linked.set_link.url && (await follow(relinked.set_link.url)).status === 200, "switched on again, the Set link has a new address");
-const setLive = await api("POST", `/sets/${set.id}/live`, ada.token);
-const keptLive = await tool(secret, "update_set", { id: set.id, version: 2, set_link: "off" });
-check(keptLive.isError && keptLive.structuredContent.error.field === "set_link" && keptLive.content[0].text.includes("live on a Screen right now, so nothing was changed") && (await follow(relinked.set_link.url)).status === 200, "while the Set is live, the Agent cannot switch its Set link off");
-await api("POST", `/live/${setLive.id}/end`, ada.token);
+const switchOn = await tool(secret, "update_set", { id: set.id, version: 2, set_link: "on" });
+check(switchOn.isError && switchOn.structuredContent.error.field === "set_link", "an Agent cannot switch a link on: links belong to the Live session");
+const listedTools = (await rpc(secret, "tools/list")).body.result.tools;
+check(listedTools.every((t) => !("set_link" in (t.inputSchema.properties ?? {}))), "no Agent tool offers a link switch");
 const edited = await api("GET", `/items/${song.id}`, ada.token);
 await api("PUT", `/items/${song.id}`, ada.token, { title: "Holy (edited by Ada)", content: edited.content, version: edited.version });
 const recent = await api("GET", `/agent-changes?workspace_id=${ada.ws}`, ada.token);
@@ -191,8 +182,7 @@ const setChange = updates.find((c) => c.target_kind === "set");
 const songChange = updates.find((c) => c.target_kind === "item");
 check(updates.length === 2 && setChange?.name === "Agent Monday" && songChange?.key_name === "e2e", "the agent's two updates are kept as recent changes");
 const deletion = recent.find((c) => c.action === "deleted");
-const linkChange = recent.find((c) => c.action === "link_on");
-check(linkChange?.set_link_on === true && recent.filter((c) => c.action === "link_on").length === 2 && recent.some((c) => c.action === "link_off"), "each Set link switch is listed in recent changes");
+check(!recent.some((c) => c.action === "link_on" || c.action === "link_off"), "no link switches are listed in recent changes");
 check(recent.filter((c) => c.action === "made").length === 5 && deletion?.target_id === extra.id, "what the agent made and deleted is listed too");
 
 const ben = await person(`agent-ben-${Date.now()}@example.test`, "Ben Agent");
@@ -259,12 +249,6 @@ if (await settings.count()) {
   const madeRow = page.locator(`[data-change="${recent.find((c) => c.action === "made" && c.target_id === set.id).id}"]`);
   const madeText = (await madeRow.innerText()).toLowerCase();
   check(madeText.includes("made") && !madeText.includes("(was ") && (await madeRow.getByRole("button").count()) === 0, "a creation is listed by its title alone, not as a rename, and without a button");
-  const linkRow = page.locator(`[data-change="${linkChange.id}"]`);
-  check((await linkRow.innerText()).toLowerCase().includes("set link switched on"), "Settings lists the Set link the agent switched on");
-  await linkRow.getByRole("button", { name: /^switch off$/i }).click(WAIT);
-  await linkRow.getByText(/^switched off$/i).waitFor(WAIT);
-  const ended = await follow(relinked.set_link.url);
-  check(ended.status === 404 && (await ended.json()).detail === "This set link is switched off", "Switch off in Settings stops the Set link, and its address says so");
   const deletedRow = page.locator(`[data-change="${deletion.id}"]`);
   check((await deletedRow.innerText()).toLowerCase().includes("deleted"), "a deletion is listed as deleted");
   await deletedRow.getByRole("button", { name: /^restore$/i }).click(WAIT);

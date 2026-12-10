@@ -13,50 +13,31 @@ let sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.to
 check(sets[0]?.entries.length === 1 && sets[0].entries[0].item_id === song.id, "drag-adding the song saved the entry");
 await page.screenshot({ path: out + "s3-gathering.png" });
 
-const shareSet = page.getByRole("button", { name: "Share set" });
-const turnOn = page.getByRole("dialog").getByRole("button", { name: /^turn on link$/i });
-await shareSet.click();
-await turnOn.waitFor({ timeout: 15000 });
-await page.keyboard.press("Escape");
-await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
-await page.waitForTimeout(1000);
-sets = await api("GET", `/workspaces/${ada.ws}/sets`, ada.token);
-check(!sets[0].link, "opening and closing the Share dialog of a Set whose link is off leaves it off");
-await shareSet.click();
-await turnOn.click();
-sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
-await untilBody(page, "/follow/");
-check(!!sets[0].link && (await page.getByRole("dialog").innerText()).toLowerCase().includes(`/follow/${sets[0].link.code}`.toLowerCase()), "Turn on link switches the Set link on and the dialog shows its address");
-await page.getByRole("dialog").getByRole("button", { name: /^turn off link$/i }).click();
-await turnOn.waitFor({ timeout: 15000 });
-sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !s[0].link);
-check(!sets[0].link && (await page.getByRole("dialog").count()) === 1, "Turn off link switches it off and the dialog stays open showing it off");
-await page.keyboard.press("Escape");
-await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
+check((await page.getByRole("button", { name: "Share set", exact: true }).count()) === 0, "Home has no Share set: a Set has no links until it is presented");
 
 await page.locator("main section").first().getByRole("link", { name: "Present", exact: true }).click();
 await page.waitForURL(/\/present\?gathering=/);
 sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live);
 check(!!sets[0].live, "pressing Present started a live session");
 await page.getByRole("button", { name: "Share", exact: true }).click();
-await untilBody(page, "/screen/", "screen link");
-await turnOn.waitFor({ timeout: 15000 });
-await page.screenshot({ path: out + "s3-live-share-off.png" });
-sets = await api("GET", `/workspaces/${ada.ws}/sets`, ada.token);
-check(!sets[0].link, "presenting leaves the Set link off");
-await turnOn.click();
-sets = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
-await untilBody(page, "/screen/", "screen link", "/follow/");
+const shareDialog = page.getByRole("dialog");
+await shareDialog.getByRole("region", { name: "Sheet link", exact: true }).waitFor({ timeout: 15000 });
 await page.screenshot({ path: out + "s3-live-share.png" });
-check(!!sets[0].link, "Turn on link in Present's Share switches the Set link on");
-const screenUrl = base + new URL(sets[0].live.screen_url).pathname;
-const pageText = (await page.locator("body").innerText()).toLowerCase();
-check(pageText.includes("/screen/") && pageText.toLowerCase().includes("screen link"), "share dialog shows the screen link");
-check(pageText.includes("/follow/"), "share dialog shows the follower link");
-const shownText = await page.getByRole("dialog").innerText();
-check(shownText.includes(`/follow/${sets[0].link.code}`) && shownText.includes(`/screen/${sets[0].live.screen_url.split("/screen/")[1]}`), "share dialog prints both links in their own case, so they work typed as shown");
+const shownText = await shareDialog.innerText();
+const { sheet_url: sheetUrlShown, projection_url: projectionUrlShown } = sets[0].live;
+check(
+  shownText.includes(sheetUrlShown) && shownText.includes(projectionUrlShown),
+  "Share shows the session's Sheet link and Projection link, in their own case, so they work typed as shown",
+);
+check(
+  (await shareDialog.getByRole("button", { name: "Copy Sheet link", exact: true }).count()) === 1 &&
+    (await shareDialog.getByRole("button", { name: "Copy Projection link", exact: true }).count()) === 1,
+  "each link has its own Copy",
+);
+check(!/turn on link|turn off link|screen link/i.test(shownText), "nothing to switch on or off, and no Screen link wording");
+const screenUrl = base + new URL(projectionUrlShown).pathname;
 await page.keyboard.press("Escape");
-await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 });
+await shareDialog.waitFor({ state: "detached", timeout: 15000 });
 
 const screenCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const screen = await screenCtx.newPage();
@@ -101,30 +82,26 @@ await screen.screenshot({ path: out + "s3-screen-caught-up.png" });
 
 const live = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].live;
 await api("POST", `/live/${live.id}/end`, ada.token);
-await untilBody(screen, "ended");
-check((await screenText()).toLowerCase().includes("ended"), "ending the session tells the screen");
+await untilBody(screen, "This Projection link has ended");
+check((await screenText()).toLowerCase().includes("this projection link has ended"), "ending the session tells the Screen its Projection link has ended");
 
-await api("DELETE", `/sets/${sets[0].id}/link`, ada.token);
 const { page: phone } = await signedInPage(browser, ada, { width: 390, height: 844 });
 await phone.goto(base + "/", { waitUntil: "networkidle" });
-await phone.getByRole("button", { name: "Share set" }).first().click({ timeout: 15000 });
-const phoneOn = phone.getByRole("dialog").getByRole("button", { name: /^turn on link$/i });
-await phoneOn.waitFor({ timeout: 15000 });
-const phoneOff = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].link;
-await phoneOn.click();
-const phoneLinked = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].link);
-check(!phoneOff && !!phoneLinked[0].link, "on the phone, Share set opens with the Set link off, and Turn on link switches it on");
+await untilBody(phone, sets[0].title);
+check((await phone.getByRole("button", { name: "Share set", exact: true }).count()) === 0, "the phone's Home has no Share set");
 
-await api("DELETE", `/sets/${sets[0].id}/link`, ada.token);
 await page.goto(`${base}/present?gathering=${sets[0].id}&view=mobile`, { waitUntil: "networkidle" });
-await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live);
+const again = await untilText(() => api("GET", `/workspaces/${ada.ws}/sets`, ada.token), (s) => !!s[0].live);
 await page.getByRole("button", { name: "Share", exact: true }).click({ timeout: 15000 });
-await turnOn.waitFor({ timeout: 15000 });
-await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).waitFor({ timeout: 15000 });
-const onBox = await turnOn.boundingBox();
-const barBox = await page.getByRole("dialog").getByRole("button", { name: "Copy screen URL" }).locator("xpath=..").boundingBox();
-const presentTitle = await page.getByRole("dialog").getByRole("heading").innerText();
-check(Math.abs(onBox.width - barBox.width) <= 2 && Math.abs(onBox.x - barBox.x) <= 2 && presentTitle === `Share ${sets[0].title}`, "Present's Share with the link off: Turn on link lines up with the Screen link bar, under the title \"Share <set>\"");
+await page.getByRole("dialog").getByRole("region", { name: "Projection link", exact: true }).waitFor({ timeout: 15000 });
+const againText = await page.getByRole("dialog").innerText();
+check(
+  againText.includes(again[0].live.sheet_url) &&
+    againText.includes(again[0].live.projection_url) &&
+    again[0].live.sheet_url !== sheetUrlShown &&
+    again[0].live.projection_url !== projectionUrlShown,
+  "presenting again after End session gives two new links",
+);
 await page.keyboard.press("Escape");
 const presentLive = (await api("GET", `/workspaces/${ada.ws}/sets`, ada.token))[0].live;
 if (presentLive) await api("POST", `/live/${presentLive.id}/end`, ada.token);

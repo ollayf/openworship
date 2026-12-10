@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from app.access import CurrentUser, Db, membership
 from app.features.sets import service
-from app.features.sets.schemas import SetCreate, SetDetail, SetLinkOut, SetOut, SetSave
+from app.features.sets.schemas import SetCreate, SetDetail, SetOut, SetSave
 
 router = APIRouter(tags=["sets"])
 
@@ -43,13 +43,3 @@ def delete_set(set_id: uuid.UUID, db: Db, user: CurrentUser) -> None:
 @router.post("/sets/{set_id}/restore", response_model=SetOut)
 def restore_set(set_id: uuid.UUID, db: Db, user: CurrentUser) -> SetOut:
     return service.restore(db, user, set_id)
-
-
-@router.put("/sets/{set_id}/link", response_model=SetLinkOut)
-def link_on(set_id: uuid.UUID, db: Db, user: CurrentUser, replace: bool = False) -> SetLinkOut:
-    return service.link_on(db, user, set_id, replace)
-
-
-@router.delete("/sets/{set_id}/link", status_code=204)
-def link_off(set_id: uuid.UUID, db: Db, user: CurrentUser) -> None:
-    service.link_off(db, user, set_id)

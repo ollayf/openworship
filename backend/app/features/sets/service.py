@@ -7,18 +7,16 @@ from sqlalchemy import delete as sql_delete
 from sqlalchemy.orm import Session
 
 from app.access import Access, membership
-from app.codes import long_code
 from app.errors import bad_request, conflict, not_found
 from app.features.items import service as items
 from app.features.items.models import Item
 from app.features.live.models import LiveSession
-from app.features.sets.models import Set, SetEntry, SetLink
+from app.features.sets.models import Set, SetEntry
 from app.features.sets.schemas import (
     EntryIn,
     EntryOut,
     LiveSummary,
     SetDetail,
-    SetLinkOut,
     SetOut,
 )
 from app.features.workspaces.models import User
@@ -26,12 +24,12 @@ from app.models_common import utcnow
 from app.settings import get_settings
 
 
-def screen_url(code: str) -> str:
-    return f"{get_settings().public_origin}/screen/{code}"
+def projection_url(code: str) -> str:
+    return f"{get_settings().public_origin}/projection/{code}"
 
 
-def follow_url(code: str) -> str:
-    return f"{get_settings().public_origin}/follow/{code}"
+def sheet_url(code: str) -> str:
+    return f"{get_settings().public_origin}/sheet/{code}"
 
 
 def active_session(db: Session, set_id: uuid.UUID) -> LiveSession | None:
@@ -58,7 +56,6 @@ def out(db: Session, s: Set) -> SetOut:
     entries = entries_of(db, s.id)
     present = items.by_ids(db, s.workspace_id, [e.item_id for e in entries])
     session = active_session(db, s.id)
-    link = db.get(SetLink, s.id)
     return SetOut(
         id=s.id,
         workspace_id=s.workspace_id,
@@ -77,15 +74,16 @@ def out(db: Session, s: Set) -> SetOut:
         ],
         live=LiveSummary(
             id=session.id,
-            screen_code=session.screen_code,
-            screen_url=screen_url(session.screen_code),
+            projection_code=session.projection_code,
+            projection_url=projection_url(session.projection_code),
+            sheet_code=session.sheet_code,
+            sheet_url=sheet_url(session.sheet_code),
             join_url=f"{get_settings().public_origin}/live/{session.join_code}",
             started_at=session.started_at,
             operator_id=session.operator_id,
         )
         if session
         else None,
-        link=SetLinkOut(code=link.code, url=follow_url(link.code)) if link else None,
         created_by=s.created_by,
         added_by=s.adder.shown_name if s.adder else None,
         created_at=s.created_at,
@@ -134,7 +132,6 @@ def summaries(db: Session, access: Access, q: str | None, limit: int) -> tuple[S
             Set.version,
             entries.label("items"),
             live.label("live"),
-            exists().where(SetLink.set_id == Set.id).label("linked"),
         )
         .where(*where)
         .order_by(Set.created_at.desc())
@@ -257,30 +254,6 @@ def deleted_sets(db: Session, access: Access) -> list[SetOut]:
         .order_by(Set.deleted_at.desc())
     )
     return [out(db, s) for s in rows]
-
-
-def link_on(db: Session, user: User, set_id: uuid.UUID, replace: bool) -> SetLinkOut:
-    s, access = load(db, user, set_id)
-    link = db.get(SetLink, s.id)
-    if link is None:
-        link = SetLink(set_id=s.id, code=long_code(), created_by=access.user.id)
-        db.add(link)
-    elif replace:
-        link.code = long_code()
-        link.created_by = access.user.id
-    db.commit()
-    return SetLinkOut(code=link.code, url=follow_url(link.code))
-
-
-def link_off(db: Session, user: User, set_id: uuid.UUID) -> None:
-    s, _ = load(db, user, set_id)
-    link = db.get(SetLink, s.id)
-    if link is not None:
-        from app.features.live import service as live
-
-        live.publish_follow(db, s.id, "ended", {})
-        db.delete(link)
-        db.commit()
 
 
 def sets_using(db: Session, item_id: uuid.UUID) -> list[Set]:

@@ -84,7 +84,6 @@ import { workspaceLabel } from "@/lib/workspace-label";
 import { restoreNote } from "@/lib/trash";
 import { VersionWarning } from "@/components/VersionWarning";
 import { PhoneScreen, PhoneTitleHeader } from "@/components/phone/PhoneChrome";
-import { PhoneShareSheet } from "@/components/phone/PhoneShareSheet";
 
 const MAX_GROUPS = 3;
 
@@ -216,9 +215,6 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
   const gatheringOrder = useLibrary((s) => s.gatheringOrder ?? NO_IDS);
   const sets = useLibrary((s) => s.sets ?? NO_SETS);
   const createGathering = useLibrary((s) => s.createGathering);
-  // One sheet at a time: which gathering, and whether it opens on Go Live.
-  // The id stays after closing so the sheet can play its close animation.
-  const [sheet, setSheet] = useState<{ id: string; step: "confirm" | "share" | null } | null>(null);
   const nativeApp = useNativeApp() !== null;
   const presentFromPhone = (id: string) => {
     useRemote.getState().choose(id);
@@ -234,7 +230,6 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
       ),
     [gatheringOrder, gatherings],
   );
-  const primary = order.length ? gatherings[order[0]] : null;
 
   // Each gathering's card: its name, Edit, Go live (or End Session), sets.
   const renderCard = (id: string, small = false) => {
@@ -388,17 +383,6 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
           title="Sets"
           actions={
             <>
-              {isSignedIn && primary && (
-                <button
-                  type="button"
-                  onClick={() => setSheet({ id: primary.id, step: "share" })}
-                  className={ICON_PLAIN}
-                  title="Share set"
-                  aria-label="Share set"
-                >
-                  <Share2 className="h-4 w-4" />
-                </button>
-              )}
               {canAddGathering(isSignedIn, gatheringOrder.length) && (
                 <button onClick={newGathering} className={PILL_FILLED}>
                   <Plus className="h-4 w-4" /> New
@@ -491,13 +475,6 @@ function GatheringsTab({ arrivals }: { arrivals: React.ReactNode }) {
           )}
         </div>
       </div>
-      {sheet && (
-        <PhoneShareSheet
-          gatheringId={sheet.id}
-          step={sheet.step}
-          onClose={() => setSheet({ id: sheet.id, step: null })}
-        />
-      )}
     </PhoneScreen>
   );
 }

@@ -34,8 +34,10 @@ class LiveOut(BaseModel):
     set_id: uuid.UUID
     workspace_id: uuid.UUID
     operator_id: uuid.UUID | None
-    screen_code: str
-    screen_url: str
+    projection_code: str
+    projection_url: str
+    sheet_code: str
+    sheet_url: str
     join_code: str
     join_url: str
     state: LiveState

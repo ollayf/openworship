@@ -999,7 +999,6 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
       id,
       name,
       setIds: [],
-      share_token: "",
       is_live: false,
       live_started_at: null,
       createdAt: now,
@@ -1100,8 +1099,10 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
       meta.live = live
         ? {
             id: live.id,
-            screen_code: live.screen_code,
-            screen_url: live.screen_url,
+            projection_code: live.projection_code,
+            projection_url: live.projection_url,
+            sheet_code: live.sheet_code,
+            sheet_url: live.sheet_url,
             join_url: live.join_url,
             started_at: live.started_at,
             operator_id: live.operator_id,
@@ -1175,19 +1176,14 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
         const g = gatherings[s.id];
         if (!g) continue;
         const meta = setMeta.get(s.id);
-        if (meta) {
-          meta.live = s.live;
-          meta.link = s.link;
-        }
+        if (meta) meta.live = s.live;
         const isLive = !!s.live;
         const startedAt = s.live ? Date.parse(s.live.started_at) : null;
-        const token = s.link?.code ?? "";
-        if (g.is_live !== isLive || g.live_started_at !== startedAt || g.share_token !== token) {
+        if (g.is_live !== isLive || g.live_started_at !== startedAt) {
           gatherings[s.id] = {
             ...g,
             is_live: isLive,
             live_started_at: startedAt,
-            share_token: token,
           };
           changed = true;
         }
@@ -1209,10 +1205,6 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
 
 export function liveSessionOf(gatheringId: string) {
   return setMeta.get(gatheringId)?.live ?? null;
-}
-
-export function setLinkOf(gatheringId: string) {
-  return setMeta.get(gatheringId)?.link ?? null;
 }
 
 export function isSaving() {

@@ -245,7 +245,6 @@ export interface Gathering {
   id: string;
   name: string;
   setIds: string[];
-  share_token: string;
   /** Group workspace this gathering belongs to, or absent/null for personal. */
   group_id?: string | null;
   /** True for a FOREIGN group gathering (contributed by another member) that I

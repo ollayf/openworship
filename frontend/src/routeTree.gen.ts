@@ -26,8 +26,10 @@ import { Route as GTokenRouteImport } from './routes/g.$token'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as LiveCodeRouteImport } from './routes/live.$code'
 import { Route as PreviewTokenRouteImport } from './routes/preview.$token'
+import { Route as ProjectionCodeRouteImport } from './routes/projection.$code'
 import { Route as ScreenCodeRouteImport } from './routes/screen.$code'
 import { Route as SetSetIdRouteImport } from './routes/set.$setId'
+import { Route as SheetCodeRouteImport } from './routes/sheet.$code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -114,6 +116,11 @@ const PreviewTokenRoute = PreviewTokenRouteImport.update({
   path: '/preview/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectionCodeRoute = ProjectionCodeRouteImport.update({
+  id: '/projection/$code',
+  path: '/projection/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ScreenCodeRoute = ScreenCodeRouteImport.update({
   id: '/screen/$code',
   path: '/screen/$code',
@@ -122,6 +129,11 @@ const ScreenCodeRoute = ScreenCodeRouteImport.update({
 const SetSetIdRoute = SetSetIdRouteImport.update({
   id: '/set/$setId',
   path: '/set/$setId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SheetCodeRoute = SheetCodeRouteImport.update({
+  id: '/sheet/$code',
+  path: '/sheet/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -143,8 +155,10 @@ export interface FileRoutesByFullPath {
   '/join/$code': typeof JoinCodeRoute
   '/live/$code': typeof LiveCodeRoute
   '/preview/$token': typeof PreviewTokenRoute
+  '/projection/$code': typeof ProjectionCodeRoute
   '/screen/$code': typeof ScreenCodeRoute
   '/set/$setId': typeof SetSetIdRoute
+  '/sheet/$code': typeof SheetCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -164,8 +178,10 @@ export interface FileRoutesByTo {
   '/join/$code': typeof JoinCodeRoute
   '/live/$code': typeof LiveCodeRoute
   '/preview/$token': typeof PreviewTokenRoute
+  '/projection/$code': typeof ProjectionCodeRoute
   '/screen/$code': typeof ScreenCodeRoute
   '/set/$setId': typeof SetSetIdRoute
+  '/sheet/$code': typeof SheetCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -186,8 +202,10 @@ export interface FileRoutesById {
   '/join/$code': typeof JoinCodeRoute
   '/live/$code': typeof LiveCodeRoute
   '/preview/$token': typeof PreviewTokenRoute
+  '/projection/$code': typeof ProjectionCodeRoute
   '/screen/$code': typeof ScreenCodeRoute
   '/set/$setId': typeof SetSetIdRoute
+  '/sheet/$code': typeof SheetCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -209,8 +227,10 @@ export interface FileRouteTypes {
     | '/join/$code'
     | '/live/$code'
     | '/preview/$token'
+    | '/projection/$code'
     | '/screen/$code'
     | '/set/$setId'
+    | '/sheet/$code'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -230,8 +250,10 @@ export interface FileRouteTypes {
     | '/join/$code'
     | '/live/$code'
     | '/preview/$token'
+    | '/projection/$code'
     | '/screen/$code'
     | '/set/$setId'
+    | '/sheet/$code'
   id:
     | '__root__'
     | '/'
@@ -251,8 +273,10 @@ export interface FileRouteTypes {
     | '/join/$code'
     | '/live/$code'
     | '/preview/$token'
+    | '/projection/$code'
     | '/screen/$code'
     | '/set/$setId'
+    | '/sheet/$code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -273,8 +297,10 @@ export interface RootRouteChildren {
   JoinCodeRoute: typeof JoinCodeRoute
   LiveCodeRoute: typeof LiveCodeRoute
   PreviewTokenRoute: typeof PreviewTokenRoute
+  ProjectionCodeRoute: typeof ProjectionCodeRoute
   ScreenCodeRoute: typeof ScreenCodeRoute
   SetSetIdRoute: typeof SetSetIdRoute
+  SheetCodeRoute: typeof SheetCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -398,6 +424,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PreviewTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projection/$code': {
+      id: '/projection/$code'
+      path: '/projection/$code'
+      fullPath: '/projection/$code'
+      preLoaderRoute: typeof ProjectionCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/screen/$code': {
       id: '/screen/$code'
       path: '/screen/$code'
@@ -410,6 +443,13 @@ declare module '@tanstack/react-router' {
       path: '/set/$setId'
       fullPath: '/set/$setId'
       preLoaderRoute: typeof SetSetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sheet/$code': {
+      id: '/sheet/$code'
+      path: '/sheet/$code'
+      fullPath: '/sheet/$code'
+      preLoaderRoute: typeof SheetCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -433,8 +473,10 @@ const rootRouteChildren: RootRouteChildren = {
   JoinCodeRoute: JoinCodeRoute,
   LiveCodeRoute: LiveCodeRoute,
   PreviewTokenRoute: PreviewTokenRoute,
+  ProjectionCodeRoute: ProjectionCodeRoute,
   ScreenCodeRoute: ScreenCodeRoute,
   SetSetIdRoute: SetSetIdRoute,
+  SheetCodeRoute: SheetCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

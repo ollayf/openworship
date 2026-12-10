@@ -60,9 +60,9 @@ def test_deleted_item_drops_out_of_set(ada):
 def test_live_session_screen_flow(ada, client):
     s, items = make_set(ada)
     live = ada.post(f"/api/sets/{s['id']}/live").json()
-    assert live["screen_url"] == f"http://ow.test/screen/{live['screen_code']}"
+    assert live["projection_url"] == f"http://ow.test/projection/{live['projection_code']}"
     assert ada.post(f"/api/sets/{s['id']}/live").json()["id"] == live["id"]
-    code = live["screen_code"]
+    code = live["projection_code"]
     view = client.get(f"/api/public/screens/{code}").json()
     assert view["live"]["seq"] == 0
     assert len(view["set"]["items"]) == 2
@@ -82,7 +82,7 @@ def test_live_session_screen_flow(ada, client):
     again = ada.put(f"/api/live/{live['id']}/state", json={"seq": 9, "state": state})
     assert again.status_code == 410
     new = ada.post(f"/api/sets/{s['id']}/live").json()
-    assert new["screen_code"] != code
+    assert new["projection_code"] != code
 
 
 def test_live_session_ends_after_six_idle_hours(ada, client):
@@ -99,7 +99,7 @@ def test_live_session_ends_after_six_idle_hours(ada, client):
             text("update live_sessions set last_change_at = now() - :d"),
             {"d": timedelta(hours=6, minutes=1)},
         )
-    assert client.get(f"/api/public/screens/{live['screen_code']}").status_code == 404
+    assert client.get(f"/api/public/screens/{live['projection_code']}").status_code == 404
     assert ada.get(f"/api/sets/{s['id']}").json()["live"] is None
 
 
@@ -114,7 +114,7 @@ def test_other_people_cannot_operate(ada, ben):
 def test_screens_receive_pushes_and_cannot_send(ada, app):
     s, items = make_set(ada)
     live = ada.post(f"/api/sets/{s['id']}/live").json()
-    topic = f"screen-{live['screen_code']}"
+    topic = f"screen-{live['projection_code']}"
     with TestClient(app) as c2:
         with c2.websocket_connect(f"/api/live-channel?topic={topic}") as ws:
             ws.send_text('{"event":"state","payload":{"seq":99}}')
@@ -132,7 +132,7 @@ def test_screens_receive_pushes_and_cannot_send(ada, app):
                     "state": {"slideId": "s1", "blackout": False, "clear": False},
                 },
             }
-            again = c2.get(f"/api/public/screens/{live['screen_code']}").json()
+            again = c2.get(f"/api/public/screens/{live['projection_code']}").json()
             assert again["live"]["seq"] == 1
             item = items[0]
             c2.put(
@@ -143,21 +143,78 @@ def test_screens_receive_pushes_and_cannot_send(ada, app):
             assert ws.receive_json()["event"] == "content"
 
 
-def test_set_link_follower(ada, client):
+def test_a_live_session_has_a_sheet_link_and_a_projection_link(ada, client):
     s, _ = make_set(ada)
-    assert ada.get(f"/api/sets/{s['id']}").json()["link"] is None
-    link = ada.put(f"/api/sets/{s['id']}/link").json()
-    assert link["url"].endswith(f"/follow/{link['code']}")
-    view = client.get(f"/api/public/follow/{link['code']}").json()
-    assert view["live"] is None and len(view["set"]["entries"]) == 2
+    assert ada.get(f"/api/sets/{s['id']}").json()["live"] is None
     live = ada.post(f"/api/sets/{s['id']}/live").json()
+    sheet, projection = live["sheet_code"], live["projection_code"]
+    assert len({sheet, projection, live["join_code"]}) == 3
+    assert live["sheet_url"] == f"http://ow.test/sheet/{sheet}"
+    assert live["projection_url"] == f"http://ow.test/projection/{projection}"
+    listed = ada.get(f"/api/workspaces/{ada.personal}/sets").json()[0]["live"]
+    assert listed["sheet_url"] == live["sheet_url"]
+    assert listed["projection_url"] == live["projection_url"]
+    assert "link" not in ada.get(f"/api/sets/{s['id']}").json()
+
+    view = client.get(f"/api/public/sheet/{sheet}").json()
+    assert len(view["set"]["entries"]) == 2 and view["live"]["seq"] == 0
+    assert view["channel"]["topic"] == f"sheet-{sheet}"
     ada.put(f"/api/live/{live['id']}/state", json={"seq": 1, "state": {"slideId": "s1"}})
-    assert client.get(f"/api/public/follow/{link['code']}").json()["live"]["seq"] == 1
-    replaced = ada.put(f"/api/sets/{s['id']}/link", params={"replace": True}).json()
-    assert replaced["code"] != link["code"]
-    assert client.get(f"/api/public/follow/{link['code']}").status_code == 404
-    ada.delete(f"/api/sets/{s['id']}/link")
-    assert client.get(f"/api/public/follow/{replaced['code']}").status_code == 404
+    assert client.get(f"/api/public/sheet/{sheet}").json()["live"]["state"]["slideId"] == "s1"
+    assert client.get(f"/api/public/screens/{sheet}").status_code == 404
+    assert client.get(f"/api/public/sheet/{projection}").status_code == 404
+
+    again = ada.post(f"/api/sets/{s['id']}/live").json()
+    assert (again["sheet_code"], again["projection_code"]) == (sheet, projection)
+
+    ada.post(f"/api/live/{live['id']}/end")
+    gone = client.get(f"/api/public/sheet/{sheet}")
+    assert gone.status_code == 404 and gone.json()["detail"] == "This link has ended"
+    screen = client.get(f"/api/public/screens/{projection}")
+    assert screen.status_code == 404 and screen.json()["detail"] == "This Projection link has ended"
+
+    fresh = ada.post(f"/api/sets/{s['id']}/live").json()
+    assert fresh["sheet_code"] not in (sheet, projection)
+    assert fresh["projection_code"] not in (sheet, projection)
+    assert client.get(f"/api/public/sheet/{fresh['sheet_code']}").status_code == 200
+
+
+def test_set_links_are_gone(ada, client):
+    s, _ = make_set(ada)
+    assert ada.put(f"/api/sets/{s['id']}/link").status_code in (404, 405)
+    assert ada.delete(f"/api/sets/{s['id']}/link").status_code in (404, 405)
+    assert client.get("/api/public/follow/anything").status_code == 404
+
+
+def test_the_sheet_topic_gets_a_listen_grant_and_pushes(ada, app, client):
+    from app.adapters import get_signin
+
+    s, items = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live").json()
+    topic = f"sheet-{live['sheet_code']}"
+    bearer = {"Authorization": f"Bearer {get_signin().issue('viewer@example.test', '')}"}
+    assert client.post("/api/live/listen", json={"topic": topic}, headers=bearer).status_code == 204
+    follow = client.post("/api/live/listen", json={"topic": "follow-x"}, headers=bearer)
+    assert follow.status_code == 404
+    with TestClient(app) as c2:
+        with c2.websocket_connect(f"/api/live-channel?topic={topic}") as ws:
+            c2.put(
+                f"/api/live/{live['id']}/state",
+                headers=ada.headers,
+                json={"seq": 1, "state": {"slideId": "s1"}},
+            )
+            assert ws.receive_json()["event"] == "state"
+            item = items[0]
+            c2.put(
+                f"/api/items/{item['id']}",
+                headers=ada.headers,
+                json={"title": "New", "content": item["content"], "version": 1},
+            )
+            assert ws.receive_json()["event"] == "content"
+            c2.post(f"/api/live/{live['id']}/end", headers=ada.headers)
+            assert ws.receive_json()["event"] == "ended"
+    ended = client.post("/api/live/listen", json={"topic": topic}, headers=bearer)
+    assert ended.status_code == 404
 
 
 def test_public_routes_only_read(app):
@@ -170,7 +227,7 @@ def test_set_delete_ends_live_and_restore(ada, client):
     s, _ = make_set(ada)
     live = ada.post(f"/api/sets/{s['id']}/live").json()
     ada.delete(f"/api/sets/{s['id']}")
-    assert client.get(f"/api/public/screens/{live['screen_code']}").status_code == 404
+    assert client.get(f"/api/public/screens/{live['projection_code']}").status_code == 404
     assert [x["id"] for x in ada.get(f"/api/workspaces/{ada.personal}/trash/sets").json()] == [
         s["id"]
     ]
@@ -182,7 +239,7 @@ def test_screen_count(ada, app):
     live = ada.post(f"/api/sets/{s['id']}/live").json()
     assert live["screens"] == 0
     with TestClient(app) as c2:
-        with c2.websocket_connect(f"/api/live-channel?topic=screen-{live['screen_code']}"):
+        with c2.websocket_connect(f"/api/live-channel?topic=screen-{live['projection_code']}"):
             got = c2.get(f"/api/live/{live['id']}", headers=ada.headers).json()
             assert got["screens"] == 1
 
@@ -194,7 +251,7 @@ def test_viewers_get_a_listen_grant_only_for_open_links(ada, client):
     from app.db import get_engine
 
     s, _ = make_set(ada)
-    code = ada.post(f"/api/sets/{s['id']}/live").json()["screen_code"]
+    code = ada.post(f"/api/sets/{s['id']}/live").json()["projection_code"]
     viewer = get_signin().issue("viewer@example.test", "")
     bearer = {"Authorization": f"Bearer {viewer}"}
     topic = f"screen-{code}"
@@ -212,20 +269,20 @@ def test_viewers_get_a_listen_grant_only_for_open_links(ada, client):
     assert rows == [topic]
 
 
-def test_screen_and_set_links_stop_when_their_group_is_deleted(ada, client):
+def test_projection_and_sheet_links_stop_when_their_group_is_deleted(ada, client):
     g = ada.post("/api/workspaces", json={"name": "Band"}).json()["id"]
     item = ada.post(f"/api/workspaces/{g}/items", json=song()).json()
     s = ada.post(
         f"/api/workspaces/{g}/sets", json={"title": "Sunday", "entries": [{"item_id": item["id"]}]}
     ).json()
-    link = ada.put(f"/api/sets/{s['id']}/link").json()
-    code = ada.post(f"/api/sets/{s['id']}/live").json()["screen_code"]
+    live = ada.post(f"/api/sets/{s['id']}/live").json()
+    code, sheet = live["projection_code"], live["sheet_code"]
     assert client.get(f"/api/public/screens/{code}").status_code == 200
-    assert client.get(f"/api/public/follow/{link['code']}").status_code == 200
+    assert client.get(f"/api/public/sheet/{sheet}").status_code == 200
 
     assert ada.delete(f"/api/workspaces/{g}").status_code == 204
     screen = client.get(f"/api/public/screens/{code}")
-    follow = client.get(f"/api/public/follow/{link['code']}")
+    follow = client.get(f"/api/public/sheet/{sheet}")
     assert screen.status_code == 404 and follow.status_code == 404
     assert "deleted" in screen.json()["detail"] and "deleted" in follow.json()["detail"]
     assert "Sunday" not in screen.text + follow.text
@@ -262,7 +319,7 @@ def test_presenting_starts_the_session_and_holds_the_computer_slot(ada, client):
     live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
     assert live["control"] == "yes" and live["held"] == ["computer"]
     assert live["join_url"] == f"http://ow.test/live/{live['join_code']}"
-    assert live["join_code"] != live["screen_code"]
+    assert live["join_code"] != live["projection_code"]
     again = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
     assert again["id"] == live["id"] and again["control"] == "yes"
     summary = ada.get(f"/api/sets/{s['id']}").json()["live"]
@@ -387,7 +444,7 @@ def test_a_group_member_who_scans_may_control(ada, ben):
     assert ben.post(f"/api/sets/{s['id']}/live", json=PHONE).json()["control"] == "yes"
 
 
-def test_the_qr_follower_view_reads_the_session_with_the_set_link_off(ada, client):
+def test_the_qr_follower_view_reads_the_session(ada, client):
     s, _ = make_set(ada)
     live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
     code = live["join_code"]
@@ -395,7 +452,6 @@ def test_the_qr_follower_view_reads_the_session_with_the_set_link_off(ada, clien
         f"/api/live/{live['id']}/state",
         json={"seq": 1, "device": LAPTOP["device"], "state": {"slideId": "s1"}},
     )
-    assert ada.get(f"/api/sets/{s['id']}").json()["link"] is None
     view = client.get(f"/api/public/live/{code}").json()
     assert len(view["set"]["entries"]) == 2 and view["live"]["state"]["slideId"] == "s1"
     assert view["channel"]["topic"] == f"join-{code}"
@@ -467,7 +523,7 @@ def test_a_report_without_a_device_is_refused_once_devices_hold_control(ada):
     assert now["seq"] == 1 and now["state"]["slideId"] == "s1"
 
 
-def test_a_session_started_by_code_without_a_join_code_still_gets_one(ada):
+def test_a_session_started_by_older_code_still_gets_its_codes(ada, client):
     import uuid
 
     from sqlalchemy import text
@@ -480,11 +536,13 @@ def test_a_session_started_by_code_without_a_join_code_still_gets_one(ada):
             text(
                 "insert into live_sessions (id, set_id, workspace_id, screen_code, state, seq, "
                 "started_at, last_change_at) values (:id, :set_id, :ws, :code, '{}'::jsonb, 0, "
-                "now(), now()) returning join_code, controls"
+                "now(), now()) returning join_code, sheet_code, controls"
             ),
             {"id": uuid.uuid4(), "set_id": s["id"], "ws": ada.personal, "code": uuid.uuid4().hex},
         ).one()
     assert len(row.join_code) == 64 and row.controls == {}
+    assert len(row.sheet_code) == 64 and row.sheet_code != row.join_code
+    assert client.get(f"/api/public/sheet/{row.sheet_code}").status_code == 200
 
 
 def test_a_controlling_device_is_given_the_sessions_push_channel(ada):

@@ -17,7 +17,6 @@ const gathering = (setIds: string[]): Gathering => ({
   id: "g1",
   name: "Sunday",
   setIds,
-  share_token: "",
   is_live: false,
   live_started_at: null,
   createdAt: 0,

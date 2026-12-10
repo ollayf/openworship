@@ -2,7 +2,7 @@ from fastapi import APIRouter, Response
 
 from app.access import Db
 from app.features.public import service
-from app.features.public.schemas import FollowView, PreviewView, ScreenView, SessionView
+from app.features.public.schemas import PreviewView, ScreenView, SessionView
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -13,10 +13,10 @@ def screen(code: str, db: Db, response: Response) -> ScreenView:
     return service.screen(db, code)
 
 
-@router.get("/follow/{code}", response_model=FollowView)
-def follow(code: str, db: Db, response: Response) -> FollowView:
+@router.get("/sheet/{code}", response_model=SessionView)
+def sheet(code: str, db: Db, response: Response) -> SessionView:
     response.headers["Cache-Control"] = "no-store"
-    return service.follow(db, code)
+    return service.sheet(db, code)
 
 
 @router.get("/live/{code}", response_model=SessionView)
