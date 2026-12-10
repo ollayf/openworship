@@ -117,17 +117,32 @@ describe("chord strip edits", () => {
 });
 
 describe("song patterns", () => {
-  const song = { kind: "song" as const, songLayout: undefined, chords: undefined };
+  const song = {
+    kind: "song" as const,
+    songLayout: undefined,
+    slides: [{ id: "a", kind: "lyric" as const, lines: ["Grace"] }],
+  };
+  const chorded = { ...song, slides: [{ id: "a", kind: "lyric" as const, lines: ["(G)Grace"] }] };
   it("maps modes and chords to patterns", () => {
     expect(songPatterns(song)).toEqual([]);
-    expect(songPatterns({ ...song, chords: { key: "G", display: "letters" } })).toEqual(["lines"]);
+    expect(songPatterns(chorded)).toEqual(["lines"]);
     expect(
-      songPatterns({ ...song, chords: { key: "G", display: "letters", hidden: true } }),
-    ).toEqual([]);
+      songPatterns({ ...chorded, chords: { key: "G", display: "letters", hidden: true } } as never),
+    ).toEqual(["lines"]);
+    expect(songPatterns({ ...song, chords: { key: "G", display: "letters" } } as never)).toEqual(
+      [],
+    );
     expect(songPatterns({ ...song, songLayout: "multilang" })).toEqual(["grid"]);
     expect(
-      songPatterns({ ...song, songLayout: "response", chords: { key: "G", display: "letters" } }),
-    ).toEqual(["lines", "hatch"]);
+      songPatterns({
+        ...song,
+        songLayout: "multilang",
+        slides: [
+          { id: "a", kind: "lyric" as const, lines: ["Grace"], linesByLang: { en: "(G)Grace" } },
+        ],
+      }),
+    ).toEqual(["lines", "grid"]);
+    expect(songPatterns({ ...chorded, songLayout: "response" })).toEqual(["lines", "hatch"]);
     expect(songPatterns({ ...song, kind: "scripture", songLayout: "response" })).toEqual([]);
   });
 

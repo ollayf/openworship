@@ -12,7 +12,10 @@ export function chordChangePatch(
   patch: { key?: string; display?: "letters" | "numbers" },
 ): Partial<PhytoSet> | null {
   const joined = d.slides.flatMap((sl) => sl.lines ?? []).join("\n");
-  const chords = d.chords ?? { key: guessKey(joined) ?? "G", display: "letters" as const };
+  const chords = {
+    key: d.chords?.key ?? guessKey(joined) ?? "G",
+    display: d.chords?.display ?? ("letters" as const),
+  };
   let out: Partial<PhytoSet> | null = null;
   let next = chords;
   if (patch.display && patch.display !== chords.display) {

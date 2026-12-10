@@ -46,9 +46,7 @@ export function songFromLookup(
     name: result.title,
     kind: "song",
     slides: plainSongSlides(lyrics, [], false),
-    ...(hasChords(lyrics) && key
-      ? { chords: { key, display: "letters" as const, hidden: true } }
-      : {}),
+    ...(hasChords(lyrics) && key ? { chords: { key, display: "letters" as const } } : {}),
   };
 }
 

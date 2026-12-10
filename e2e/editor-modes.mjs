@@ -27,7 +27,7 @@ const song = await api("POST", `/workspaces/${p.ws}/items`, p.token, {
 });
 await page.goto(`${base}/set/${song.id}`, { waitUntil: "networkidle" });
 await page.waitForTimeout(1000);
-await step("chords on", () => page.locator("[role=switch]").first().click());
+check((await page.getByRole("switch", { name: "Chords" }).count()) === 0, "no Chords switch: the song's chords show by themselves");
 await step("chords as numbers", () => page.getByRole("button", { name: /^numbers$/i }).click());
 await step("chords as letters", () => page.getByRole("button", { name: /^letters$/i }).click());
 await step("lines per slide +", () => page.locator("button:has(svg.lucide-plus)").first().click());

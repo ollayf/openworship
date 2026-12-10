@@ -24,11 +24,6 @@ export interface SongChords {
   key: string;
   /** How chords render wherever they're visible. */
   display: ChordDisplay;
-  /** Switched off. The chords stay in the lyrics untouched, but nothing shows
-   *  them: not the editor's own box, the preview, or the phone view. Kept as a
-   *  flag rather than dropping the object so `key` and `display` survive being
-   *  toggled off and back on. */
-  hidden?: boolean;
 }
 
 /** The twelve keys offered in the editor, indexed by semitone from C. */
@@ -564,6 +559,23 @@ export function isChordOnlyLine(line: string): boolean {
 /** True when any line of a song carries at least one chord. */
 export function hasChords(text: string): boolean {
   return text.split("\n").some((line) => parseChordLine(line).chords.length > 0);
+}
+
+type ChordSlide = { lines?: string[]; linesByLang?: Record<string, string> };
+
+export function slidesChordText(slides: readonly ChordSlide[] | undefined): string {
+  return (slides ?? [])
+    .flatMap((s) => [...(s.lines ?? []), ...Object.values(s.linesByLang ?? {})])
+    .join("\n");
+}
+
+export function slidesHaveChords(slides: readonly ChordSlide[] | undefined): boolean {
+  return hasChords(slidesChordText(slides));
+}
+
+export function songChords(stored: SongChords | undefined, text: string): SongChords | undefined {
+  if (!hasChords(text)) return undefined;
+  return { key: stored?.key ?? guessKey(text) ?? "G", display: stored?.display ?? "letters" };
 }
 
 /** Every diatonic scale degree, as a semitone offset from the tonic. */

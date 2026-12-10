@@ -7,6 +7,7 @@
 // and Messages the message green, so the step reads without a label.
 import type { Set as PhytoSet } from "./types";
 import { songLayoutOf, type SongPattern } from "./song-layout";
+import { slidesHaveChords } from "./chords";
 
 export type KindStep =
   "song" | "song-chords" | "song-multilang" | "song-response" | "scripture" | "message" | "media";
@@ -61,14 +62,14 @@ export function nextKindFilter(current: string, color: KindColor): KindStep | "a
 
 /** Whether a set passes a kind step. */
 export function matchesKindStep(
-  set: Pick<PhytoSet, "kind" | "songLayout" | "chords">,
+  set: Pick<PhytoSet, "kind" | "songLayout"> & Partial<Pick<PhytoSet, "slides">>,
   step: KindStep,
 ): boolean {
   switch (step) {
     case "song":
       return set.kind === "song";
     case "song-chords":
-      return set.kind === "song" && !!set.chords && !set.chords.hidden;
+      return set.kind === "song" && slidesHaveChords(set.slides);
     case "song-multilang":
       return set.kind === "song" && songLayoutOf(set) === "multilang";
     case "song-response":
