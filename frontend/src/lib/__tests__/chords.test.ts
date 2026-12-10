@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  slidesHaveChords,
+  songChords,
   boxOffsetLine,
   breakLineAtBoxOffset,
   chordProKey,
@@ -1219,5 +1221,31 @@ describe("toChordSegments", () => {
       { chord: undefined, text: "sound", space: true },
       { chord: "D", text: "", space: false },
     ]);
+  });
+});
+
+describe("slidesHaveChords / songChords", () => {
+  it("a song has chords when one is in its lines", () => {
+    expect(slidesHaveChords([{ lines: ["Amazing grace"] }, { lines: ["How (G)sweet"] }])).toBe(
+      true,
+    );
+    expect(slidesHaveChords([{ lines: ["Amazing grace (x2)"] }])).toBe(false);
+    expect(slidesHaveChords(undefined)).toBe(false);
+  });
+  it("finds a Multi-Language song's chords in its language columns", () => {
+    expect(slidesHaveChords([{ lines: ["Grace"], linesByLang: { en: "(G)Grace" } }])).toBe(true);
+  });
+  it("uses the saved key and letters or numbers, without an old Chords switch", () => {
+    const saved = { key: "D", display: "numbers", hidden: true } as never;
+    expect(songChords(saved, "(D)Grace")).toEqual({ key: "D", display: "numbers" });
+  });
+  it("works out the key when nothing was saved", () => {
+    expect(songChords(undefined, "(G)Amazing (C)grace how (D)sweet the (G)sound")).toEqual({
+      key: "G",
+      display: "letters",
+    });
+  });
+  it("is nothing for a song without chords, whatever was saved", () => {
+    expect(songChords({ key: "G", display: "letters" }, "Amazing grace")).toBeUndefined();
   });
 });

@@ -19,6 +19,17 @@ describe("chordChangePatch", () => {
     expect(p).toEqual({ chords: { key: "G", display: "numbers" } });
   });
 
+  it("writes the key and letters or numbers only, never an old Chords switch", () => {
+    const old = { key: "G", display: "letters", hidden: true } as never;
+    expect(chordChangePatch({ slides, chords: old }, { display: "numbers" })).toEqual({
+      chords: { key: "G", display: "numbers" },
+    });
+    expect(chordChangePatch({ slides, chords: old }, { key: "A" })?.chords).toEqual({
+      key: "A",
+      display: "letters",
+    });
+  });
+
   it("does nothing when nothing changes", () => {
     expect(
       chordChangePatch({ slides, chords: { key: "G", display: "letters" } }, { key: "G" }),

@@ -15,7 +15,7 @@ import { ScriptureTemplateEditor } from "@/components/ScriptureTemplateEditor";
 import { groupSlides, moveSlideKeepingSections, opensSection, sectionLabel } from "@/lib/sections";
 import { MediaTemplateEditor } from "@/components/MediaTemplateEditor";
 import { parseYouTubeId } from "@/lib/parsers";
-import { applyDividers, breakCount } from "@/lib/apply-dividers";
+import { applyDividers, breakCount, dividePasted, dividePastedLines } from "@/lib/apply-dividers";
 import {
   IMAGE_MAX_DIM,
   IMAGE_QUALITY,
@@ -117,9 +117,13 @@ import {
   KEYS,
   normaliseChordSheet,
   renderChord,
+  slidesChordText,
+  songChords,
   transposeLyrics,
   type SongChords,
 } from "@/lib/chords";
+import { NoChordsNotice } from "@/components/NoChordsNotice";
+import { useNoChordsNoticeDismissed } from "@/lib/no-chords-notice";
 import {
   ArrowUpLeft,
   ArrowUpRight,
@@ -159,7 +163,7 @@ import {
   AlertDialogDescription,
 } from "@/components/ui/alert-dialog";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Slide, SetKind } from "@/lib/types";
+import type { Set as PhytoSet, Slide, SetKind } from "@/lib/types";
 import { z } from "zod";
 import { APP_NAME } from "@/lib/appConfig";
 import { useLinkTheme } from "@/hooks/use-link-theme";
@@ -807,9 +811,7 @@ function SetEditor() {
           <div
             className={`${phytoSet.songLayout === "multilang" ? "w-1/4" : "w-1/2"} overflow-y-auto px-6 pb-6 pt-4`}
           >
-            {phytoSet.chords && !phytoSet.chords.hidden && phytoSet.slides.length > 0 && (
-              <ChordSheet slides={phytoSet.slides} chords={phytoSet.chords} />
-            )}
+            <SongChordPanel set={phytoSet} />
             {/* Multilanguage: which languages the slides show (same chips as
                 the presenter's). */}
             {phytoSet.songLayout === "multilang" && (phytoSet.langs?.length ?? 0) > 0 && (
@@ -1890,9 +1892,11 @@ function ChordControls({
   children?: ReactNode;
 }) {
   const updateSet = useLibrary((s) => s.updateSet);
-  const chords = useLibrary((s) => s.sets[setId]?.chords);
-  const shown = !!chords && !chords.hidden;
-  const detected = hasChords(lyrics);
+  const stored = useLibrary((s) => s.sets[setId]?.chords);
+  const multilang = useLibrary((s) => s.sets[setId]?.songLayout === "multilang");
+  const chords = useMemo(() => songChords(stored, lyrics), [stored, lyrics]);
+  const shown = !!chords;
+  const noticeDismissed = useNoChordsNoticeDismissed();
 
   // Transposing rewrites the chords in the lyrics themselves and carries `key`
   // along with them, so the Key box always states what is actually stored.
@@ -1997,12 +2001,6 @@ function ChordControls({
             <X className="h-4 w-4" />
           </button>
         </div>
-
-        {!detected && (
-          <p className="mono basis-full uppercase text-[10px] leading-relaxed text-muted-foreground">
-            No chords in the lyrics yet.
-          </p>
-        )}
       </div>
     ) : null;
 
@@ -2013,22 +2011,34 @@ function ChordControls({
           left under Lines per slide. */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">{children}</div>
 
-      {shown &&
-        chords &&
-        (phone && chordSlot
-          ? createPortal(
-              <PhoneFold
-                hideTitle
-                instant={chordsInstant}
-                title="Chords"
-                open={chordsOpen}
-                onToggle={() => onChordsToggle?.()}
-              >
-                {chordPanel}
-              </PhoneFold>,
-              chordSlot,
-            )
-          : chordPanel)}
+      {phone && chordSlot
+        ? (shown || !noticeDismissed) &&
+          createPortal(
+            <PhoneFold
+              hideTitle
+              instant={chordsInstant}
+              title="Chords"
+              open={chordsOpen}
+              onToggle={() => onChordsToggle?.()}
+            >
+              {chordPanel ?? <NoChordsNotice compact multilang={multilang} />}
+            </PhoneFold>,
+            chordSlot,
+          )
+        : chordPanel}
+    </div>
+  );
+}
+
+function SongChordPanel({ set }: { set: PhytoSet }) {
+  const dismissed = useNoChordsNoticeDismissed();
+  const text = slidesChordText(set.slides);
+  const chords = songChords(set.chords, text);
+  if (chords) return <ChordSheet slides={set.slides} chords={chords} />;
+  if (dismissed) return null;
+  return (
+    <div className="mb-4 rounded-2xl border border-foreground p-4">
+      <NoChordsNotice multilang={set.songLayout === "multilang"} />
     </div>
   );
 }
@@ -2272,13 +2282,18 @@ function Importers({
   // — nothing at all when chords are switched off, or Nashville numbers when
   // that's the chosen display — and every edit is translated back on the way in,
   // so nothing is lost either way.
-  const chordCfg = useLibrary((s) => s.sets[setId]?.chords);
-  // True whenever chords aren't actively being shown — either explicitly
-  // hidden, or never configured at all (a fresh song, or one where the last
-  // search-select left the toggle off). Both must hide the box the same way:
-  // `!!chordCfg?.hidden` alone treated "never configured" as "not hidden", so
-  // the box rendered chord rows for a song whose switch plainly reads off.
-  const chordsHidden = !chordCfg || chordCfg.hidden === true;
+  const storedChords = useLibrary((s) => s.sets[setId]?.chords);
+  const multilangSong = useLibrary((s) => s.sets[setId]?.songLayout === "multilang");
+  const firstColumnText = useLibrary((s) => {
+    const set = s.sets[setId];
+    const first = set?.langs?.[0];
+    if (!set || set.songLayout !== "multilang" || !first) return "";
+    return set.slides.map((sl) => sl.linesByLang?.[first] ?? "").join("\n");
+  });
+  const chordText = multilangSong ? firstColumnText : lyrics;
+  const chordCfg = useMemo(() => songChords(storedChords, chordText), [storedChords, chordText]);
+  const chordsHidden = !chordCfg;
+  const noticeDismissed = useNoChordsNoticeDismissed();
   // Phone: switching chords on folds Settings and opens Chords; off, the
   // Chords fold goes (ChordControls only draws it while chords are on).
   const chordsWereOn = useRef(!chordsHidden);
@@ -2289,10 +2304,10 @@ function Importers({
       setImportOpen(false);
       setChordsOpen(true);
     }
-    if (!on) setChordsOpen(false);
+    if (!on && (chordsWereOn.current || noticeDismissed)) setChordsOpen(false);
     chordsWereOn.current = on;
-  }, [chordsHidden, phone]);
-  const numbersMode = !!chordCfg && !chordCfg.hidden && chordCfg.display === "numbers";
+  }, [chordsHidden, phone, noticeDismissed]);
+  const numbersMode = !!chordCfg && chordCfg.display === "numbers";
   const chordKey = chordCfg?.key ?? "C";
   // Chords show as a row above the words they sit over, the way every chord
   // sheet is written — inline brackets are hard to read mid-lyric. The row
@@ -2345,13 +2360,6 @@ function Importers({
   const multiPer = useLibrary((s) => {
     const set = s.sets[setId];
     return set ? langLinesPer(set) : 1;
-  });
-  // Multilanguage: the first column's words, to tell whether there are chords.
-  const multiChordText = useLibrary((s) => {
-    const set = s.sets[setId];
-    const first = set?.langs?.[0];
-    if (!set || set.songLayout !== "multilang" || !first) return "";
-    return set.slides.map((sl) => sl.linesByLang?.[first] ?? "").join("\n");
   });
   // Remounts the Multilanguage grid when its rows are replaced from outside it
   // (a search result picked while it's open).
@@ -2437,24 +2445,8 @@ function Importers({
     updateSet(setId, { songLayout: next === "standard" ? undefined : next });
   };
 
-  // Beside Lines per slide: Chords, and in Call and Response its two styles.
-  // A label never wraps away from its control.
-  const toggle = (label: string, checked: boolean, onChange: (on: boolean) => void) => (
-    <span className="inline-flex shrink-0 items-center gap-2">
-      <span className="mono whitespace-nowrap text-[10px] uppercase tracking-wider">{label}</span>
-      <PillSwitch label={label} checked={checked} onCheckedChange={onChange} />
-    </span>
-  );
   const songToggles = (
     <>
-      {toggle(phone ? "C" : "Chords", !chordsHidden, (on) =>
-        updateSet(setId, {
-          chords: {
-            ...(chordCfg ?? { key: guessKey(lyrics) ?? "G", display: "letters" as const }),
-            hidden: !on,
-          },
-        }),
-      )}
       {/* Phone: Role and Align live in the Phone and Slides tabs instead
           (RoleAlignRow), where their effect shows. */}
       {songLayout === "response" && !phone && <RoleAlignRow setId={setId} />}
@@ -2691,7 +2683,7 @@ function Importers({
    *  new stored lyrics, so a caller that needs to know where something ended
    *  up post-edit (the caret, chiefly) doesn't have to wait for the render
    *  this triggers. */
-  const commitFromBox = (val: string) => {
+  const commitFromBox = (val: string, firstChords?: SongChords) => {
     const next = chordsHidden
       ? reapplyChords(lyrics, val)
       : readChordRows(val, lyrics, {
@@ -2700,22 +2692,19 @@ function Importers({
           render: chordLabel,
           read: chordRead,
         });
-    handleLyricsChange(next);
+    handleLyricsChange(next, firstChords);
     return next;
   };
 
-  const handleLyricsChange = (val: string) => {
+  const handleLyricsChange = (val: string, firstChords?: SongChords) => {
     pushHistory();
     const wasEmpty = !lyrics.trim();
     const hadChords = hasChords(lyrics);
     setRoles((r) => remapRoles(lyrics, val, r));
     setLyrics(val);
-    // Turn chords on the first time the leader actually types or pastes some.
-    // Driven from here rather than an effect so opening the editor never writes.
-    // A deliberate switch-off sticks: the text still has chords, so `hadChords`
-    // is already true and this can't fire again.
-    if (!hadChords && hasChords(val) && !useLibrary.getState().sets[setId]?.chords) {
-      updateSet(setId, { chords: { key: guessKey(val) ?? "G", display: "letters" } });
+    if (!hadChords && hasChords(val)) {
+      const display = useLibrary.getState().sets[setId]?.chords?.display ?? "letters";
+      updateSet(setId, { chords: firstChords ?? { key: guessKey(val) ?? "G", display } });
     }
     if (wasEmpty && val.trim() && songQuery.trim()) {
       const current = useLibrary.getState().sets[setId];
@@ -2736,7 +2725,18 @@ function Importers({
   const handleLyricsPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = e.clipboardData.getData("text");
     const normalised = normaliseChordSheet(pasted);
-    if (normalised === pasted) return; // nothing chord-shaped — let the browser paste
+    if (normalised === pasted) {
+      const divided = customBreaks ? null : dividePasted(pasted, linesPer);
+      if (divided === null) return;
+      const { selectionStart, selectionEnd } = e.currentTarget;
+      e.preventDefault();
+      const asShown = chordsHidden ? divided : inlineToChordRows(divided, chordLabel);
+      commitFromBox(boxText.slice(0, selectionStart) + asShown + boxText.slice(selectionEnd));
+      const caret = selectionStart + asShown.length;
+      caretRef.current = caret;
+      requestAnimationFrame(() => lyricsRef.current?.setSelectionRange(caret, caret));
+      return;
+    }
     // Divided the same way a search-imported song is: --- every linesPer real
     // lyric lines, so a pasted chord sheet lands pre-split into slides instead
     // of arriving as one continuous, undivided block.
@@ -2745,13 +2745,8 @@ function Importers({
     e.preventDefault();
     // Splice in the box's own coordinates, then let commitFromBox translate the
     // result back. `folded` carries letter chords, which survive that in any mode.
+    let fresh: SongChords | undefined;
     if (chordsHidden) {
-      // They would land straight out of sight otherwise. `current` may be
-      // undefined — a song that's never had chords configured is also
-      // "hidden" by the check above — so this has to build a fresh config
-      // rather than assume one to flip `hidden` off on.
-      const current = useLibrary.getState().sets[setId]?.chords;
-      let fresh: SongChords;
       if (looksLikeNumberChordStream(pasted)) {
         // A number stream carries no key of its own — normaliseChordSheet
         // stored it relative to C — so showing it as letters would put up an
@@ -2765,10 +2760,9 @@ function Importers({
         // actually written in, not a frequency count's best approximation.
         fresh = { key: chordProKey(pasted) ?? guessKey(folded) ?? "G", display: "letters" };
       }
-      updateSet(setId, { chords: current ? { ...current, hidden: false } : fresh });
     }
     const asShown = chordsHidden ? folded : inlineToChordRows(folded, chordLabel);
-    commitFromBox(boxText.slice(0, selectionStart) + asShown + boxText.slice(selectionEnd));
+    commitFromBox(boxText.slice(0, selectionStart) + asShown + boxText.slice(selectionEnd), fresh);
   };
 
   /**
@@ -2838,7 +2832,7 @@ function Importers({
             <PhoneFoldTabs
               tabs={[
                 { title: "Settings", open: importOpen, onToggle: toggleSettings },
-                ...(chordsHidden
+                ...(chordsHidden && noticeDismissed
                   ? []
                   : [{ title: "Chords", open: chordsOpen, onToggle: toggleChords }]),
               ]}
@@ -2976,22 +2970,7 @@ function Importers({
                           setLyrics(imported);
                           setSongResults([]);
                           setPreview(null);
-                          // The toggle's own state is preserved exactly — picking
-                          // a search result isn't the same as pasting a chord
-                          // sheet, so it never switches chords on by itself.
-                          //
-                          // The KEY is recorded either way, though. The library
-                          // ships the key the song was actually published in for
-                          // all but a handful of its chorded songs, and that tag
-                          // is the real answer: throwing it away because the
-                          // toggle happened to be off meant turning chords on
-                          // later had nothing left to go on and fell back to
-                          // guessing from the chords. On a song that doesn't open
-                          // on its tonic that guess is simply wrong — 10,000
-                          // Reasons opens "Bless the (C)Lord" but is published in
-                          // G, so it came out a fourth off.
                           const currentChords = useLibrary.getState().sets[setId]?.chords;
-                          const chordsCurrentlyOn = !!currentChords && !currentChords.hidden;
                           const importedKey =
                             (s.key ? normaliseKeyTag(s.key) : null) ?? guessKey(imported);
                           updateSet(setId, {
@@ -3001,7 +2980,6 @@ function Importers({
                                   chords: {
                                     key: importedKey,
                                     display: currentChords?.display ?? "letters",
-                                    hidden: !chordsCurrentlyOn,
                                   },
                                 }
                               : {}),
@@ -3126,7 +3104,7 @@ function Importers({
                 chordsInstant={snapShut === "chords"}
                 onChordsToggle={toggleChords}
                 setId={setId}
-                lyrics={multiChordText}
+                lyrics={firstColumnText}
                 onLyricsChange={() => {}}
                 onInsertChord={(chord) => postGridChord({ kind: "insert", chord })}
                 onClearLine={() => postGridChord({ kind: "clear" })}
@@ -3223,7 +3201,8 @@ function Importers({
               lyrics={lyrics}
               roles={roles}
               noRoles={songLayout !== "response"}
-              chords={chordCfg && !chordCfg.hidden ? chordCfg : undefined}
+              chords={chordCfg}
+              divideLines={customBreaks ? undefined : (lines) => dividePastedLines(lines, linesPer)}
               toolbarSlot={toolbarSlot}
               phone={!!phone}
               onCommit={(text, nextRoles, { typing, breaks } = {}) => {

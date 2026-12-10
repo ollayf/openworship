@@ -36,18 +36,26 @@ describe("nextKindFilter", () => {
 });
 
 describe("matchesKindStep", () => {
-  const song = { kind: "song" as const };
-  const chords = { key: "G", display: "letters" } as never;
+  const song = {
+    kind: "song" as const,
+    slides: [{ id: "a", kind: "lyric" as const, lines: ["Amazing grace"] }],
+  };
+  const chorded = {
+    kind: "song" as const,
+    slides: [{ id: "a", kind: "lyric" as const, lines: ["(G)Amazing grace"] }],
+  };
   it("song steps", () => {
     expect(matchesKindStep(song, "song")).toBe(true);
     expect(matchesKindStep(song, "song-chords")).toBe(false);
-    expect(matchesKindStep({ ...song, chords }, "song-chords")).toBe(true);
-    expect(
-      matchesKindStep(
-        { ...song, chords: { ...(chords as object), hidden: true } as never },
-        "song-chords",
-      ),
-    ).toBe(false);
+    expect(matchesKindStep(chorded, "song-chords")).toBe(true);
+  });
+  it("a song with a chord in its lines is a Chords song, whatever its saved setting", () => {
+    const off = { key: "G", display: "letters", hidden: true } as never;
+    const on = { key: "G", display: "letters" } as never;
+    expect(matchesKindStep({ ...chorded, chords: off } as never, "song-chords")).toBe(true);
+    expect(matchesKindStep({ ...song, chords: on } as never, "song-chords")).toBe(false);
+  });
+  it("song layouts", () => {
     expect(matchesKindStep({ ...song, songLayout: "multilang" }, "song-multilang")).toBe(true);
     expect(matchesKindStep({ ...song, songLayout: "response" }, "song-multilang")).toBe(false);
     expect(matchesKindStep({ ...song, songLayout: "response" }, "song-response")).toBe(true);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDividers } from "../apply-dividers";
+import { applyDividers, dividePasted, dividePastedLines } from "../apply-dividers";
 import { normaliseChordSheet } from "../chords";
 
 // Regression test for a bug where re-running applyDividers on already-divided
@@ -71,5 +71,40 @@ describe("applyDividers", () => {
     const wt = ["Verse 1", "  ", "The ", "G ", "splendor of the ", "D ", "King"].join("\n");
     const folded = applyDividers(normaliseChordSheet(wt), 1);
     expect(folded).toBe("[Verse 1]\nThe (G)splendor of the (D)King");
+  });
+});
+
+describe("dividePasted", () => {
+  const four = "One\nTwo\nThree\nFour";
+  it("divides plain pasted lyrics by Lines per slide", () => {
+    expect(dividePasted(four, 1)).toBe("One\n---\nTwo\n---\nThree\n---\nFour");
+    expect(dividePasted(four, 2)).toBe("One\nTwo\n---\nThree\nFour");
+    expect(dividePasted(four, 4)).toBe(four);
+  });
+  it("leaves a single line to the browser's own paste", () => {
+    expect(dividePasted("Amazing grace", 2)).toBe(null);
+    expect(dividePasted("Amazing grace\n", 2)).toBe(null);
+  });
+  it("keeps pasted text that already has its own slide breaks", () => {
+    expect(dividePasted("One\nTwo\nThree\n---\nFour", 1)).toBe(null);
+  });
+  it("divides inside sections and ends a slide at a blank line", () => {
+    expect(dividePasted("[Verse 1]\nOne\nTwo\nThree\n\n[Chorus]\nFour", 2)).toBe(
+      "[Verse 1]\nOne\nTwo\n---\nThree\n---\n[Chorus]\nFour",
+    );
+  });
+  it("keeps the line breaks around the paste, so it doesn't join the text beside it", () => {
+    expect(dividePasted("\nOne\nTwo\nThree\n", 2)).toBe("\nOne\nTwo\n---\nThree\n");
+    expect(dividePasted("One\r\nTwo\r\nThree", 2)).toBe("One\nTwo\n---\nThree");
+  });
+  it("divides lines pasted into the table the same way", () => {
+    expect(dividePastedLines(["One", "Two", "Three"], 1)).toEqual([
+      "One",
+      "---",
+      "Two",
+      "---",
+      "Three",
+    ]);
+    expect(dividePastedLines(["One", "---", "Two"], 1)).toEqual(["One", "---", "Two"]);
   });
 });

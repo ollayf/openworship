@@ -1,7 +1,7 @@
 // The phone gathering view's data: the shapes callers map onto, and the
 // viewer's saved preferences. Kept out of components/PhoneViewer so that file
 // exports only components, which React Fast Refresh needs.
-import { parseChordLine, type SongChords } from "@/lib/chords";
+import { slidesHaveChords, type SongChords } from "@/lib/chords";
 
 // ---------------------------------------------------------------------------
 // Public shapes — the minimal set/slide the viewer needs, so callers can map
@@ -85,8 +85,13 @@ export interface ViewerPrefs {
   isDark: boolean;
   fontSize: number;
   fontFamily: FontFamily;
-  /** Chords are hidden by default — most people here are singing, not playing. */
   showChords: boolean;
+}
+
+const CHORDS_CHOICE_KEY = "sheet-chords-v1";
+
+function chordsChoice(): boolean {
+  return localStorage.getItem(CHORDS_CHOICE_KEY) !== "false";
 }
 
 export function loadPrefs(): ViewerPrefs {
@@ -95,10 +100,10 @@ export function loadPrefs(): ViewerPrefs {
       isDark: localStorage.getItem("phyto-viewer-dark") !== "false",
       fontSize: Number(localStorage.getItem("phyto-viewer-fontsize") ?? 1),
       fontFamily: (localStorage.getItem("phyto-viewer-fontfamily") as FontFamily) ?? "sans",
-      showChords: localStorage.getItem("phyto-viewer-chords") === "true",
+      showChords: chordsChoice(),
     };
   } catch {
-    return { isDark: true, fontSize: 1, fontFamily: "sans", showChords: false };
+    return { isDark: true, fontSize: 1, fontFamily: "sans", showChords: true };
   }
 }
 
@@ -107,23 +112,17 @@ export function savePrefs(prefs: ViewerPrefs) {
     localStorage.setItem("phyto-viewer-dark", String(prefs.isDark));
     localStorage.setItem("phyto-viewer-fontsize", String(prefs.fontSize));
     localStorage.setItem("phyto-viewer-fontfamily", prefs.fontFamily);
-    localStorage.setItem("phyto-viewer-chords", String(prefs.showChords));
+    if (prefs.showChords !== chordsChoice()) {
+      localStorage.setItem(CHORDS_CHOICE_KEY, String(prefs.showChords));
+    }
   } catch {
     // ignore
   }
 }
 
-/**
- * A song shows chords on the phone view only when its Chords switch is on in
- * the song editor (the same rule as the catalogue's Chords filter) and its
- * lyrics actually carry chords. Switched off, the chords stay in the lyrics
- * but no viewer sees them, and the Chords toggle is hidden when no song in
- * the gathering qualifies.
- */
 export function phoneSetHasChords(set: PhoneSet): boolean {
   if (set.type !== "song") return false;
-  if (!set.chords || set.chords.hidden) return false;
-  return (set.slides ?? []).some((s) => s.lines?.some((l) => parseChordLine(l).chords.length > 0));
+  return slidesHaveChords(set.slides);
 }
 
 /** The link the phone view's QR code carries: the page it's on, minus any

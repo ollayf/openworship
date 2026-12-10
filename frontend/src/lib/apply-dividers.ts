@@ -55,3 +55,17 @@ export function applyDividers(text: string, linesPer: number): string {
 export function breakCount(text: string): number {
   return text.split("\n").filter((l) => l.trim() === "---").length;
 }
+
+export function dividePasted(text: string, linesPer: number): string | null {
+  const t = text.replace(/\r\n?/g, "\n");
+  const lead = /^\n*/.exec(t)![0];
+  const rest = t.slice(lead.length);
+  const trail = /\n*$/.exec(rest)![0];
+  const core = rest.slice(0, rest.length - trail.length);
+  if (!core.includes("\n") || breakCount(core) > 0) return null;
+  return lead + applyDividers(core, linesPer) + trail;
+}
+
+export function dividePastedLines(lines: string[], linesPer: number): string[] {
+  return dividePasted(lines.join("\n"), linesPer)?.split("\n") ?? lines;
+}

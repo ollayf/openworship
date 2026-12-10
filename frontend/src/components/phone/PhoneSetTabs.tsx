@@ -3,6 +3,7 @@ import { ArrowUp, Monitor, Pencil, SlidersHorizontal, Smartphone } from "lucide-
 import { useLibrary } from "@/lib/store";
 import { toPhoneSet } from "@/lib/gathering-phone-sets";
 import { chordChangePatch } from "@/lib/chord-change";
+import { slidesHaveChords } from "@/lib/chords";
 import { loadPrefs, type ViewerPrefs } from "@/lib/phone-viewer";
 import type { Set as PhytoSet } from "@/lib/types";
 import { PhoneViewer, ViewerSettings } from "@/components/PhoneViewer";
@@ -133,8 +134,7 @@ export function PhoneSetTabs({
   const updateSet = useLibrary((s) => s.updateSet);
   const [prefs, setPrefs] = useState<ViewerPrefs>(() => loadPrefs());
   const phoneSets = useMemo(() => [toPhoneSet(set)], [set]);
-  // The song's chords switched off: no chord rows, no key or letters/numbers.
-  const chordsOff = !set.chords || !!set.chords.hidden;
+  const chordsOff = !slidesHaveChords(set.slides);
   // Call and Response: Role and Align sit atop the Phone and Slides tabs.
   const roleRow =
     set.kind === "song" && songLayoutOf(set) === "response" ? (

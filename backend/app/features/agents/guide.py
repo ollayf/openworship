@@ -147,7 +147,8 @@ CHORD_RULES = "\n".join(
         _wrapped(
             'content.chords {"key": "G", "display": "letters"} says which key the chords are '
             'written in. Leave it out and the server works out the key and sets "letters". '
-            "Followers switch chords on, transpose them and show them as letters or numbers.",
+            "Chords show on the Sheet page by default; a Follower can hide them, transpose them "
+            "and show them as letters or numbers.",
             "- ",
             "  ",
         ),

@@ -3,6 +3,7 @@
 // pattern over the song's blue wherever a set is listed (the home catalogue
 // pill, the presenter's set dots), so a leader can tell them apart at a glance.
 import type { Set as PhytoSet } from "./types";
+import { slidesHaveChords } from "./chords";
 
 export type SongLayout = "standard" | "multilang" | "response";
 
@@ -23,10 +24,12 @@ export type SongPattern = "lines" | "grid" | "hatch";
 
 /** The patterns drawn over a song, bottom first: chords (dots) under the
  *  mode's pattern (Multi-Language grid, Call and Response hatching). */
-export function songPatterns(set: Pick<PhytoSet, "kind" | "songLayout" | "chords">): SongPattern[] {
+export function songPatterns(
+  set: Pick<PhytoSet, "kind" | "songLayout"> & Partial<Pick<PhytoSet, "slides">>,
+): SongPattern[] {
   if (set.kind !== "song") return [];
   const out: SongPattern[] = [];
-  if (set.chords && !set.chords.hidden) out.push("lines");
+  if (slidesHaveChords(set.slides)) out.push("lines");
   const layout = songLayoutOf(set);
   if (layout === "multilang") out.push("grid");
   if (layout === "response") out.push("hatch");

@@ -88,13 +88,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  stripChords,
-  stripChordsRaw,
-  reapplyChords,
-  transposeLyrics,
-  guessKey,
-} from "@/lib/chords";
+import { stripChords, stripChordsRaw, reapplyChords } from "@/lib/chords";
+import { chordChangePatch } from "@/lib/chord-change";
 import { stripInlineFormat } from "@/lib/inline-format";
 import { noCatalogueMatchLine, searchRank } from "@/lib/set-search";
 import { shareStageSets } from "@/lib/stage-sets";
@@ -595,20 +590,8 @@ function Presenter() {
     patch: { key?: string; display?: "letters" | "numbers" },
   ) => {
     const d = sets[setId];
-    if (!d) return;
-    const joined = d.slides.flatMap((sl) => sl.lines ?? []).join("\n");
-    const chords = d.chords ?? { key: guessKey(joined) ?? "G", display: "letters" as const };
-    if (patch.display && patch.display !== chords.display) {
-      updateSet(setId, { chords: { ...chords, display: patch.display } });
-    }
-    if (patch.key && patch.key !== chords.key) {
-      const from = chords.key;
-      const to = patch.key;
-      const slides = d.slides.map((sl) =>
-        sl.lines ? { ...sl, lines: sl.lines.map((l) => transposeLyrics(l, from, to)) } : sl,
-      );
-      updateSet(setId, { slides, chords: { ...chords, key: to } });
-    }
+    const p = d && chordChangePatch(d, patch);
+    if (p) updateSet(setId, p);
   };
 
   const q = query.trim().toLowerCase();
