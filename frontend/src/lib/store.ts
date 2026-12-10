@@ -1348,7 +1348,6 @@ export interface LiveStore extends LiveState {
   go: (setId: string, slideId: string, occ?: number) => void;
   clearLive: () => void;
   toggleBlackout: () => void;
-  toggleClear: () => void;
   /** Start/stop playback of the current video slide (broadcast to /output). */
   setVideoPlaying: (play: boolean) => void;
   /** Restart the current video from the beginning and play. */
@@ -1374,7 +1373,6 @@ function defaultLive(): LiveState {
     slideId: null,
     slideOcc: 0,
     blackout: false,
-    clear: false,
     blackoutFadeMs: 0,
     videoCmd: DEFAULT_VIDEO_CMD,
     videoEnded: false,
@@ -1450,7 +1448,6 @@ export const useLive = create<LiveStore>((set, get) => ({
         setId,
         slideId,
         slideOcc,
-        clear: false,
         videoCmd,
         videoEnded: false,
         refresh,
@@ -1464,7 +1461,6 @@ export const useLive = create<LiveStore>((set, get) => ({
         slideId,
         slideOcc,
         blackout: false,
-        clear: false,
         blackoutFadeMs: 0,
         videoCmd,
         videoEnded: false,
@@ -1481,7 +1477,6 @@ export const useLive = create<LiveStore>((set, get) => ({
           setId: null,
           slideId: null,
           blackout: false,
-          clear: false,
           blackoutFadeMs: 0,
         });
       }, 520);
@@ -1498,7 +1493,6 @@ export const useLive = create<LiveStore>((set, get) => ({
     }
     get().setLive(patch);
   },
-  toggleClear: () => get().setLive({ clear: !get().clear }),
   setVideoPlaying: (play) =>
     get().setLive({
       videoCmd: { action: play ? "play" : "pause", nonce: (get().videoCmd?.nonce ?? 0) + 1 },
@@ -1536,7 +1530,6 @@ function liveSnapshot(s: LiveState): LiveState {
     slideId: s.slideId,
     slideOcc: s.slideOcc ?? 0,
     blackout: s.blackout,
-    clear: s.clear,
     blackoutFadeMs: s.blackoutFadeMs,
     videoCmd: s.videoCmd,
     videoEnded: s.videoEnded,
@@ -1602,6 +1595,7 @@ if (typeof window !== "undefined") {
     if (!document.hidden) resyncLive();
   });
   window.addEventListener("pageshow", () => resyncLive());
+  document.addEventListener("resume", () => resyncLive());
   window.addEventListener("storage", (e) => {
     if (e.key === STORAGE_KEY && e.newValue) {
       try {

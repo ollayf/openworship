@@ -1,5 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { receiveStageSets, shareStageSets, STAGE_SETS_CHANNEL } from "@/lib/stage-sets";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  receiveStageSets,
+  shareStageSets,
+  STAGE_ASK_AGAIN_MS,
+  STAGE_SETS_CHANNEL,
+} from "@/lib/stage-sets";
 import { useLibrary, useLive } from "@/lib/store";
 import type { Gathering, Set as PhytoSet } from "@/lib/types";
 
@@ -89,5 +94,59 @@ describe("Present tells its Output window the Sets it shows", () => {
     await tick();
     expect(useLibrary.getState().sets.a.slides[0].lines).toEqual(["First"]);
     expect(useLibrary.getState().gatherings.g1.setIds).toEqual(["a"]);
+  });
+});
+
+describe("an Output window that lacks the live Item", () => {
+  it("asks Present for it as soon as the live Slide is one it cannot find, and shows it once sent", async () => {
+    useLibrary.setState({ sets: { a: song("a", "First") }, gatherings: {} });
+    useLive.setState({ setId: "a", slideId: "s1" });
+    stops.push(receiveStageSets());
+    await tick();
+    heard = [];
+    useLive.setState({ setId: "new", slideId: "s1" });
+    await tick();
+    expect(heard).toContainEqual({ kind: "ask" });
+    other.postMessage({ kind: "sets", sets: { new: song("new", "Brand new") }, gatherings: {} });
+    await tick();
+    expect(useLibrary.getState().sets.new.slides[0].lines).toEqual(["Brand new"]);
+  });
+
+  it("keeps the Items Present sent when its own fetch of the library leaves them out", async () => {
+    stops.push(receiveStageSets());
+    other.postMessage({
+      kind: "sets",
+      sets: { a: song("a", "First") },
+      gatherings: { g1: gathering(["a"]) },
+    });
+    await tick();
+    useLibrary.setState({ sets: {}, gatherings: {} });
+    expect(useLibrary.getState().sets.a?.slides[0].lines).toEqual(["First"]);
+    expect(useLibrary.getState().gatherings.g1?.setIds).toEqual(["a"]);
+  });
+
+  it("asks again, and fetches the library itself, while the live Slide is still missing", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const fetchItself = vi.fn();
+      useLive.setState({ setId: "gone", slideId: "s1" });
+      stops.push(receiveStageSets(fetchItself));
+      await tick();
+      heard = [];
+      vi.advanceTimersByTime(STAGE_ASK_AGAIN_MS);
+      await tick();
+      expect(heard).toContainEqual({ kind: "ask" });
+      expect(fetchItself).toHaveBeenCalledTimes(1);
+      heard = [];
+      vi.advanceTimersByTime(STAGE_ASK_AGAIN_MS);
+      await tick();
+      expect(heard).toContainEqual({ kind: "ask" });
+      expect(fetchItself).toHaveBeenCalledTimes(1);
+      useLibrary.setState({ sets: { gone: song("gone", "Back") } });
+      vi.advanceTimersByTime(STAGE_ASK_AGAIN_MS);
+      expect(fetchItself).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

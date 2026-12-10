@@ -100,6 +100,12 @@ function button(text: string, within: ParentNode = document): HTMLButtonElement 
 
 const press = (b: HTMLButtonElement) => act(async () => b.click());
 
+function setupBox(copyLabel: string): HTMLElement {
+  const copy = document.querySelector<HTMLButtonElement>(`button[aria-label='${copyLabel}']`);
+  if (!copy?.parentElement) throw new Error(`no ${copyLabel}`);
+  return copy.parentElement.querySelector("pre")!;
+}
+
 function asking(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[role=alertdialog]");
 }
@@ -578,5 +584,65 @@ describe("Agent access dialog", () => {
     expect(
       [...document.querySelectorAll("button")].some((b) => b.textContent === "Show more"),
     ).toBe(false);
+  });
+
+  it("opens Set up your agent on a Muse tab, first, with three steps and a message to paste", async () => {
+    await show();
+    const setup = part("Set up your agent");
+    const tabs = [...setup.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Muse",
+      "Claude Code",
+      "Codex",
+      "Claude Desktop",
+      "Cursor",
+    ]);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    const steps = [...document.querySelectorAll("[data-testid=muse-steps] li")].map(
+      (li) => li.textContent,
+    );
+    expect(steps).toEqual([
+      "Make a key above.",
+      "Copy the message below. It carries this site's address and your new key.",
+      "Open a new chat in Muse, paste the message and send it. When Muse asks to connect, say yes.",
+    ]);
+    const message = setupBox("Copy Muse message").textContent!;
+    expect(message).toContain(`${window.location.origin}/api/mcp`);
+    expect(message).toContain("Authorization: Bearer <your Agent key>");
+    expect(setup.textContent).toContain(
+      "Make a key first: the message then carries it, ready to paste.",
+    );
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain(
+      "Let an AI agent such as Muse, Claude Code, Codex, Cursor or Claude Desktop build songs,",
+    );
+  });
+
+  it("puts a new key into the Muse message, and copying it counts as copying the key", async () => {
+    const made: AgentKeyMade = {
+      id: "k-new",
+      workspace_id: "p1",
+      workspace_name: "Personal",
+      workspace_kind: "personal",
+      name: "",
+      hint: "owk_Muse…Muse",
+      created_at: NOW,
+      last_used_at: null,
+      secret: "owk_" + "M".repeat(43),
+    };
+    calls.makeAgentKey.mockResolvedValue(made);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await show();
+    await press(button("Make key"));
+    const setup = part("Set up your agent");
+    expect(setupBox("Copy Muse message").textContent).toContain(
+      `Authorization: Bearer ${made.secret}`,
+    );
+    await press(setup.querySelector<HTMLButtonElement>("button[aria-label='Copy Muse message']")!);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(made.secret));
+    await press(button("Claude Code", setup));
+    expect(setupBox("Copy Claude Code setup").textContent).toContain(
+      "claude mcp add --transport http",
+    );
   });
 });

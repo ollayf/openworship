@@ -102,7 +102,7 @@ beforeEach(() => {
   server = { seq: 0, state: {} };
   setMeta.set(G, { version: 1, entryPairs: [["a", "entry-a"]], live: null, link: null });
   useLibrary.setState({ gatherings: { [G]: gathering() } });
-  useLive.setState({ setId: "a", slideId: "s1", slideOcc: 0, blackout: false, clear: false });
+  useLive.setState({ setId: "a", slideId: "s1", slideOcc: 0, blackout: false });
   useAuthStore.setState({ session: { user: { id: "u" } } as never, isLoading: false });
   stopReporting = startLiveReporting();
   vi.stubGlobal(

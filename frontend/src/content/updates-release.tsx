@@ -33,6 +33,11 @@ export function AgentAccessEntry() {
           messages and put them together into a set for you
         </FeatureItem>
         <FeatureItem>
+          With Muse: make a key under Settings, Agent access, and stay on the Muse tab. Copy the
+          message there, which carries this site&rsquo;s address and your new key, paste it into a
+          new chat in Muse and send it. Say yes when Muse asks to connect
+        </FeatureItem>
+        <FeatureItem>
           It reads what it made back, with warnings for slides that hold too much text, and gets a
           Preview link to see the real slides
         </FeatureItem>

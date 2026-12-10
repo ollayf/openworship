@@ -107,4 +107,26 @@ describe("DissolveSlide", () => {
     act(() => vi.advanceTimersByTime(300));
     expect(host.innerHTML).toBe(before);
   });
+
+  it("a slide change while the window is hidden shows at once, without waiting for its picture", () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const proto = HTMLImageElement.prototype as { decode?: () => Promise<void> };
+    const realDecode = proto.decode;
+    proto.decode = () => new Promise(() => {});
+    try {
+      act(() =>
+        useLibrary.setState({
+          background: { bg: "black", bgDim: 40, bgImage: "https://pictures.example.test/hall.jpg" },
+        }),
+      );
+      show(slide(["Amazing grace"]));
+      act(() => vi.advanceTimersByTime(300));
+      show({ id: "y", kind: "lyric", lines: ["How sweet the sound"] });
+      expect(frontText(host)).toContain("How sweet the sound");
+    } finally {
+      hidden.mockRestore();
+      proto.decode = realDecode;
+      act(() => useLibrary.setState({ background: { bg: "black", bgDim: 40 } }));
+    }
+  });
 });

@@ -98,6 +98,7 @@ import {
 import { stripInlineFormat } from "@/lib/inline-format";
 import { noCatalogueMatchLine, searchRank } from "@/lib/set-search";
 import { shareStageSets } from "@/lib/stage-sets";
+import { gatheringRun, runIndex, stepRun } from "@/lib/remote-run";
 import { create } from "zustand";
 import { groupSlides, hiddenSlideIds } from "@/lib/sections";
 import {
@@ -750,7 +751,18 @@ function Presenter() {
       const here = { slideId: liveSlide.id, occ: live.slideOcc ?? 0 };
       const hidden = hiddenSlideIds(liveSet.slides, hiddenBySet[liveSet.id] ?? []);
       const idx = liveSet.slides.findIndex((s) => s.id === liveSlide.id);
+      const run = activeGathering
+        ? gatheringRun(activeGathering.setIds, sets, arrangeBySet, hiddenBySet)
+        : [];
+      const at = runIndex(run, { setId: liveSet.id, slideId: liveSlide.id, slideOcc: here.occ });
+      const acrossSet = (dir: 1 | -1) => {
+        if (at < 0) return false;
+        const to = stepRun(run, at, dir);
+        if (to) live.go(to.setId, to.slideId, to.occ);
+        return true;
+      };
       const advance = () => {
+        if (acrossSet(1)) return;
         if (seq) {
           const to = stepArranged(liveSet.slides, seq, here, 1);
           if (to) live.go(liveSet.id, to.slideId, to.occ);
@@ -784,6 +796,7 @@ function Presenter() {
         advance();
       } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
         e.preventDefault();
+        if (acrossSet(-1)) return;
         if (seq) {
           const to = stepArranged(liveSet.slides, seq, here, -1);
           if (to) live.go(liveSet.id, to.slideId, to.occ);
@@ -800,7 +813,7 @@ function Presenter() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [liveSet, liveSlide, live, hiddenBySet, arrangesSongs, arrangeBySet]);
+  }, [liveSet, liveSlide, live, hiddenBySet, arrangesSongs, arrangeBySet, activeGathering, sets]);
 
   // The playbar follows Stage Output's reports.
   useEffect(() => listenVideoTime(), []);
@@ -810,7 +823,7 @@ function Presenter() {
       notify(OUTPUT_OFFLINE);
       return;
     }
-    window.open("/output", "_blank", "noopener,noreferrer");
+    window.open("/output", "_blank", "noopener,noreferrer,popup,width=1280,height=720");
   };
 
   // Where the set editor should return to when opened from here.
