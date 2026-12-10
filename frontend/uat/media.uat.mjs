@@ -1,5 +1,6 @@
 import path from "node:path";
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const photo = path.join(root, "e2e/photo.png");
@@ -24,7 +25,7 @@ async function uploadPhoto(page) {
 }
 
 test("media", async ({ page, uat }) => {
-  await uat.signIn();
+  await signIn(uat);
   await uat.act(
     "Click New beside the Catalogue, then New Media, and upload e2e/photo.png",
     page.locator("body"),
@@ -95,7 +96,7 @@ test("media", async ({ page, uat }) => {
 });
 
 test("media~picture-link", async ({ page, uat }) => {
-  await uat.signIn();
+  await signIn(uat);
   let address = "";
   await uat.act(
     "Open a media item with a picture (made first from e2e/photo.png when there is none) and read the picture's address",
@@ -119,7 +120,7 @@ test("media~picture-link", async ({ page, uat }) => {
 });
 
 test("media~youtube", async ({ page, uat }) => {
-  await uat.signIn();
+  await signIn(uat);
   let poster;
   await uat.act(
     "Open a new media item and add a YouTube slide from a YouTube link",

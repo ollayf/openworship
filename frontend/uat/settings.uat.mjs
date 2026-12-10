@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const BLACK = "rgb(0, 0, 0)";
 const WHITE = "rgb(255, 255, 255)";
@@ -58,7 +59,7 @@ test("settings", async ({ page, uat }) => {
     );
   };
 
-  await uat.signIn();
+  await signIn(uat);
   try {
     await uat.act(
       "Open a set in the presenter and, in its sidebar, change the background, the song template and the fade",

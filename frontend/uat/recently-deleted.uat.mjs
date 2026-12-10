@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 test("recently-deleted", async ({ page, uat }) => {
   const title = `To delete ${Date.now().toString(36)}`;
@@ -8,7 +9,7 @@ test("recently-deleted", async ({ page, uat }) => {
     .filter({ has: page.getByRole("heading", { level: 2, name: "Catalogue" }) });
   const entry = catalogue.getByRole("listitem").filter({ hasText: title });
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     'Make a song called "To delete", then delete it',

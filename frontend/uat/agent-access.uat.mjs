@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const VERSION = "2026-07-28";
@@ -91,7 +92,7 @@ test("agent-access", async ({ page, uat }) => {
   let made = "";
   let key = "";
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Open Settings, then Agent access, and make a key",
       page.getByRole("button", { name: "Settings", exact: true }),
@@ -170,7 +171,7 @@ test("agent-access~preview-link", async ({ page, uat, browser }, testInfo) => {
   let ctx = null;
   let reader = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Make a key, ask the agent API for a Preview link the way e2e/agent-access.mjs does, and open it in a separate signed-out session",
       page.getByRole("button", { name: "Settings", exact: true }),
@@ -229,7 +230,7 @@ test("agent-access~muse-first", async ({ page, uat }) => {
   const name = `UAT muse key ${stamp()}`;
   let made = "";
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Open Settings, then Agent access",
       page.getByRole("button", { name: "Settings", exact: true }),
@@ -289,7 +290,7 @@ test("agent-access~no-link-switch", async ({ page, uat }) => {
   let made = "";
   let listed = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.act(
       "Make a key, then call the agent API's tools/list with it, the way rpc() in e2e/agent-access.mjs does (curl from the project root to /api/mcp on this environment)",
       page.getByRole("button", { name: "Settings", exact: true }),

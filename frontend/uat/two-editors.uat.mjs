@@ -1,10 +1,14 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn, newPerson } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const lyricsBox = (page) => page.getByRole("textbox", { name: /^Paste lyrics here/ });
 
 async function groupsOf(page) {
   const pill = page.getByTitle("Switch group");
+  const firstTime = page.getByRole("button", { name: "New Item" });
+  await expect(pill.or(firstTime).first()).toBeVisible({ timeout: 20000 });
+  if (!(await pill.isVisible())) return [];
   await pill.click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "+ New group" })).toBeVisible();
@@ -96,14 +100,14 @@ test("two-editors", async ({ page, uat }) => {
   let group = "";
   let other = null;
   try {
-    await uat.signIn();
+    await signIn(uat);
     await uat.open("/");
     await uat.act(
       "Person 1 makes a Group (when they have none), invites person 2, and adds a song to it; both people open that song, and person 1 saves a change",
       page.getByTitle("Switch group"),
       async () => {
         const mine = await groupsOf(page);
-        other = await uat.newPerson(1);
+        other = await newPerson(uat, 1);
         await uat.open("/", other);
         const theirs = await groupsOf(other);
         group = mine.find((g) => theirs.includes(g)) ?? "";

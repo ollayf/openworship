@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 async function makeSong(page, uat, title, lyrics) {
   await uat.open("/");
@@ -60,7 +61,7 @@ test("output-follows", async ({ page, uat }) => {
   const second = `Follow B ${id}`;
   let output;
   let firstPresent = "";
-  await uat.signIn();
+  await signIn(uat);
   await uat.act(
     "On Home, click Present on a set with a song of at least two slides (made first when there is none), click Output in the top bar, then go back to the Present tab and click the first slide",
     page.locator("body"),

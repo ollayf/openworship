@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -26,7 +27,7 @@ async function atComputerSize(browser, uat, testInfo) {
   });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await ctx.newPage();
-  await uat.signIn(0, page);
+  await signIn(uat, 0, page);
   return { ctx, page };
 }
 

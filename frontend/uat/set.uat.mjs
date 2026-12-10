@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -40,7 +41,7 @@ test("set", async ({ page, uat }) => {
     await expect(section.getByRole("button", { name: /^Verse line one/ })).toHaveCount(0);
   };
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.act(
     "Make two songs (one with a Verse 1 and a Chorus 1, one line each), then on Home click New beside Sets, click Edit on the new set, and add both songs from its search box",
     page.locator("body"),

@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -19,7 +20,7 @@ test("home", async ({ page, uat }, testInfo) => {
     "Sign in. If Home shows the first-time intro, make a song with a title and go back to Home",
     page.locator("body"),
     async () => {
-      await uat.signIn();
+      await signIn(uat);
       await uat.open("/");
       await expect(sets.or(catalogue).or(intro).first()).toBeVisible({ timeout: 20000 });
       if (await intro.isVisible()) {

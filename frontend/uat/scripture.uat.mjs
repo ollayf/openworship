@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const KJV = "For God so loved the world, that he gave his only begotten Son";
 const NKJV = "For God so loved the world that He gave His only begotten Son";
@@ -14,7 +15,11 @@ async function openNewScripture(page) {
 
 async function choose(page, label, abbr, name) {
   const search = page.getByRole("textbox", { name: `Search ${label}` });
-  if (!(await search.isVisible())) await picker(page, label).click();
+  const opened = await search.waitFor({ state: "visible", timeout: 1500 }).then(
+    () => true,
+    () => false,
+  );
+  if (!opened) await picker(page, label).click();
   await search.fill(abbr);
   await page.getByRole("button", { name }).first().click();
   await expect(picker(page, label)).toHaveText(abbr);
@@ -30,7 +35,7 @@ test("scripture", async ({ page, uat }) => {
     await expect(slide).toContainText("John 3:16 NKJV");
   };
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Click New beside the Catalogue, then New Scripture, and look up John 3:16 in KJV",
@@ -73,7 +78,7 @@ test("scripture", async ({ page, uat }) => {
 });
 
 test("scripture~no-key-default", async ({ page, uat }) => {
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "With no YouVersion key set, start a new scripture passage and open the version list",

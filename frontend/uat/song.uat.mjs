@@ -1,4 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -39,7 +40,7 @@ test("song", async ({ page, uat }) => {
     await expect(page.getByText("Chorus 1", { exact: true })).toBeVisible();
   };
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Click New beside the Catalogue, then New Song",
@@ -80,7 +81,7 @@ test("song~long-line", async ({ page, uat }) => {
   const line = `Oh how the grace of God ${stamp()} carries us through every storm and every valley we walk, lifting our eyes to the hills where our help comes from, singing his praise all our days amen hallelujah`;
   const { lyrics, slides } = editor(page);
 
-  await uat.signIn();
+  await signIn(uat);
   await uat.open("/");
   await uat.act(
     "Open a new song and type one line of about 200 characters",
