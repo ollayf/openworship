@@ -63,6 +63,8 @@ export function createSupabaseSignIn(url: string, publishableKey: string): SignI
       }
       const code = params.get("code");
       if (code) {
+        const made = (await client.auth.getSession()).data.session;
+        if (made) return toSession(made);
         const { data, error } = await client.auth.exchangeCodeForSession(code);
         if (error) throw error;
         return toSession(data.session);
