@@ -8,7 +8,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
   return (
     <div>
       <p className="mono mt-6 text-xs uppercase tracking-wider opacity-70">
-        Effective Date: December 10, 2026
+        Effective Date: December 12, 2026
       </p>
       <div className="mt-6 space-y-6 text-base leading-relaxed opacity-90">
         <p>
@@ -74,7 +74,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
               link can read the whole set, including chords, without an account.
             </li>
             <li>
-              Both links stop working when the session ends, or six hours after the last slide
+              Both links stop working when the session ends, or four hours after the last slide
               change. Presenting again makes new links.
             </li>
           </ul>

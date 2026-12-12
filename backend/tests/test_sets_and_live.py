@@ -85,7 +85,7 @@ def test_live_session_screen_flow(ada, client):
     assert new["projection_code"] != code
 
 
-def test_live_session_ends_after_six_idle_hours(ada, client):
+def test_live_session_ends_after_four_idle_hours(ada, client):
     from datetime import timedelta
 
     from sqlalchemy import text
@@ -97,7 +97,7 @@ def test_live_session_ends_after_six_idle_hours(ada, client):
     with get_engine().begin() as conn:
         conn.execute(
             text("update live_sessions set last_change_at = now() - :d"),
-            {"d": timedelta(hours=6, minutes=1)},
+            {"d": timedelta(hours=4, minutes=1)},
         )
     assert client.get(f"/api/public/screens/{live['projection_code']}").status_code == 404
     assert ada.get(f"/api/sets/{s['id']}").json()["live"] is None
@@ -501,7 +501,7 @@ def test_the_six_hour_end_reaches_an_open_phone(ada):
     with get_engine().begin() as conn:
         conn.execute(
             text("update live_sessions set last_change_at = now() - :d"),
-            {"d": timedelta(hours=6, minutes=1)},
+            {"d": timedelta(hours=4, minutes=1)},
         )
     beat = ada.post(f"/api/live/{live['id']}/beat", json={"device": PHONE["device"]}).json()
     assert beat["ended_at"] is not None and beat["control"] == "no"

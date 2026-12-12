@@ -493,7 +493,7 @@ describe("Set changes and the end", () => {
     expect(useLibrary.getState().gatherings[G].is_live).toBe(false);
   });
 
-  it("an end seen by the beat (another device, or six hours) stops controlling", async () => {
+  it("an end seen by the beat (another device, or four hours) stops controlling", async () => {
     present(G, "phone");
     await settle();
     server = { ...server, ended_at: "now" };

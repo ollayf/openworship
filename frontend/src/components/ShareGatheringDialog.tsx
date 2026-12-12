@@ -8,7 +8,7 @@ export const SHEET_LINK_WHAT =
   "For Followers: the whole set with chords, on their own phone, following along.";
 export const PROJECTION_LINK_WHAT = "For a Screen: the current slide only, on a projector or a TV.";
 export const LINKS_LAST =
-  "Both links work until you press End session, or after six hours without a slide change. Presenting again gives new links.";
+  "Both links work until you press End session, or after four hours without a slide change. Presenting again gives new links.";
 
 function LinkBlock({
   name,
