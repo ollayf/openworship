@@ -60,9 +60,11 @@ def test_followers_and_screens_never_see_who_added_anything(ada, client):
     s = ada.post(
         f"/api/workspaces/{ws}/sets", json={"title": "Sunday", "entries": [{"item_id": item["id"]}]}
     ).json()
-    code = ada.put(f"/api/sets/{s['id']}/link").json()["code"]
     live = ada.post(f"/api/sets/{s['id']}/live").json()
-    for url in (f"/api/public/follow/{code}", f"/api/public/screens/{live['screen_code']}"):
+    for url in (
+        f"/api/public/sheet/{live['sheet_code']}",
+        f"/api/public/screens/{live['projection_code']}",
+    ):
         body = client.get(url).text
         assert "ada@example.test" not in body and "Ada Operator" not in body
         assert "added_by" not in body and "created_by" not in body

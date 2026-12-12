@@ -23,16 +23,13 @@ class EntryOut(BaseModel):
 
 class LiveSummary(BaseModel):
     id: uuid.UUID
-    screen_code: str
-    screen_url: str
+    projection_code: str
+    projection_url: str
+    sheet_code: str
+    sheet_url: str
     join_url: str
     started_at: datetime
     operator_id: uuid.UUID | None
-
-
-class SetLinkOut(BaseModel):
-    code: str
-    url: str
 
 
 class SetOut(BaseModel):
@@ -42,7 +39,6 @@ class SetOut(BaseModel):
     version: int
     entries: list[EntryOut]
     live: LiveSummary | None
-    link: SetLinkOut | None
     created_by: uuid.UUID | None
     added_by: str | None
     created_at: datetime

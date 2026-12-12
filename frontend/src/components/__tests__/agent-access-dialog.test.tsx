@@ -23,9 +23,6 @@ vi.mock("@/lib/agent-access", async (real) => ({
   ...calls,
 }));
 
-const setLink = vi.hoisted(() => ({ switchOffLink: vi.fn() }));
-vi.mock("@/hooks/use-set-link", () => setLink);
-
 import { ApiError } from "@/api/client";
 import { AgentAccessDialog } from "@/components/AgentAccessDialog";
 import { useWorkspaces } from "@/lib/workspaces";
@@ -77,7 +74,6 @@ function change(over: Partial<AgentChangeOut> = {}): AgentChangeOut {
     mine: true,
     created_at: new Date(Date.now() - 5 * 60000).toISOString(),
     undone_at: null,
-    set_link_on: false,
     ...over,
   };
 }
@@ -99,6 +95,12 @@ function button(text: string, within: ParentNode = document): HTMLButtonElement 
 }
 
 const press = (b: HTMLButtonElement) => act(async () => b.click());
+
+function setupBox(copyLabel: string): HTMLElement {
+  const copy = document.querySelector<HTMLButtonElement>(`button[aria-label='${copyLabel}']`);
+  if (!copy?.parentElement) throw new Error(`no ${copyLabel}`);
+  return copy.parentElement.querySelector("pre")!;
+}
 
 function asking(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[role=alertdialog]");
@@ -339,17 +341,9 @@ describe("Agent access dialog", () => {
     ]);
   });
 
-  it("lists each Set link an Agent switched, and switches one off", async () => {
+  it("lists each Set link an Agent switched, as ended, with nothing to switch off", async () => {
     calls.listAgentChanges.mockResolvedValue([
-      change({
-        id: "on1",
-        action: "link_on",
-        target_kind: "set",
-        target_id: "s1",
-        name: "Sunday",
-        set_link_on: true,
-      }),
-      change({ id: "on2", action: "link_on", target_kind: "set", target_id: "s2", name: "Easter" }),
+      change({ id: "on1", action: "link_on", target_kind: "set", target_id: "s1", name: "Sunday" }),
       change({
         id: "off1",
         action: "link_off",
@@ -358,40 +352,14 @@ describe("Agent access dialog", () => {
         name: "Advent",
       }),
     ]);
-    setLink.switchOffLink.mockReset();
-    let finish: () => void = () => {};
-    setLink.switchOffLink.mockReturnValue(new Promise<void>((done) => (finish = done)));
     await show();
     const rows = [...part("Recent changes by Agents").querySelectorAll("li")];
-    expect(rows[0].textContent).toContain("Sunday");
     expect(rows[0].textContent).toContain("Set link switched on · Set");
-    expect(rows[0].querySelectorAll("button")).toHaveLength(1);
-    expect(rows[1].textContent).toContain("Switched off");
+    expect(rows[0].textContent).toContain("Ended");
+    expect(rows[0].querySelector("button")).toBeNull();
+    expect(rows[1].textContent).toContain("Set link switched off · Set");
     expect(rows[1].querySelector("button")).toBeNull();
-    expect(rows[2].textContent).toContain("Set link switched off · Set");
-    expect(rows[2].querySelector("button")).toBeNull();
-
-    await press(button("Switch off", rows[0]));
-    expect(setLink.switchOffLink).toHaveBeenCalledWith("s1");
-    expect(calls.undoAgentChange).not.toHaveBeenCalled();
-    expect(button("Switching off", rows[0])).toBeTruthy();
-    await act(async () => finish());
-    const after = [...part("Recent changes by Agents").querySelectorAll("li")];
-    expect(after[0].textContent).toContain("Switched off");
-    expect(after[0].querySelector("button")).toBeNull();
-  });
-
-  it("says why a Set link could not be switched off", async () => {
-    calls.listAgentChanges.mockResolvedValue([
-      change({ action: "link_on", target_kind: "set", target_id: "s1", set_link_on: true }),
-    ]);
-    setLink.switchOffLink.mockReset();
-    setLink.switchOffLink.mockRejectedValue(new ApiError(404, { message: "Set not found" }));
-    await show();
-    const row = part("Recent changes by Agents").querySelector("li") as HTMLElement;
-    await press(button("Switch off", row));
-    expect(part("Recent changes by Agents").textContent).toContain("Set not found");
-    expect(button("Switch off", row)).toBeTruthy();
+    expect(part("Recent changes by Agents").textContent).not.toContain("Switch off");
   });
 
   it("names a made or deleted thing by its title alone, not as a rename", async () => {
@@ -578,5 +546,65 @@ describe("Agent access dialog", () => {
     expect(
       [...document.querySelectorAll("button")].some((b) => b.textContent === "Show more"),
     ).toBe(false);
+  });
+
+  it("opens Set up your agent on a Muse tab, first, with three steps and a message to paste", async () => {
+    await show();
+    const setup = part("Set up your agent");
+    const tabs = [...setup.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Muse",
+      "Claude Code",
+      "Codex",
+      "Claude Desktop",
+      "Cursor",
+    ]);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    const steps = [...document.querySelectorAll("[data-testid=muse-steps] li")].map(
+      (li) => li.textContent,
+    );
+    expect(steps).toEqual([
+      "Make a key above.",
+      "Copy the message below. It carries this site's address and your new key.",
+      "Open a new chat in Muse, paste the message and send it. When Muse asks to connect, say yes.",
+    ]);
+    const message = setupBox("Copy Muse message").textContent!;
+    expect(message).toContain(`${window.location.origin}/api/mcp`);
+    expect(message).toContain("Authorization: Bearer <your Agent key>");
+    expect(setup.textContent).toContain(
+      "Make a key first: the message then carries it, ready to paste.",
+    );
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain(
+      "Let an AI agent such as Muse, Claude Code, Codex, Cursor or Claude Desktop build songs,",
+    );
+  });
+
+  it("puts a new key into the Muse message, and copying it counts as copying the key", async () => {
+    const made: AgentKeyMade = {
+      id: "k-new",
+      workspace_id: "p1",
+      workspace_name: "Personal",
+      workspace_kind: "personal",
+      name: "",
+      hint: "owk_Muse…Muse",
+      created_at: NOW,
+      last_used_at: null,
+      secret: "owk_" + "M".repeat(43),
+    };
+    calls.makeAgentKey.mockResolvedValue(made);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await show();
+    await press(button("Make key"));
+    const setup = part("Set up your agent");
+    expect(setupBox("Copy Muse message").textContent).toContain(
+      `Authorization: Bearer ${made.secret}`,
+    );
+    await press(setup.querySelector<HTMLButtonElement>("button[aria-label='Copy Muse message']")!);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(made.secret));
+    await press(button("Claude Code", setup));
+    expect(setupBox("Copy Claude Code setup").textContent).toContain(
+      "claude mcp add --transport http",
+    );
   });
 });

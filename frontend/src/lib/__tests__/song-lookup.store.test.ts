@@ -66,7 +66,7 @@ describe("song lookup when adding to a Set", () => {
       ["Bless the (C)Lord, O my (G)soul,", "(D/F#)O my (Em)soul,"],
       ["The sun comes up"],
     ]);
-    expect(made.chords).toEqual({ key: "G", display: "letters", hidden: true });
+    expect(made.chords).toEqual({ key: "G", display: "letters" });
     expect(songFromLookup(plain, 2).chords).toBeUndefined();
   });
 
@@ -82,7 +82,7 @@ describe("song lookup when adding to a Set", () => {
     expect(useLibrary.getState().order).toContain(id);
     expect(api.items.get(id)?.title).toBe("10,000 Reasons");
     const content = api.items.get(id)?.content as { chords?: unknown; slides: unknown[] };
-    expect(content.chords).toEqual({ key: "G", display: "letters", hidden: true });
+    expect(content.chords).toEqual({ key: "G", display: "letters" });
     expect(content.slides).toHaveLength(2);
     expect(api.items.get(named)?.title).toBe("Brand new");
     const row = api.sets.get(gid)!;

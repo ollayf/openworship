@@ -15,6 +15,7 @@ import {
   changeShown,
   CHANGES_PAGE,
   CLIENTS,
+  MUSE_STEPS,
   lastUsedLabel,
   listAgentChanges,
   listAgentKeys,
@@ -31,7 +32,6 @@ import {
   type Client,
 } from "@/lib/agent-access";
 import { useWorkspaces } from "@/lib/workspaces";
-import { switchOffLink } from "@/hooks/use-set-link";
 
 const LABEL = "mono text-xs uppercase tracking-wider";
 const SMALL = "mono text-[10px] uppercase tracking-wider text-muted-foreground";
@@ -230,7 +230,7 @@ export function AgentAccessDialog({
   const [made, setMade] = useState<AgentKeyMade | null>(null);
   const [keyCopied, setKeyCopied] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [client, setClient] = useState<Client>("claude-code");
+  const [client, setClient] = useState<Client>("muse");
   const newKeyRef = useRef<HTMLDivElement | null>(null);
   const address = mcpAddress(window.location.origin);
 
@@ -331,28 +331,6 @@ export function AgentAccessDialog({
     }
   };
 
-  const linkOff = async (change: AgentChangeOut) => {
-    setBusy(change.id);
-    setChangeError(null);
-    setAsking(null);
-    try {
-      await switchOffLink(change.target_id);
-      setChanges((prev) =>
-        (prev ?? []).map((c) =>
-          c.target_id === change.target_id && c.action === "link_on"
-            ? { ...c, set_link_on: false }
-            : c,
-        ),
-      );
-    } catch (e) {
-      setChangeError(
-        e instanceof ApiError ? e.message : "Couldn't switch the Set link off. Try again.",
-      );
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const showMore = async () => {
     const last = changes?.[changes.length - 1];
     if (!last) return;
@@ -385,7 +363,7 @@ export function AgentAccessDialog({
       <DialogContent className="gap-0 rounded-3xl p-8" aria-describedby={undefined}>
         <DialogTitle className="text-2xl font-normal leading-tight">Agent access</DialogTitle>
         <p className="mt-2 text-sm">
-          Let an AI agent such as Claude Code, Codex, Cursor or Claude Desktop build songs,
+          Let an AI agent such as Muse, Claude Code, Codex, Cursor or Claude Desktop build songs,
           scripture, messages and sets for you. It acts as you in one workspace, cannot go live or
           change members and settings, what it deletes goes to Recently deleted, and what it changes
           can be undone below for 30 days.
@@ -494,15 +472,25 @@ export function AgentAccessDialog({
               </button>
             ))}
           </div>
-          <p className={`${SMALL} mt-2`}>{shownClient.where}</p>
+          {client === "muse" ? (
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm" data-testid="muse-steps">
+              {MUSE_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          ) : (
+            <p className={`${SMALL} mt-2`}>{shownClient.where}</p>
+          )}
           <CopyBox
             text={setupLine(client, address, made?.secret)}
-            label={`${shownClient.label} setup`}
+            label={client === "muse" ? "Muse message" : `${shownClient.label} setup`}
             onCopied={made ? keyCopiedNow : undefined}
           />
           {!made && (
             <p className={`${SMALL} mt-2`}>
-              Make a key first: the line then carries it, ready to paste.
+              {client === "muse"
+                ? "Make a key first: the message then carries it, ready to paste."
+                : "Make a key first: the line then carries it, ready to paste."}
             </p>
           )}
 
@@ -569,14 +557,13 @@ export function AgentAccessDialog({
                           <button
                             type="button"
                             disabled={busy !== null}
-                            onClick={() => (shown.button === "Switch off" ? linkOff(c) : undo(c))}
+                            onClick={() => undo(c)}
                             className={BUTTON}
                           >
                             {busy === c.id
                               ? {
                                   Restore: "Restoring",
                                   Undo: "Undoing",
-                                  "Switch off": "Switching off",
                                 }[shown.button]
                               : shown.button}
                           </button>

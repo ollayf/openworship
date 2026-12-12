@@ -1,7 +1,10 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { FollowerMessage } from "@/components/FollowerViewer";
+import { LINK_ENDED } from "@/lib/live-words";
 
 export const Route = createFileRoute("/g/$token")({
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: "/follow/$code", params: { code: params.token }, replace: true });
-  },
+  head: () => ({
+    meta: [{ name: "robots", content: "noindex" }],
+  }),
+  component: () => <FollowerMessage>{LINK_ENDED}</FollowerMessage>,
 });

@@ -46,4 +46,3 @@ class AgentChangeOut(BaseModel):
     mine: bool
     created_at: datetime
     undone_at: datetime | None
-    set_link_on: bool = False

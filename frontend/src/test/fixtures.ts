@@ -29,7 +29,6 @@ export function makeGathering(overrides: Partial<Gathering> = {}): Gathering {
     id: crypto.randomUUID(),
     name: `Gathering ${seq}`,
     setIds: [],
-    share_token: `token-${seq}`,
     is_live: false,
     live_started_at: null,
     createdAt: 1700000000000,

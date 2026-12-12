@@ -20,6 +20,61 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function SheetAndProjectionLinksEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 10, 2026</div>
+
+      <div className={sectionCls}>A Sheet link and a Projection link</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          Press Share while you present and you get two links, each with a QR code: the Sheet link
+          for the band and anyone following along, and the Projection link for a projector or TV.
+          Nothing to switch on
+        </FeatureItem>
+        <FeatureItem>
+          Both links stop when you end the session, and presenting again gives new ones. Share is no
+          longer on the home page, and links from before this change have ended
+        </FeatureItem>
+        <FeatureItem>
+          The Sheet page shows chords, and lets you pin up to two sections of a song, such as a
+          chorus and a bridge, beside the sheet or above it on a phone held upright
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
+export function ChordsWithoutSwitchEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 10, 2026</div>
+
+      <div className={sectionCls}>Chords show by themselves</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          A song shows its chords as soon as one is in its lines. There is no Chords switch to turn
+          on in the song editor any more
+        </FeatureItem>
+        <FeatureItem>
+          A song without chords says so in the editor, with an example of how to add one: type
+          (G)Amazing (C)grace and G shows over Amazing, C over grace. Don&rsquo;t show again hides
+          it on that device
+        </FeatureItem>
+        <FeatureItem>Songs picked from the search box show their chords at once</FeatureItem>
+        <FeatureItem>
+          The Sheet page shows chords from the start. Anyone reading can hide them from the menu,
+          and their choice is remembered on their device
+        </FeatureItem>
+        <FeatureItem>
+          Pasted lyrics are divided into slides by Lines per slide, as a pasted chord sheet already
+          was. Lines you type stay as you typed them
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
 export function AgentAccessEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">
@@ -31,6 +86,11 @@ export function AgentAccessEntry() {
           Make an Agent key under Settings, Agent access, and paste the setup line into Claude Code,
           Codex, Cursor or Claude Desktop. The agent can then write songs, look up scripture, write
           messages and put them together into a set for you
+        </FeatureItem>
+        <FeatureItem>
+          With Muse: make a key under Settings, Agent access, and stay on the Muse tab. Copy the
+          message there, which carries this site&rsquo;s address and your new key, paste it into a
+          new chat in Muse and send it. Say yes when Muse asks to connect
         </FeatureItem>
         <FeatureItem>
           It reads what it made back, with warnings for slides that hold too much text, and gets a
@@ -191,7 +251,7 @@ export function SongModesEntry() {
       <ul className="mt-2 space-y-1">
         <FeatureItem>
           Every song now has a Mode, picked beside the SONG pill: Standard, Multi-Language or Call
-          and Response. Chords can be on or off in any mode
+          and Response. Chords work in any mode
         </FeatureItem>
         <FeatureItem>
           Switching modes never loses anything. Languages and roles you set aside come back when you

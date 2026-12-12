@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     public_origin: str = "http://localhost:5173"
     workspace_media_quota_bytes: int = 200 * 1024 * 1024
     max_upload_bytes: int = 50 * 1024 * 1024
-    live_idle_hours: int = 6
+    live_idle_hours: int = 4
     trash_days: int = 30
     youversion_app_key: str = ""
     cron_secret: str = Field(

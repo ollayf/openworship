@@ -43,7 +43,6 @@ function gathering(): Gathering {
     id: G,
     name: "Sunday",
     setIds: ["a", "b"],
-    share_token: "",
     is_live: false,
     live_started_at: null,
     createdAt: 0,
@@ -67,8 +66,10 @@ function liveOut(o: Out) {
     set_id: G,
     workspace_id: "w",
     operator_id: null,
-    screen_code: "screen",
-    screen_url: "http://x/screen/screen",
+    projection_code: "screen",
+    projection_url: "http://x/projection/screen",
+    sheet_code: "sheet",
+    sheet_url: "http://x/sheet/sheet",
     join_code: "join",
     join_url: "http://x/live/join",
     started_at: new Date().toISOString(),
@@ -100,9 +101,9 @@ beforeEach(() => {
   hang = false;
   startAnswer = "yes";
   server = { seq: 0, state: {} };
-  setMeta.set(G, { version: 1, entryPairs: [["a", "entry-a"]], live: null, link: null });
+  setMeta.set(G, { version: 1, entryPairs: [["a", "entry-a"]], live: null });
   useLibrary.setState({ gatherings: { [G]: gathering() } });
-  useLive.setState({ setId: "a", slideId: "s1", slideOcc: 0, blackout: false, clear: false });
+  useLive.setState({ setId: "a", slideId: "s1", slideOcc: 0, blackout: false });
   useAuthStore.setState({ session: { user: { id: "u" } } as never, isLoading: false });
   stopReporting = startLiveReporting();
   vi.stubGlobal(
@@ -164,6 +165,8 @@ describe("presenting starts the Live session", () => {
       role: "control",
       liveId: LIVE,
       joinUrl: "http://x/live/join",
+      sheetUrl: "http://x/sheet/sheet",
+      projectionUrl: "http://x/projection/screen",
     });
     expect(useLibrary.getState().gatherings[G].is_live).toBe(true);
     await settle();
@@ -490,12 +493,16 @@ describe("Set changes and the end", () => {
     expect(useLibrary.getState().gatherings[G].is_live).toBe(false);
   });
 
-  it("an end seen by the beat (another device, or six hours) stops controlling", async () => {
+  it("an end seen by the beat (another device, or four hours) stops controlling", async () => {
     present(G, "phone");
     await settle();
     server = { ...server, ended_at: "now" };
     await settle(BEAT_MS);
-    expect(useControl.getState().role).toBe("ended");
+    expect(useControl.getState()).toMatchObject({
+      role: "ended",
+      sheetUrl: null,
+      projectionUrl: null,
+    });
   });
 });
 

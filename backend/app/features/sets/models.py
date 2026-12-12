@@ -59,15 +59,3 @@ class SetEntry(Base):
     position: Mapped[int] = mapped_column(Integer)
     arrangement: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     hidden_sections: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
-
-
-class SetLink(Base):
-    __tablename__ = "set_links"
-    set_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("sets.id", ondelete="CASCADE"), primary_key=True
-    )
-    code: Mapped[str] = mapped_column(Text, unique=True)
-    created_by: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    created_at: Mapped[datetime] = created_at()

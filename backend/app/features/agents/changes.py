@@ -18,7 +18,7 @@ from app.features.agents.schemas import AgentChangeOut
 from app.features.items import service as items
 from app.features.items.models import Item
 from app.features.sets import service as sets
-from app.features.sets.models import Set, SetLink
+from app.features.sets.models import Set
 from app.features.sets.schemas import EntryIn
 from app.features.workspaces.models import Membership, User, Workspace
 from app.models_common import utcnow
@@ -169,21 +169,6 @@ def _state(target: Found | None) -> str:
     return "deleted" if target.deleted_at >= utcnow() - kept else "gone"
 
 
-def _links_still_on(db: Session, changes: Sequence[AgentChange]) -> set[uuid.UUID]:
-    switched = [c.id for c in changes if c.action == "link_on"]
-    if not switched:
-        return set()
-    rows = db.execute(
-        select(AgentChange.id)
-        .join(SetLink, SetLink.set_id == AgentChange.target_id)
-        .where(
-            AgentChange.id.in_(switched),
-            SetLink.code == AgentChange.before["code"].astext,
-        )
-    )
-    return set(rows.scalars())
-
-
 def _out(
     change: AgentChange,
     ws: Workspace,
@@ -191,7 +176,6 @@ def _out(
     key_name: str | None,
     target: Found | None,
     viewer: User,
-    link_on: bool = False,
 ) -> AgentChangeOut:
     return AgentChangeOut(
         id=change.id,
@@ -209,7 +193,6 @@ def _out(
         mine=change.user_id == viewer.id,
         created_at=change.created_at,
         undone_at=change.undone_at,
-        set_link_on=link_on,
     )
 
 
@@ -266,9 +249,8 @@ def recent(
     ).all()
     listed = [c for c, _, _, _ in rows]
     found = _found(db, listed)
-    still_on = _links_still_on(db, listed)
     return [
-        _out(c, ws, person, name, found.get((c.target_kind, c.target_id)), user, c.id in still_on)
+        _out(c, ws, person, name, found.get((c.target_kind, c.target_id)), user)
         for c, ws, person, name in rows
     ]
 
@@ -368,10 +350,7 @@ def undo(db: Session, user: User, change_id: uuid.UUID, force: bool = False) -> 
     if change.action == "made":
         raise bad_request(f"An Agent making this {what} has nothing to undo")
     if change.action in ("link_on", "link_off"):
-        raise bad_request(
-            "An Agent switching a Set link on or off has nothing to undo: switch the Set link "
-            "off or on instead"
-        )
+        raise bad_request("Set links have ended, so switching one on or off has nothing to undo")
     state = _state(_found(db, [change]).get((what, change.target_id)))
     target = db.get(Item if what == "item" else Set, change.target_id)
     if change.action == "deleted":

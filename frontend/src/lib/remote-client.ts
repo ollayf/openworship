@@ -9,13 +9,12 @@ interface RemoteStore {
   screens: number;
   screensKnown: boolean;
   reconnecting: boolean;
-  slug: string | null;
-  screenUrl: string | null;
+  projectionUrl: string | null;
   gatheringId: string | null;
   target: string | null;
   proceeded: boolean;
   choose: (gatheringId: string | null) => void;
-  start: (gatheringId: string, slug?: string | null) => void;
+  start: (gatheringId: string) => void;
   proceed: () => void;
   stop: () => void;
 }
@@ -39,8 +38,7 @@ export const useRemote = create<RemoteStore>((set, get) => ({
   screens: 0,
   screensKnown: true,
   reconnecting: false,
-  slug: null,
-  screenUrl: null,
+  projectionUrl: null,
   gatheringId: null,
   target: null,
   proceeded: false,
@@ -77,8 +75,7 @@ function follow() {
     screens: c.screens ?? 0,
     screensKnown: c.screens !== null,
     reconnecting: !c.online,
-    slug: c.screenUrl ? (c.screenUrl.split("/screen/")[1] ?? null) : null,
-    screenUrl: c.screenUrl,
+    projectionUrl: c.projectionUrl,
     ...(status === "idle" ? { gatheringId: null, proceeded: false } : {}),
   });
 }

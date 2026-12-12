@@ -18,6 +18,8 @@ export function SignedOutDialog() {
   const hidden =
     pathname.startsWith("/g/") ||
     pathname.startsWith("/follow/") ||
+    pathname.startsWith("/sheet/") ||
+    pathname.startsWith("/projection/") ||
     pathname.startsWith("/screen/") ||
     pathname === "/output" ||
     pathname === "/login";

@@ -10,15 +10,15 @@ TOPICS = ("song", "scripture", "message", "media", "set")
 
 TWO_LINKS = (
     "The Preview link (from view) is for your person's own look at the work: private to whoever "
-    "holds it, gone after an hour. The Set link (set_link) is for sharing the Set with other "
-    "people, such as the band or the congregation: anyone holding it reads the whole Set with no "
-    "account until it is switched off. Switch the Set link on only when your person asks to share "
-    "the Set with others; when it is not clear which link they mean, give the Preview link and say "
-    "the Set link can be switched on if they want to share the Set."
+    "holds it, gone after an hour. A Set reaches other people, such as the band or the "
+    "congregation, only while it is presented: presenting it in the app starts its Live session, "
+    "which has a Sheet link and a Projection link that stop when the session ends. You cannot "
+    "present, so you cannot make those links; when your person wants to share a Set, tell them to "
+    "present it and press Share."
 )
 FOLLOWERS = (
-    "A Follower (anyone who opens the Set link) sees the whole Set and, while the Set is live on a "
-    "Screen, which Slide is current, following along as it changes."
+    "A Follower (anyone who opens the Sheet link) sees the whole Set and which Slide is current, "
+    "following along as it changes."
 )
 
 
@@ -124,13 +124,7 @@ A Set has a title and its Items in order:
 - update_set replaces the title and the whole list: send every entry you want to keep.
 - Every Item must be in this Workspace and not deleted.
 <two_links>
-- set_link "on" (in create_set or update_set) switches on the Set's Set link and answers with its
-  address. set_link "off" switches it off; your person can also switch it off in the app or in
-  Settings, Agent access. update_set with only set_link still needs the version you read but
-  leaves the version as it is. view of a Set says whether its Set link is on.
-<followers>
-- While a Set is live on a Screen and its Set link is on, set_link "off" is refused and nothing is
-  changed; your person can switch it off in the app.""",
+<followers>""",
 }
 CHORD_RULES = "\n".join(
     [
@@ -147,7 +141,8 @@ CHORD_RULES = "\n".join(
         _wrapped(
             'content.chords {"key": "G", "display": "letters"} says which key the chords are '
             'written in. Leave it out and the server works out the key and sets "letters". '
-            "Followers switch chords on, transpose them and show them as letters or numbers.",
+            "Chords show on the Sheet page by default; a Follower can hide them, transpose them "
+            "and show them as letters or numbers.",
             "- ",
             "  ",
         ),
@@ -251,7 +246,6 @@ EXAMPLES: dict[str, dict[str, Any]] = {
             {"item_id": "<message id>"},
         ],
     },
-    "set_link": {"id": "<set id>", "version": 1, "set_link": "on"},
 }
 
 
@@ -401,8 +395,6 @@ def topic(name: str, readable: Readable = None, language: str | None = None) -> 
         out["example"] = EXAMPLES[name]
     if name == "song":
         out["example_languages"] = EXAMPLES["song_languages"]
-    if name == "set":
-        out["example_set_link"] = EXAMPLES["set_link"]
     return out
 
 
@@ -427,11 +419,6 @@ def render(
     if "example_languages" in data:
         text += "\nExample in two languages:\n" + json.dumps(
             data["example_languages"], indent=1, ensure_ascii=False
-        )
-        text += "\n"
-    if "example_set_link" in data:
-        text += "\nSwitching its Set link on (arguments to update_set):\n" + json.dumps(
-            data["example_set_link"], indent=1, ensure_ascii=False
         )
         text += "\n"
     if "passage_entry" in data:

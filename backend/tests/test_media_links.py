@@ -105,7 +105,7 @@ def test_screen_gets_signed_links_and_background(ada, client):
         f"/api/workspaces/{ada.personal}/sets",
         json={"title": "Sunday", "entries": [{"item_id": item["id"]}]},
     ).json()
-    code = ada.post(f"/api/sets/{s['id']}/live").json()["screen_code"]
+    code = ada.post(f"/api/sets/{s['id']}/live").json()["projection_code"]
     view = client.get(f"/api/public/screens/{code}").json()
     shown = image_url(view["set"]["items"][0])
     assert client.get(shown).content == PNG

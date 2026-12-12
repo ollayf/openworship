@@ -176,6 +176,8 @@ export function welcomeExempt(pathname: string): boolean {
   return (
     pathname.startsWith("/g/") ||
     pathname.startsWith("/screen/") ||
+    pathname.startsWith("/projection/") ||
+    pathname.startsWith("/sheet/") ||
     pathname.startsWith("/follow/") ||
     pathname.startsWith("/join/")
   );

@@ -21,7 +21,6 @@ const liveNow = async () => {
   const summary = (await api("GET", `/sets/${set.id}`, ada.token)).live;
   return summary ? api("GET", `/live/${summary.id}`, ada.token) : null;
 };
-const linkOf = async () => (await api("GET", `/sets/${set.id}`, ada.token)).link;
 const text = async (p) => (await p.locator("body").innerText()).replace(/\s+/g, " ");
 
 const browser = await launch();
@@ -128,7 +127,10 @@ check(
   (await visitor.getByRole("link", { name: "Sign in to control", exact: true }).count()) === 1,
   "the Follower view has a small Sign in to control",
 );
-check(!(await linkOf()), "the QR's Follower view works with the Set link off");
+check(
+  (await visitor.getByRole("button", { name: "Pin Chorus", exact: true }).count()) === 1,
+  "the QR's Follower view is the Sheet page, with a pin on each section",
+);
 await visitor.screenshot({ path: out + "p3-follower.png" });
 
 const { page: desk } = await signedInPage(browser, ada);
@@ -159,7 +161,9 @@ check((await text(output)).includes("Third slide words"), "the first computer ke
 
 await desk.getByRole("button", { name: "End session", exact: true }).click();
 check(
-  (await desk.getByRole("alertdialog").innerText()).includes("Screens go dark and phones stop controlling."),
+  (await desk.getByRole("alertdialog").innerText()).includes(
+    "Screens go dark, phones stop controlling, and the Sheet link and the Projection link stop working.",
+  ),
   "End session asks first",
 );
 await desk.getByRole("alertdialog").getByRole("button", { name: "End session", exact: true }).click();

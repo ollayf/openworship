@@ -48,7 +48,6 @@ const song = await api("POST", `/workspaces/${p.ws}/items`, p.token, { kind: "so
   { id: "a", kind: "lyric", section: "Verse 1", lines: ["Verse words"] },
   { id: "b", kind: "lyric", section: "Chorus", lines: ["Chorus words"] }] } });
 const set = await api("POST", `/workspaces/${p.ws}/sets`, p.token, { title: "Sunday", entries: [{ item_id: song.id }] });
-const link = await api("PUT", `/sets/${set.id}/link`, p.token);
 await page.goto(`${base}/present?gathering=${set.id}`, { waitUntil: "networkidle" });
 await page.locator('[aria-label="Arrange sections"]').first().click();
 await page.waitForTimeout(800);
@@ -62,7 +61,8 @@ const saved = await untilText(
 const e0 = saved.entries[0];
 check((e0.arrangement ?? []).filter((k) => !k.startsWith("§")).join() === "Chorus#0", "the arrangement is saved on the set's entry: " + JSON.stringify(e0.arrangement ?? e0.hidden_sections));
 const F = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-await F.goto(`${base}/follow/${link.code}`, { waitUntil: "networkidle" });
+const sheetUrl = (await untilText(() => api("GET", `/sets/${set.id}`, p.token), (x) => !!x.live)).live.sheet_url;
+await F.goto(base + new URL(sheetUrl).pathname, { waitUntil: "networkidle" });
 await F.waitForFunction(
   () => {
     const t = document.body.innerText;

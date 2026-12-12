@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { NewSongRow, SongLookupRows } from "@/components/SongLookupRows";
 import { useSongLookup } from "@/hooks/use-song-lookup";
 import { addSongToSet } from "@/lib/song-lookup";
-import { liveLinkUrl } from "@/lib/share-origin";
 import { PhoneGathering } from "@/components/phone/PhoneGathering";
 import { usePhoneLayout } from "@/hooks/use-phone-layout";
 import {
@@ -31,7 +30,6 @@ import { SongTemplateEditor } from "@/components/SongTemplateEditor";
 import { ScriptureTemplateEditor } from "@/components/ScriptureTemplateEditor";
 import { BackgroundEditor } from "@/components/BackgroundEditor";
 import { ShareGatheringDialog } from "@/components/ShareGatheringDialog";
-import { useSetLink } from "@/hooks/use-set-link";
 import { canDrive, leave, present, useControl } from "@/lib/live-control";
 import { slotFor } from "@/lib/device";
 import { OUTPUT_OFFLINE } from "@/lib/live-words";
@@ -88,16 +86,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  stripChords,
-  stripChordsRaw,
-  reapplyChords,
-  transposeLyrics,
-  guessKey,
-} from "@/lib/chords";
+import { stripChords, stripChordsRaw, reapplyChords } from "@/lib/chords";
+import { chordChangePatch } from "@/lib/chord-change";
 import { stripInlineFormat } from "@/lib/inline-format";
 import { noCatalogueMatchLine, searchRank } from "@/lib/set-search";
 import { shareStageSets } from "@/lib/stage-sets";
+import { gatheringRun, runIndex, stepRun } from "@/lib/remote-run";
 import { create } from "zustand";
 import { groupSlides, hiddenSlideIds } from "@/lib/sections";
 import {
@@ -488,12 +482,6 @@ function Presenter() {
   const browserVisitor = !isSignedIn && nativeApp === null;
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showDeleteGatheringDialog, setShowDeleteGatheringDialog] = useState(false);
-  // Persistent per-account/per-group share URL (follows go-live). Re-read when
-  // the dialog opens and switched on only by its Turn on link button; falls back to the gathering token otherwise.
-  const share = useSetLink({
-    gatheringId: activeGathering?.id ?? null,
-    enabled: showShareDialog,
-  });
   const activeGatheringId = activeGathering?.id ?? null;
   useEffect(() => {
     if (!activeGatheringId) return;
@@ -506,7 +494,8 @@ function Presenter() {
   const driving = canDrive({ role: controlRole });
   const drivingRef = useRef(driving);
   drivingRef.current = driving;
-  const shareUrl = share.slug ? liveLinkUrl(share.slug) : "";
+  const sheetUrl = useControl((s) => s.sheetUrl);
+  const projectionUrl = useControl((s) => s.projectionUrl);
 
   useEffect(() => {
     if (setFromUrl) setActiveSetId(setFromUrl);
@@ -595,20 +584,8 @@ function Presenter() {
     patch: { key?: string; display?: "letters" | "numbers" },
   ) => {
     const d = sets[setId];
-    if (!d) return;
-    const joined = d.slides.flatMap((sl) => sl.lines ?? []).join("\n");
-    const chords = d.chords ?? { key: guessKey(joined) ?? "G", display: "letters" as const };
-    if (patch.display && patch.display !== chords.display) {
-      updateSet(setId, { chords: { ...chords, display: patch.display } });
-    }
-    if (patch.key && patch.key !== chords.key) {
-      const from = chords.key;
-      const to = patch.key;
-      const slides = d.slides.map((sl) =>
-        sl.lines ? { ...sl, lines: sl.lines.map((l) => transposeLyrics(l, from, to)) } : sl,
-      );
-      updateSet(setId, { slides, chords: { ...chords, key: to } });
-    }
+    const p = d && chordChangePatch(d, patch);
+    if (p) updateSet(setId, p);
   };
 
   const q = query.trim().toLowerCase();
@@ -750,7 +727,18 @@ function Presenter() {
       const here = { slideId: liveSlide.id, occ: live.slideOcc ?? 0 };
       const hidden = hiddenSlideIds(liveSet.slides, hiddenBySet[liveSet.id] ?? []);
       const idx = liveSet.slides.findIndex((s) => s.id === liveSlide.id);
+      const run = activeGathering
+        ? gatheringRun(activeGathering.setIds, sets, arrangeBySet, hiddenBySet)
+        : [];
+      const at = runIndex(run, { setId: liveSet.id, slideId: liveSlide.id, slideOcc: here.occ });
+      const acrossSet = (dir: 1 | -1) => {
+        if (at < 0) return false;
+        const to = stepRun(run, at, dir);
+        if (to) live.go(to.setId, to.slideId, to.occ);
+        return true;
+      };
       const advance = () => {
+        if (acrossSet(1)) return;
         if (seq) {
           const to = stepArranged(liveSet.slides, seq, here, 1);
           if (to) live.go(liveSet.id, to.slideId, to.occ);
@@ -784,6 +772,7 @@ function Presenter() {
         advance();
       } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
         e.preventDefault();
+        if (acrossSet(-1)) return;
         if (seq) {
           const to = stepArranged(liveSet.slides, seq, here, -1);
           if (to) live.go(liveSet.id, to.slideId, to.occ);
@@ -800,7 +789,7 @@ function Presenter() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [liveSet, liveSlide, live, hiddenBySet, arrangesSongs, arrangeBySet]);
+  }, [liveSet, liveSlide, live, hiddenBySet, arrangesSongs, arrangeBySet, activeGathering, sets]);
 
   // The playbar follows Stage Output's reports.
   useEffect(() => listenVideoTime(), []);
@@ -810,7 +799,7 @@ function Presenter() {
       notify(OUTPUT_OFFLINE);
       return;
     }
-    window.open("/output", "_blank", "noopener,noreferrer");
+    window.open("/output", "_blank", "noopener,noreferrer,popup,width=1280,height=720");
   };
 
   // Where the set editor should return to when opened from here.
@@ -1031,7 +1020,7 @@ function Presenter() {
                 aria-label="Slide size"
               />
             )}
-            {isSignedIn && activeGathering && (
+            {isSignedIn && activeGathering && sheetUrl && projectionUrl && (
               <button
                 onClick={() => setShowShareDialog(true)}
                 className="pill mono uppercase flex h-10 shrink-0 items-center gap-2 border border-foreground px-3 text-xs tracking-wider transition hover:bg-foreground hover:text-background lg:px-4"
@@ -1828,20 +1817,15 @@ function Presenter() {
           );
         })()}
 
-      <ShareGatheringDialog
-        open={showShareDialog}
-        onOpenChange={setShowShareDialog}
-        showPreview={false}
-        step="share"
-        gatheringId={activeGathering?.id ?? null}
-        shareUrl={shareUrl}
-        gatheringName={activeGathering?.name ?? "set"}
-        isLive={controlRole === "control" || controlRole === "starting"}
-        screenUrl={share.screenUrl}
-        onTurnOn={share.turnOn}
-        onTurnOff={share.turnOff}
-        onRenew={share.renew}
-      />
+      {sheetUrl && projectionUrl && (
+        <ShareGatheringDialog
+          open={showShareDialog}
+          onOpenChange={setShowShareDialog}
+          gatheringName={activeGathering?.name ?? "set"}
+          sheetUrl={sheetUrl}
+          projectionUrl={projectionUrl}
+        />
+      )}
 
       <TakeControlDialog />
 

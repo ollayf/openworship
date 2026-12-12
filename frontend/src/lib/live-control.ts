@@ -33,7 +33,8 @@ export interface ControlState {
   online: boolean;
   liveId: string | null;
   joinUrl: string | null;
-  screenUrl: string | null;
+  projectionUrl: string | null;
+  sheetUrl: string | null;
   screens: number | null;
   held: Slot[];
 }
@@ -49,7 +50,8 @@ const IDLE: ControlState = {
   online: true,
   liveId: null,
   joinUrl: null,
-  screenUrl: null,
+  projectionUrl: null,
+  sheetUrl: null,
   screens: null,
   held: [],
 };
@@ -181,7 +183,8 @@ function adoptSession(out: LiveOut, gatheringId: string) {
   useControl.setState({
     liveId: out.id,
     joinUrl: out.join_url,
-    screenUrl: out.screen_url,
+    projectionUrl: out.projection_url,
+    sheetUrl: out.sheet_url,
     screens: out.screens ?? null,
     held: out.held ?? [],
   });
@@ -249,7 +252,14 @@ function endHere(gatheringId: string) {
   stopPushes();
   dropQueuedReports();
   useLibrary.getState().markLive(gatheringId, null);
-  useControl.setState({ role: "ended", liveId: null, joinUrl: null, screenUrl: null, held: [] });
+  useControl.setState({
+    role: "ended",
+    liveId: null,
+    joinUrl: null,
+    projectionUrl: null,
+    sheetUrl: null,
+    held: [],
+  });
 }
 
 async function start(id: number, take = false) {

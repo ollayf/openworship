@@ -1,0 +1,842 @@
+schema: 1
+app: OpenWorship
+
+settings:
+  fix_attempts: 3
+  base_branch: origin/develop
+
+scripts:
+  dir: frontend/uat
+
+environments:
+  local:
+    url: http://localhost:5173
+    start: cd backend && uv run python scripts/dev.py
+    ready: { get: /api/config, contains: '"signin":"local"' }
+    sign_in:
+      method: test-people
+      path: /login
+      people: [Ada Operator, Ben Member, Cy Admin]
+    max_parallel: 3
+  dev:
+    url: https://openworship-dev.vercel.app
+    ready: { get: /api/config, contains: '"signin":"supabase"' }
+    sign_in:
+      method: link
+      command: node .agents/skills/app-walkthrough/scripts/login-link.mjs {email} {name}
+      accounts: uat-{run}-{n}@example.test
+    cleanup: node .agents/skills/app-walkthrough/scripts/cleanup.mjs
+    max_parallel: 1
+  prod:
+    url: https://openworship.vercel.app
+    ready: { get: /api/config, contains: '"signin":"supabase"' }
+    sign_in: { method: none }
+    read_only: true
+
+pages:
+  front:
+    covers:
+      - frontend/src/routes/index.tsx
+      - frontend/src/routes/about.tsx
+      - frontend/src/routes/legal.tsx
+      - frontend/src/routes/updates.tsx
+      - frontend/src/routes/privacy.tsx
+      - frontend/src/routes/terms.tsx
+      - frontend/src/routes/welcome.tsx
+      - frontend/src/content/**
+      - frontend/src/components/FirstTimeLanding.tsx
+      - frontend/src/components/LaunchReveal.tsx
+      - frontend/src/components/Footer.tsx
+      - frontend/src/components/LegalLayout.tsx
+      - frontend/src/components/BackToTop.tsx
+      - frontend/src/lib/intro-carousel.ts
+      - frontend/src/lib/launch-reveal.ts
+      - frontend/src/assets/**
+      - frontend/public/landing-*
+  login:
+    covers:
+      - frontend/src/routes/login.tsx
+      - frontend/src/routes/auth.callback.tsx
+      - frontend/src/adapters/signin/**
+      - frontend/src/lib/auth.ts
+      - frontend/src/lib/authStore.ts
+      - frontend/src/lib/account*.ts
+      - frontend/src/lib/no-account.ts
+      - frontend/src/lib/review-account.ts
+      - frontend/src/lib/session-lost.ts
+      - frontend/src/lib/server-config.ts
+      - frontend/src/components/SignedOutDialog.tsx
+      - frontend/src/components/NoAccountChoice.tsx
+      - backend/app/features/dev/**
+      - backend/app/features/config/**
+      - backend/app/adapters/signin/**
+      - backend/app/access.py
+  home:
+    covers:
+      - frontend/src/routes/index.tsx
+      - frontend/src/lib/home-title.ts
+      - frontend/src/lib/library-api.ts
+      - frontend/src/lib/kind-filter.ts
+      - frontend/src/lib/added-by.ts
+      - frontend/src/lib/sync-status.ts
+      - frontend/src/hooks/use-sync-status.tsx
+      - frontend/src/hooks/use-active-workspace-id.ts
+  songs:
+    covers:
+      - frontend/src/routes/set.$setId.tsx
+      - frontend/src/components/Song*.tsx
+      - frontend/src/components/MultiLangLyricEditor.tsx
+      - frontend/src/components/ResponseLyricEditor.tsx
+      - frontend/src/components/Chord*.tsx
+      - frontend/src/components/NumberStepper.tsx
+      - frontend/src/components/Role*.tsx
+      - frontend/src/components/role-line.tsx
+      - frontend/src/components/LangSearch.tsx
+      - frontend/src/components/EditorBar.tsx
+      - frontend/src/lib/song*.ts
+      - frontend/src/lib/chord*.ts
+      - frontend/src/lib/grid-chord-bus.ts
+      - frontend/src/components/NoChordsNotice.tsx
+      - frontend/src/lib/no-chords-notice.ts
+      - frontend/src/lib/apply-dividers.ts
+      - frontend/src/lib/balance-rows.ts
+      - frontend/src/lib/parsers.ts
+      - frontend/src/lib/langs.ts
+      - frontend/src/lib/line-select.ts
+      - frontend/src/lib/multiling.ts
+      - frontend/src/lib/response-grid.ts
+      - frontend/src/hooks/use-song-lookup.ts
+      - frontend/public/songs-en.json
+      - backend/app/features/items/**
+  slides:
+    covers:
+      - frontend/src/components/SlideView.tsx
+      - frontend/src/lib/fit-text.ts
+      - frontend/src/lib/slide-*.ts
+  scripture:
+    covers:
+      - frontend/src/components/Scripture*.tsx
+      - frontend/src/components/VersionPicker.tsx
+      - frontend/src/components/VersionWarning.tsx
+      - frontend/src/components/BibleCopyrights.tsx
+      - frontend/src/hooks/use-scripture-versions.ts
+      - frontend/src/hooks/use-second-version-asked.ts
+      - frontend/src/hooks/use-yv-names.ts
+      - frontend/src/lib/scripture-import.ts
+      - frontend/src/lib/bible.ts
+      - frontend/src/lib/youversion*
+      - frontend/src/lib/verse-ref.ts
+      - frontend/src/lib/versions.ts
+      - frontend/public/psalms-seedbed.json
+      - backend/app/features/scripture/**
+  media:
+    covers:
+      - frontend/src/components/Media*.tsx
+      - frontend/src/components/VideoBar.tsx
+      - frontend/src/components/PreloadVideos.tsx
+      - frontend/src/lib/media*.ts
+      - frontend/src/lib/image-upload.ts
+      - frontend/src/lib/migrate-images.ts
+      - frontend/src/lib/pdf-build*.ts
+      - frontend/src/lib/pptx-images.ts
+      - frontend/src/lib/video-time.ts
+      - frontend/src/hooks/use-image-ready.ts
+      - frontend/src/hooks/use-preload-images.ts
+      - backend/app/features/media/**
+      - backend/app/adapters/storage/**
+  message:
+    covers:
+      - frontend/src/components/Message*.tsx
+      - frontend/src/components/RichText.tsx
+      - frontend/src/lib/inline-format.tsx
+      - frontend/src/lib/rich-caret.ts
+  sets:
+    covers:
+      - frontend/src/routes/index.tsx
+      - frontend/src/components/ArrangementRow.tsx
+      - frontend/src/components/SetHoverPreview.tsx
+      - frontend/src/components/DragBits.tsx
+      - frontend/src/components/ExportGatheringButton.tsx
+      - frontend/src/components/gathering-export-render.tsx
+      - frontend/src/components/BulkShareSetsDialog.tsx
+      - frontend/src/lib/arrangements.ts
+      - frontend/src/lib/sections.ts
+      - frontend/src/lib/set-*.ts
+      - frontend/src/lib/gathering-*.ts
+      - frontend/src/lib/drag-ghost.ts
+      - frontend/src/lib/touch-reorder.ts
+      - frontend/src/lib/row-pick.ts
+      - frontend/src/lib/zip-store.ts
+      - frontend/src/hooks/use-row-pick.tsx
+      - backend/app/features/sets/**
+  live:
+    covers:
+      - frontend/src/routes/present.tsx
+      - frontend/src/routes/output.tsx
+      - frontend/src/routes/live.$code.tsx
+      - frontend/src/components/LiveControl.tsx
+      - frontend/src/components/CurtainIcon.tsx
+      - frontend/src/components/RemoteIcon.tsx
+      - frontend/src/adapters/live-channel/**
+      - frontend/src/lib/live-*.ts
+      - frontend/src/lib/kind-live.ts
+      - frontend/src/lib/remote-*.ts
+      - frontend/src/lib/local-present.ts
+      - frontend/src/lib/stage-sets.ts
+      - frontend/src/hooks/use-live-*.ts
+      - frontend/src/hooks/use-preload-presenting.ts
+      - frontend/src/hooks/use-wake-lock.ts
+      - backend/app/features/live/**
+      - backend/app/adapters/live_channel/**
+  links:
+    covers:
+      - frontend/src/routes/screen.*.tsx
+      - frontend/src/routes/projection.*.tsx
+      - frontend/src/routes/sheet.*.tsx
+      - frontend/src/routes/follow.*.tsx
+      - frontend/src/routes/g.*.tsx
+      - frontend/src/components/Share*.tsx
+      - frontend/src/components/Follower*.tsx
+      - frontend/src/components/PhoneViewer.tsx
+      - frontend/src/lib/background-override.ts
+      - frontend/src/lib/screen-device.ts
+      - frontend/src/lib/share-origin.ts
+      - frontend/src/lib/public-view.ts
+      - frontend/src/lib/*pin*.ts
+      - frontend/src/lib/*sheet*.ts
+      - frontend/src/lib/*link*.ts
+      - frontend/src/hooks/use-set-audience.ts
+      - frontend/src/hooks/use-*link*.ts
+      - frontend/src/hooks/use-follower-*.ts
+      - frontend/src/hooks/use-public-*.ts
+  phone:
+    covers:
+      - frontend/src/components/phone/**
+      - frontend/src/components/PhoneViewer.tsx
+      - frontend/src/components/TapRange.tsx
+      - frontend/src/hooks/use-phone-*.ts
+      - frontend/src/hooks/use-mobile.tsx
+      - frontend/src/lib/phone-*.ts
+      - frontend/src/lib/range-tap.ts
+      - frontend/src/lib/haptics.ts
+  groups:
+    covers:
+      - frontend/src/components/GroupPanelDialog.tsx
+      - frontend/src/components/CopyToWorkspaceList.tsx
+      - frontend/src/components/WorkspaceSettingsRows.tsx
+      - frontend/src/routes/join.$code.tsx
+      - frontend/src/lib/workspace*.ts
+      - frontend/src/lib/group-catalogue.ts
+      - backend/app/features/workspaces/**
+      - backend/app/features/invitations/**
+  trash:
+    covers:
+      - frontend/src/components/RecentlyDeletedDialog.tsx
+      - frontend/src/lib/trash.ts
+      - frontend/src/lib/delete-confirm.ts
+      - frontend/src/hooks/use-undo.ts
+  settings:
+    covers:
+      - frontend/src/components/SettingsDialog.tsx
+      - frontend/src/components/BackgroundEditor.tsx
+      - frontend/src/components/*TemplateEditor.tsx
+      - frontend/src/components/LanguagePicker.tsx
+      - frontend/src/components/ThemeToggle.tsx
+      - frontend/src/components/ColorPicker.tsx
+      - frontend/src/hooks/use-theme.tsx
+      - frontend/src/hooks/use-link-theme.ts
+      - frontend/src/hooks/use-page-background-color.ts
+      - frontend/src/lib/slide-settings.ts
+      - frontend/src/lib/background*.ts
+      - frontend/src/lib/template-fonts.ts
+      - frontend/src/lib/profile.ts
+  feedback:
+    covers:
+      - frontend/src/routes/feedback.tsx
+      - frontend/src/lib/feedback-device.ts
+      - backend/app/features/feedback/**
+  agent-access:
+    covers:
+      - frontend/src/components/AgentAccessDialog.tsx
+      - frontend/src/lib/agent-access.ts
+      - frontend/src/routes/preview.$token.tsx
+      - backend/app/features/agents/**
+      - backend/app/features/public/**
+      - backend/app/features/usage/**
+      - frontend/public/llms.txt
+
+cases:
+  - id: front-pages
+    page: front
+    title: The front pages render signed out
+    driver: script
+    script: front-pages.uat.mjs
+    devices: [desktop, phone]
+    accounts: 0
+    writes: false
+    steps:
+      - do: Open /
+        expect: The signed-out home page renders, with the footer
+      - do: Click About in the footer
+        expect: The About page renders with its heading
+      - do: Open /legal
+        expect: The Legal page renders with its heading
+      - do: Open /updates
+        expect: The Updates page renders with at least one update
+    edge_cases:
+      - id: updates-link
+        title: The front page links to Updates
+        steps:
+          - do: Open / signed out
+            expect: The front page's footer has an Updates link
+          - do: Click Updates in the footer
+            expect: The Updates page opens with at least one update
+
+  - id: login-local
+    page: login
+    title: The login page offers the test people
+    driver: script
+    script: login-local.uat.mjs
+    accounts: 0
+    writes: false
+    environments: [local]
+    steps:
+      - do: Open /login
+        expect: Ada Operator, Ben Member and Cy Admin are offered as test people
+
+  - id: login-hosted
+    page: login
+    title: The login page offers Google and no test people
+    driver: browser
+    accounts: 0
+    writes: false
+    environments: [dev, prod]
+    steps:
+      - do: Open /login
+        expect: Continue with Google is offered, and no test people are
+
+  - id: google-sign-in
+    page: login
+    title: Google sign-in comes back to the app
+    driver: browser
+    devices: [desktop, phone]
+    accounts: 0
+    environments: [dev]
+    steps:
+      - do: Open /login
+        expect: Continue with Google is offered
+      - do: Click Continue with Google and sign in with your own Google account
+        manual: true
+        expect: You land back on the Dev app's home, signed in, not on localhost
+
+  - id: home
+    page: home
+    title: Home shows the library once signed in
+    driver: script
+    script: home.uat.mjs
+    devices: [desktop, phone]
+    steps:
+      - do: Sign in. If Home shows the first-time intro, make a song with a title and go back to Home
+        expect: Home shows Sets and the Catalogue, each with its own New button (on a phone the Catalogue is its own tab in the bottom bar)
+
+  - id: song
+    page: songs
+    title: Write a song and keep it
+    driver: script
+    script: song.uat.mjs
+    steps:
+      - do: Click New beside the Catalogue, then New Song
+        expect: The song editor opens
+      - do: Type a title, then two sections with two lines each
+        expect: The sections appear as slides
+      - do: Rename the song
+        expect: The new name shows in the editor
+      - do: Reload the page
+        expect: The song, its sections and its new name are still there
+    edge_cases:
+      - id: long-line
+        title: A very long line still fits its slide
+        steps:
+          - do: Open a new song and type one line of about 200 characters
+            expect: The slide shows the whole line, smaller or wrapped, nothing cut off
+
+  - id: song-tools
+    page: songs
+    title: Song tools change the slides and are kept
+    driver: script
+    script: song-tools.uat.mjs
+    steps:
+      - do: Open a song with four lines in one section (make one when there is none), and type a chord in round brackets just before a word, such as (G)Morning
+        expect: The chord shows above its word in the Chord sheet, and the slides show the lyrics without chords
+      - do: Switch chords to numbers, then to letters
+        expect: The Chord sheet shows the chord as a number, then as a letter again
+      - do: Press Fewer lines per slide until it reads 1, then More lines per slide until it reads 2
+        expect: Each slide holds two lines
+      - do: Switch between table view and text view
+        expect: Both views show the same lines
+      - do: Choose the serif template, capitals, and text at the top
+        expect: The slides change to serif capitals at the top
+      - do: Reload the page
+        expect: Every choice above is still applied
+    edge_cases:
+      - id: call-and-response
+        title: Call and response
+        steps:
+          - do: Open a new song and turn on call and response, then give two lines different roles
+            expect: The slides show the two roles differently
+      - id: multi-language
+        title: A second language
+        steps:
+          - do: Open a new song, add a second language, and type a line in it under the first
+            expect: The slides show both languages
+      - id: pasted-lyrics-divided
+        title: Pasted plain lyrics are divided by Lines per slide
+        steps:
+          - do: Click New beside the Catalogue, then New Song, and press Fewer or More lines per slide until it reads 2
+            expect: Lines per slide reads 2
+          - do: Paste four plain lines with no chords and no blank lines into the lyrics, such as "Line one", "Line two", "Line three", "Line four"
+            expect: The four lines become two slides of two lines each
+
+  - id: song-chords
+    page: songs
+    title: Chords show when a song has them, with no switch
+    driver: script
+    script: song-chords.uat.mjs
+    steps:
+      - do: Click New beside the Catalogue, then New Song, and type a title and two lines with no chords
+        expect: The editor has no Chords switch anywhere, and no key or letters-or-numbers controls
+      - do: Type a chord in round brackets just before a word, such as (G)Grace
+        expect: The chord shows above its word in the Chord sheet straight away, and the key and letters-or-numbers controls appear
+      - do: Reload the page
+        expect: The chord still shows above its word, with no switch to turn on
+    edge_cases:
+      - id: no-chords-notice
+        title: A song without chords explains how to add them, until told not to
+        steps:
+          - do: In a fresh signed-in browser session (one where Don't show again was never pressed), click New beside the Catalogue, then New Song, and type a title and one line with no chords
+            expect: The chord panel shows a notice on the same page, with no link out, saying the song has no chords yet, that a chord is typed in round brackets just before the word it lands on, with a small example of a typed line and how it looks, and that a pasted chord sheet is picked up
+          - do: Press Don't show again in the notice
+            expect: The notice goes
+          - do: Click Back, then New beside the Catalogue, then New Song, and type a line with no chords
+            expect: The notice does not show
+          - do: Reload the page
+            expect: The notice still does not show
+      - id: search-song-chords
+        title: A song from search shows its chords at once
+        steps:
+          - do: Click New beside the Catalogue, then New Song, search for "10,000 Reasons" in the song search, and pick the result by Jonas Myrin and Matt Redman
+            expect: The lyrics come in with their chords shown above the words in the Chord sheet, with no switch to turn on, and the slides show the lyrics without chords
+
+  - id: scripture
+    page: scripture
+    title: Add a scripture passage
+    driver: script
+    script: scripture.uat.mjs
+    shared: [scripture-settings]
+    steps:
+      - do: Click New beside the Catalogue, then New Scripture, and look up John 3:16 in KJV
+        expect: The verse text loads into the slides
+      - do: Add a second version
+        expect: Both versions show
+      - do: Reload the page
+        expect: The passage and both versions are still there
+    edge_cases:
+      - id: no-key-default
+        title: No YouVersion key set
+        steps:
+          - do: With no YouVersion key set, start a new scripture passage and open the version list
+            expect: The passage starts in the version this person used most recently (ESV for a person who has used none), and NIV is not offered
+      - id: niv-with-key
+        title: NIV with a YouVersion key
+        known_failure: Waiting for YouVersion NIV access
+        steps:
+          - do: Set a YouVersion key, then add John 3:16 in NIV
+            expect: The NIV text loads
+
+  - id: media
+    page: media
+    title: Pictures and PDFs become slides
+    driver: script
+    script: media.uat.mjs
+    steps:
+      - do: Click New beside the Catalogue, then New Media, and upload e2e/photo.png
+        expect: The picture shows as a slide
+      - do: Import uat/fixtures/two-pages.pdf
+        expect: The PDF's two pages become two slides
+      - do: Turn on auto-advance
+        expect: Auto-advance shows as on with its timing
+    edge_cases:
+      - id: picture-link
+        title: A picture's link carries its signature
+        steps:
+          - do: Open a media item with a picture (made first from e2e/photo.png when there is none) and read the picture's address
+            expect: The address carries ?e=… and &s=…
+      - id: youtube
+        title: A YouTube slide
+        steps:
+          - do: Open a new media item and add a YouTube slide from a YouTube link
+            expect: The video's slide shows its preview
+
+  - id: message
+    page: message
+    title: A message with a statement, a quote and bullets
+    driver: script
+    script: message.uat.mjs
+    steps:
+      - do: Click New beside the Catalogue, then New Scripture
+        expect: The scripture editor opens, with Add a point under Import
+      - do: Click Add a point, then Statement, and type a short statement
+        expect: The statement shows as its own slide
+      - do: Click Add a point, then Quote, and type a quote with who said it
+        expect: The quote shows as its own slide, with who said it
+      - do: Click Add a point, then Bullet points, and type a title and two bullets
+        expect: The bullets show as their own slide, under their title
+      - do: Reload the page
+        expect: The three slides are still there, in order
+
+  - id: set
+    page: sets
+    title: Build a set and keep it
+    driver: script
+    script: set.uat.mjs
+    steps:
+      - do: Make two songs (one with a Verse 1 and a Chorus 1, one line each), then on Home click New beside Sets, click Edit on the new set, and add both songs from its search box
+        expect: Both songs are in the set, in the order added
+      - do: Drag the second song above the first
+        expect: They swap places
+      - do: Click Done, then Present on the set; on the song with two sections press Arrange sections, press Add section and choose Chorus 1, press Remove Verse 1, then press Done arranging
+        expect: The song's slides show Chorus 1 twice and leave Verse 1 out
+      - do: Click Home, click Edit on the set, click its name and type a new one, click Done, then reload the page
+        expect: The set shows its new name with the songs in the swapped order
+      - do: Click Present on the set
+        expect: The song still shows Chorus 1 twice and leaves Verse 1 out
+
+  - id: share
+    page: links
+    title: Presenting a Set gives its Sheet link and Projection link, nothing to switch on
+    driver: script
+    script: share.uat.mjs
+    shared: [anonymous-sign-in]
+    steps:
+      - do: On Home, look at the card of a set with one song (made first when there is none)
+        expect: The card offers Edit, Present and Export, and no Share, Go live or End session
+      - do: Click Present on that set
+        expect: Present shows the set's slides, with Share and End session in its top bar
+      - do: Click Share
+        expect: The dialog shows a Sheet link and a Projection link, each with its name, a Copy button and a QR code, and nothing to switch on or off (no Turn on link, Turn off link or New link)
+      - do: Close the dialog, then click Share again
+        expect: The same two links show
+      - do: Click a slide in Present; then open the Projection link in one separate signed-out session and the Sheet link in another
+        expect: Both work at once, the Projection page showing the current slide and the Sheet page the whole set with that slide's section marked
+      - do: In Present, click End session and confirm
+        expect: Both pages say the link has ended
+      - do: Click Present on the set again, then Share
+        expect: Two new links show, different from the first pair, and the old pair still says the link has ended
+    edge_cases:
+      - id: same-links-after-leaving
+        title: Leaving Present keeps the session and its links
+        steps:
+          - do: Present a set with one song (made first when there is none), open Share and note both links, then close it
+            expect: The Sheet link and the Projection link show
+          - do: Click Home in Present's top bar, then click Present on the same set and open Share
+            expect: The same two links show, since leaving Present does not end the session
+          - do: Click End session and confirm
+            expect: End session leaves the top bar
+      - id: phone-share
+        title: The phone offers Share while it controls
+        devices: [phone]
+        steps:
+          - do: On the phone's Home, look at the row of a set with one song in Sets (made first when there is none)
+            expect: The row offers Edit and Present, and no Share
+          - do: Press Present on that row, then open the Projection link the phone shows in a separate signed-out session as the Screen
+            expect: The phone controls the slides and offers Share
+          - do: Press Share
+            expect: The Sheet link and the Projection link show, each with Copy and a QR code, and nothing to switch on or off
+      - id: old-addresses-ended
+        title: Addresses handed out before the change say the link has ended
+        steps:
+          - do: In a separate signed-out session, open /follow/abc234
+            expect: A page says the link has ended
+          - do: In the same session, open /g/abc234
+            expect: A page says the link has ended
+
+  - id: present
+    page: live
+    title: Present drives the output
+    driver: script
+    script: present.uat.mjs
+    steps:
+      - do: Make two new songs of at least two slides each for this Case and a new set holding both, so neither song is on the output already; then on Home click Present on that set
+        expect: Present shows the set's slides, Share and End session show in the top bar because presenting started the Live session, and the Output preview shows no slide until one is clicked
+      - do: Click Output in the top bar
+        expect: An Output window opens on /output
+      - do: Click the first slide in Present
+        expect: The Output preview and the Output window show that slide
+      - do: Click a later slide of the same song, then press ← and →
+        expect: The Output window follows each move
+      - do: Press Stop (or Esc)
+        expect: The output fades to black, and Present offers no Clear control
+      - do: Press Esc again
+        expect: The slide comes back on the output
+    edge_cases:
+      - id: arrows-cross-items
+        title: The arrow keys cross from one Item to the next
+        steps:
+          - do: Present a set with two songs of at least two slides each (made first when there is none), and click the first song's last slide
+            expect: That slide shows in the Output preview
+          - do: Press →
+            expect: The second song's first slide shows
+          - do: Press ←
+            expect: The first song's last slide shows again
+          - do: Click the second song's last slide (the set's last), then press →
+            expect: It stays on that slide, the end of the set
+          - do: Click the first song's first slide (the set's first), then press ←
+            expect: It stays on that slide, the start of the set
+      - id: qr-sign-in-remote
+        title: Signing in from the QR code opens the remote for that Set
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none), then on the phone, signed out, open the address in the QR code under Control from your phone
+            expect: The phone shows the set's first song with a small Sign in to control
+          - do: Tap Sign in to control and sign in as the same person
+            expect: The phone lands in the remote for that set, connected, with its slides and End session, without choosing the set or tapping Remote
+          - do: Tap the second slide on the phone
+            expect: Present on the computer moves to that slide
+
+  - id: output-follows
+    page: live
+    title: The Output window follows Present without a click, also for a second Set
+    driver: script
+    script: output-follows.uat.mjs
+    steps:
+      - do: On Home, click Present on a set with a song of at least two slides (made first when there is none), click Output in the top bar, then go back to the Present tab and click the first slide
+        expect: The Output window shows that slide without being clicked
+      - do: Without touching the Output window, press → twice in Present
+        expect: The Output window follows each change straight away
+      - do: Click Home in Present, then click Present on a second, different set whose first song has at least two slides (made first when there is none), and click its first slide
+        expect: The Output window shows the second set's slide, not the first set's
+      - do: Press → in Present
+        expect: The Output window follows, still without a click
+
+  - id: projection-link
+    page: links
+    title: The Projection link follows the slides with no account
+    driver: script
+    script: projection-link.uat.mjs
+    shared: [anonymous-sign-in]
+    steps:
+      - do: Present a set holding a song and a media item with a picture (made first from e2e/photo.png when there is none), open Share and copy the Projection link
+        expect: The Projection link shows, its address ending in /projection/ and a code
+      - do: Click the song's first slide; then, in a separate signed-out session, open the Projection link after the other pages have loaded
+        expect: It shows the current slide, lyrics only, with no chords and no controls
+      - do: Move to the picture slide in Present
+        expect: The Projection page follows and the picture loads
+      - do: In Present, click End session and confirm
+        expect: The Projection page says the link has ended
+    edge_cases:
+      - id: screen-address
+        title: An old /screen/ address shows the same page
+        steps:
+          - do: Present a set with one song (made first when there is none), click its first slide, open Share and copy the Projection link
+            expect: The Projection link shows
+          - do: In a separate signed-out session, open that address with /projection/ changed to /screen/
+            expect: It shows the same current slide as the Projection link
+          - do: In Present, click End session and confirm
+            expect: The /screen/ page says the link has ended
+
+  - id: sheet-link
+    page: links
+    title: The Sheet link shows the whole set with chords, with no account
+    driver: script
+    script: sheet-link.uat.mjs
+    devices: [desktop, phone]
+    shared: [anonymous-sign-in]
+    steps:
+      - do: In a signed-in session at computer size, present a set holding a song with chords and a Verse 1 and a Chorus 1 (made first when there is none, chords typed in round brackets), open Share and copy the Sheet link
+        expect: The Sheet link shows, its address ending in /sheet/ and a code
+      - do: Open it in a separate signed-out session on this device
+        expect: The whole set shows, each song on one scrolling page with its section labels, and chords show above the words without being turned on
+      - do: In Present, click the first slide of Chorus 1
+        expect: The Sheet page marks Chorus 1 as current and scrolls to it
+      - do: On the Sheet page, hide chords
+        expect: The chords disappear and the lyrics stay
+      - do: Reload the Sheet page
+        expect: Chords stay hidden, as this reader chose
+      - do: Show chords again, change the key, and switch to numbers
+        expect: The chords change on the Sheet page
+      - do: In the signed-in session, open the song in the editor
+        expect: Its key and chords are unchanged
+      - do: In Present, click End session and confirm
+        expect: The Sheet page says the link has ended
+
+  - id: sheet-pins
+    page: links
+    title: A reader pins up to two sections on the Sheet page
+    driver: script
+    script: sheet-pins.uat.mjs
+    devices: [desktop, phone]
+    shared: [anonymous-sign-in]
+    steps:
+      - do: In a signed-in session at computer size, present a set holding a song with chords and the sections Verse 1, Chorus 1 and Bridge 1, then a second song (both made first when there are none), open Share, and open the Sheet link in a separate signed-out session on this device
+        expect: Each section label on the sheet has a pin icon, nothing is pinned, and the sheet takes the whole screen
+      - do: Press the pin icon on Chorus 1
+        expect: A pinned panel shows the whole of Chorus 1 (every slide of it), taking the whole pinned area; on a computer or a phone held sideways it sits to the right of the sheet
+      - do: Press the pin icon on Bridge 1
+        expect: Two pinned panels show, Chorus 1 and Bridge 1, one above the other
+      - do: Press the pin icon on Verse 1
+        expect: Verse 1 replaces Chorus 1, the one pinned first; Bridge 1 stays, and there are still two panels
+      - do: Change the key on the sheet
+        expect: The pinned panels follow, with the same key as the sheet
+      - do: Scroll the sheet down and back
+        expect: The pinned panels do not move
+      - do: Hide chords on the sheet
+        expect: The pinned panels follow, with chords hidden
+      - do: Reload the page
+        expect: Verse 1 and Bridge 1 are still pinned
+      - do: Press the unpin control on the Verse 1 panel
+        expect: That panel goes, and Bridge 1 takes the whole pinned area
+      - do: Press the pin icon on Bridge 1's label in the sheet
+        expect: Bridge 1 unpins, and the sheet takes the whole screen again
+    edge_cases:
+      - id: per-song
+        title: Pins belong to one song
+        steps:
+          - do: In a signed-in session at computer size, present a set holding two songs with labelled sections (made first when there are none), open its Sheet link in a separate signed-out session on this device, and pin one section of the first song
+            expect: The first song shows its pinned panel
+          - do: Go to the second song on the sheet
+            expect: No section of the second song is pinned
+          - do: Go back to the first song
+            expect: Its pinned panel is there again
+      - id: phone-upright
+        title: Pins sit on top on a phone held upright
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set holding a song with three labelled sections, one of them at least eight lines long (made first when there is none), and open its Sheet link in a separate signed-out session on a phone held upright
+            expect: The sheet takes the whole screen
+          - do: Pin the long section and one other
+            expect: The two pinned panels sit at the top, one above the other, taking at most half the screen
+          - do: Scroll the sheet
+            expect: The pinned panels stay put while the sheet scrolls under them
+          - do: Scroll inside the long section's panel
+            expect: The long section scrolls inside its panel
+      - id: not-in-present
+        title: Present's Mobile view has no pins
+        devices: [desktop]
+        steps:
+          - do: Present a set holding a song with labelled sections (made first when there is none) and switch on the mobile preview in Present's top bar
+            expect: The section labels have no pin icon
+
+  - id: phone-home
+    page: phone
+    title: The phone shows the library and presents
+    driver: browser
+    devices: [phone]
+    steps:
+      - do: Sign in on the phone
+        expect: The phone home shows the sets
+      - do: Press Present on the row of a set with at least two slides in the phone's Sets (made first when there is none), then open the Projection link the phone shows in a separate signed-out session as the Screen
+        expect: The phone shows that set's slide with its controls
+      - do: Swipe or tap to the next slide
+        expect: The next slide shows
+
+  - id: groups
+    page: groups
+    title: A Group shares its catalogue
+    driver: script
+    script: groups.uat.mjs
+    accounts: 2
+    steps:
+      - do: As person 1, create a Group and copy its invite link (when person 1 is already in 3 Groups, the most allowed, first delete a Group of theirs that an earlier test made)
+        expect: The invite link shows
+      - do: As person 2, open the invite link and join
+        expect: Person 2 is a Member of the Group
+      - do: As person 1, change person 2's role
+        expect: The new role shows for person 2
+      - do: As person 1, copy an item with a picture into the Group
+        expect: Person 2 sees the item in the Group's catalogue, and its picture loads
+
+  - id: two-editors
+    page: groups
+    title: Two editors on one item
+    driver: script
+    script: two-editors.uat.mjs
+    accounts: 2
+    steps:
+      - do: Person 1 makes a Group (when they have none), invites person 2, and adds a song to it; both people open that song, and person 1 saves a change
+        expect: Person 1's change is saved
+      - do: Person 2, still on the old version, saves a different change
+        expect: Person 2 is told someone else saved first, and the editor refreshes
+
+  - id: recently-deleted
+    page: trash
+    title: Restore a deleted item
+    driver: script
+    script: recently-deleted.uat.mjs
+    steps:
+      - do: Make a song called "To delete", then delete it
+        expect: It leaves the catalogue
+      - do: Open Recently deleted and restore it
+        expect: It is back in the catalogue
+
+  - id: settings
+    page: settings
+    title: Settings are kept
+    driver: script
+    script: settings.uat.mjs
+    shared: [settings]
+    steps:
+      - do: Open a set in the presenter and, in its sidebar, change the background, the song template and the fade
+        expect: Each change shows on the slides straight away
+      - do: Open Settings and switch between light and dark
+        expect: The app switches theme
+      - do: Reload the page
+        expect: Every change is still applied
+
+  - id: feedback
+    page: feedback
+    title: Send feedback
+    driver: script
+    script: feedback.uat.mjs
+    steps:
+      - do: Open Feedback and send a short message
+        expect: A confirmation shows
+
+  - id: agent-access
+    page: agent-access
+    title: An agent key works, and stops when switched off
+    driver: script
+    script: agent-access.uat.mjs
+    steps:
+      - do: Open Settings, then Agent access, and make a key
+        expect: The key shows once, with its setup lines
+      - do: Call the agent API's tools/list with the key, the way rpc() in e2e/agent-access.mjs does (curl from the project root to /api/mcp on this environment)
+        expect: The list of keys shows when the key was last used
+      - do: Switch the key off, then call tools/list with it again
+        expect: The call is refused
+    edge_cases:
+      - id: preview-link
+        title: The Preview link draws slides with no account
+        steps:
+          - do: Make a key, ask the agent API for a Preview link the way e2e/agent-access.mjs does, and open it in a separate signed-out session
+            expect: The Preview link draws the slides
+      - id: muse-first
+        title: Muse is the first way to connect an Agent
+        steps:
+          - do: Open Settings, then Agent access
+            expect: Set up your agent opens on a Muse tab, first, ahead of Claude Code, Codex, Claude Desktop and Cursor
+          - do: Make a key and look at the Muse tab
+            expect: It gives a message to paste into Muse's chat that carries the connector's address and the new key, with a Copy button, and asks for no connector address field
+      - id: no-link-switch
+        title: An Agent cannot switch a link on or off
+        steps:
+          - do: Make a key, then call the agent API's tools/list with it, the way rpc() in e2e/agent-access.mjs does (curl from the project root to /api/mcp on this environment)
+            expect: No tool, and no option of a tool, switches a Set's link on or off or hands out a Sheet link or Projection link
+
+  - id: sign-out
+    page: login
+    title: Sign out
+    driver: script
+    script: sign-out.uat.mjs
+    steps:
+      - do: Sign in, then sign out
+        expect: Back on the signed-out home

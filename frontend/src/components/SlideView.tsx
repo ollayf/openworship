@@ -787,7 +787,8 @@ export function DissolveSlide({
     // Its picture decoded first (lib/media-preload.ts; usually already done
     // ahead of time), so the slide never paints in while it's on screen. A
     // missing picture holds it 1.5 s at most.
-    const waiting = whenSlideReady(s, t?.background);
+    const waiting =
+      typeof document !== "undefined" && document.hidden ? null : whenSlideReady(s, t?.background);
     if (waiting) {
       let cancelled = false;
       cancelPending.current = () => {

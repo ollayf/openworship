@@ -8,7 +8,7 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
   return (
     <div>
       <p className="mono mt-6 text-xs uppercase tracking-wider opacity-70">
-        Effective Date: December 2, 2026
+        Effective Date: December 12, 2026
       </p>
       <div className="mt-6 space-y-6 text-base leading-relaxed opacity-90">
         <p>
@@ -66,13 +66,16 @@ export default function PrivacyMain(_props: { defaultSection?: "offline" | "onli
           <h2 className={H}>4. Links You Share</h2>
           <ul className={UL}>
             <li>
-              <strong>Screen link:</strong> while a set is live, anyone with its screen link sees
-              the slide being shown. The link stops working when the session ends, or six hours
-              after the last slide change.
+              <strong>Projection link:</strong> while a set is being presented, anyone with its
+              Projection link sees the slide being shown.
             </li>
             <li>
-              <strong>Set link:</strong> anyone with a set link can read the whole set, including
-              chords, without an account, until a member turns the link off or replaces it.
+              <strong>Sheet link:</strong> while a set is being presented, anyone with its Sheet
+              link can read the whole set, including chords, without an account.
+            </li>
+            <li>
+              Both links stop working when the session ends, or four hours after the last slide
+              change. Presenting again makes new links.
             </li>
           </ul>
           <p className={P}>Nothing reached through these links can change your content.</p>

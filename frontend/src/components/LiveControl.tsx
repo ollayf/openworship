@@ -261,7 +261,7 @@ export function WatchView({ phone = false }: { phone?: boolean }) {
         className={`relative w-full overflow-hidden rounded-lg bg-[var(--brand-black)] ${phone ? "" : "max-w-5xl"}`}
       >
         <DissolveSlide
-          slide={live.clear ? null : slide}
+          slide={slide}
           versions={visibleVersions(liveSet)}
           variant="preview"
           durationMs={fadeMs}

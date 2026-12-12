@@ -39,12 +39,6 @@ class ScreenView(BaseModel):
     channel: dict[str, Any]
 
 
-class FollowView(BaseModel):
-    set: PublicSet
-    live: PublicLive | None
-    channel: dict[str, Any]
-
-
 class SessionView(BaseModel):
     set: PublicSet
     live: PublicLive

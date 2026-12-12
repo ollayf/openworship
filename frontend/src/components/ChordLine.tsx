@@ -79,19 +79,35 @@ export function ChordLine({
     );
   }
 
+  const segments = toChordSegments(parsed, render);
   return (
     <p className={lineClass} lang={lang} style={style}>
       <span className="relative">
         {label}
-        {toChordSegments(parsed, render).map((seg, i) => (
+        {segments.map((seg, i) => (
           <Fragment key={i}>
             <span className="inline-block align-bottom">
               {/* Explicit NBSP: keeps the empty chord row at full height so
                 every word in the line shares one baseline. */}
-              <span className={`block leading-tight ${chordClassName}`} style={chordStyle}>
+              <span
+                className={`block leading-tight ${seg.chord ? "pr-[0.4em]" : ""} ${chordClassName}`}
+                style={chordStyle}
+              >
                 {seg.chord ?? "\u00A0"}
               </span>
-              <span className="block">{seg.text || "\u00A0"}</span>
+              {!seg.space && segments[i + 1]?.text ? (
+                <span className="flex">
+                  {seg.text}
+                  <span
+                    aria-hidden
+                    className="min-w-0 flex-1 overflow-hidden text-center [contain:inline-size]"
+                  >
+                    -
+                  </span>
+                </span>
+              ) : (
+                <span className="block">{seg.text || "\u00A0"}</span>
+              )}
             </span>
             {seg.space ? " " : null}
           </Fragment>

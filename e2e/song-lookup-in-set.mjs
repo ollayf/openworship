@@ -81,6 +81,10 @@ const browser = await launch();
     made?.content?.chords?.key === "G" && made.content.slides.some((s) => s.lines.join(" ").includes("(D/F#)")),
     `Set card: the song keeps the built-in list's chords and key (${JSON.stringify(made?.content?.chords)})`,
   );
+  check(
+    JSON.stringify(made?.content?.chords) === JSON.stringify({ key: "G", display: "letters" }),
+    `Set card: the looked-up song's chords show at once, with no switch saved (${JSON.stringify(made?.content?.chords)})`,
+  );
   await page.getByRole("link", { name: "Back", exact: true }).first().click();
   await page.waitForURL(base + "/", { timeout: 10000 }).catch(() => {});
   await box.waitFor({ timeout: 10000 }).catch(() => {});

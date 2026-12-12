@@ -53,7 +53,7 @@ def test_the_supabase_channel_cannot_count_its_listeners(supabase_channel):
 
 def test_a_screen_that_checked_in_counts(ada, client, supabase_channel):
     _, live = go_live(ada)
-    topic = f"screen-{live['screen_code']}"
+    topic = f"screen-{live['projection_code']}"
     tv = viewer("tv@example.test")
     assert live["screens"] == 0
     assert client.post("/api/live/listen", json={"topic": topic}, headers=tv).status_code == 204
@@ -70,7 +70,7 @@ def test_a_screen_that_checked_in_counts(ada, client, supabase_channel):
 
 def test_a_screen_silent_for_more_than_45_seconds_does_not_count(ada, client, supabase_channel):
     _, live = go_live(ada)
-    topic = f"screen-{live['screen_code']}"
+    topic = f"screen-{live['projection_code']}"
     tv = viewer("tv@example.test")
     client.post("/api/live/listen", json={"topic": topic}, headers=tv)
     client.post("/api/live/check-in", json={"topic": topic}, headers=tv)
@@ -84,8 +84,7 @@ def test_a_screen_silent_for_more_than_45_seconds_does_not_count(ada, client, su
 
 def test_a_follower_does_not_count_as_a_screen(ada, client, supabase_channel):
     s, live = go_live(ada)
-    code = ada.put(f"/api/sets/{s['id']}/link").json()["code"]
-    topic = f"follow-{code}"
+    topic = f"sheet-{live['sheet_code']}"
     phone = viewer("follower@example.test")
     assert client.post("/api/live/listen", json={"topic": topic}, headers=phone).status_code == 204
     refused = client.post("/api/live/check-in", json={"topic": topic}, headers=phone)
@@ -96,7 +95,7 @@ def test_a_follower_does_not_count_as_a_screen(ada, client, supabase_channel):
 
 def test_nobody_checks_in_with_someone_elses_grant_or_an_expired_one(ada, client, supabase_channel):
     _, live = go_live(ada)
-    topic = f"screen-{live['screen_code']}"
+    topic = f"screen-{live['projection_code']}"
     tv = viewer("tv@example.test")
     client.post("/api/live/listen", json={"topic": topic}, headers=tv)
     assert client.post("/api/live/check-in", json={"topic": topic}).status_code == 401
@@ -113,7 +112,7 @@ def test_nobody_checks_in_with_someone_elses_grant_or_an_expired_one(ada, client
 
 def test_an_expired_grant_that_checked_in_does_not_count(ada, client, supabase_channel):
     _, live = go_live(ada)
-    topic = f"screen-{live['screen_code']}"
+    topic = f"screen-{live['projection_code']}"
     tv = viewer("tv@example.test")
     client.post("/api/live/listen", json={"topic": topic}, headers=tv)
     client.post("/api/live/check-in", json={"topic": topic}, headers=tv)
@@ -123,7 +122,7 @@ def test_an_expired_grant_that_checked_in_does_not_count(ada, client, supabase_c
 
 def test_check_in_stops_working_when_the_live_session_ends(ada, client, supabase_channel):
     _, live = go_live(ada)
-    topic = f"screen-{live['screen_code']}"
+    topic = f"screen-{live['projection_code']}"
     tv = viewer("tv@example.test")
     client.post("/api/live/listen", json={"topic": topic}, headers=tv)
     ada.post(f"/api/live/{live['id']}/end")
@@ -133,7 +132,7 @@ def test_check_in_stops_working_when_the_live_session_ends(ada, client, supabase
 def test_screens_of_one_session_do_not_count_for_another(ada, client, supabase_channel):
     _, first = go_live(ada)
     _, second = go_live(ada)
-    topic = f"screen-{first['screen_code']}"
+    topic = f"screen-{first['projection_code']}"
     tv = viewer("tv@example.test")
     client.post("/api/live/listen", json={"topic": topic}, headers=tv)
     client.post("/api/live/check-in", json={"topic": topic}, headers=tv)
