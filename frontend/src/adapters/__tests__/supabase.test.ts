@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const calls: Record<string, unknown[]> = {};
 let authHandler: ((event: string, s: unknown) => void) | null = null;
 let broadcast: ((m: { event: string; payload: unknown }) => void) | null = null;
+let stored: unknown = null;
 
 const sbSession = {
   access_token: "tok",
@@ -20,7 +21,7 @@ vi.mock("@supabase/supabase-js", () => ({
     calls.createClient = [url, key, opts];
     return {
       auth: {
-        getSession: async () => ({ data: { session: sbSession } }),
+        getSession: async () => ({ data: { session: stored } }),
         onAuthStateChange: (fn: (e: string, s: unknown) => void) => {
           authHandler = fn;
           return { data: { subscription: { unsubscribe: () => {} } } };
@@ -75,6 +76,7 @@ import { listenSupabase } from "@/adapters/live-channel/supabase";
 
 beforeEach(() => {
   for (const k of Object.keys(calls)) delete calls[k];
+  stored = sbSession;
 });
 
 describe("Supabase sign-in adapter", () => {
@@ -105,9 +107,17 @@ describe("Supabase sign-in adapter", () => {
 
   it("finishes the redirect by exchanging the code", async () => {
     window.history.pushState({}, "", "/auth/callback?code=abc");
+    stored = null;
     const a = createSupabaseSignIn("https://x.supabase.co", "anon");
     expect((await a.completeRedirect!())?.user.id).toBe("u1");
     expect(calls.exchange).toEqual(["abc"]);
+  });
+
+  it("does not exchange a code the library has already exchanged", async () => {
+    window.history.pushState({}, "", "/auth/callback?code=abc");
+    const a = createSupabaseSignIn("https://x.supabase.co", "anon");
+    expect((await a.completeRedirect!())?.user.id).toBe("u1");
+    expect(calls.exchange).toBeUndefined();
   });
 
   it("finishes a one-time login link by verifying its token", async () => {

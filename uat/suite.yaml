@@ -592,6 +592,16 @@ cases:
             expect: It stays on that slide, the end of the set
           - do: Click the first song's first slide (the set's first), then press ←
             expect: It stays on that slide, the start of the set
+      - id: qr-sign-in-remote
+        title: Signing in from the QR code opens the remote for that Set
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none), then on the phone, signed out, open the address in the QR code under Control from your phone
+            expect: The phone shows the set's first song with a small Sign in to control
+          - do: Tap Sign in to control and sign in as the same person
+            expect: The phone lands in the remote for that set, connected, with its slides and End session, without choosing the set or tapping Remote
+          - do: Tap the second slide on the phone
+            expect: Present on the computer moves to that slide
 
   - id: output-follows
     page: live

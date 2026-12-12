@@ -2,7 +2,7 @@ import { test, expect } from "./uat-fixture.mjs";
 import { signIn } from "./sign-in.mjs";
 
 async function makeSong(page, uat, title, lyrics) {
-  await uat.open("/");
+  await uat.open("/", page);
   await page.getByRole("button", { name: "New", exact: true }).last().click();
   await page.getByRole("menuitem", { name: "New Song" }).click();
   await page.waitForURL(/\/set\//);
@@ -21,7 +21,7 @@ async function presentTwoSongs(page, uat) {
   const b = `Present B ${id}`;
   await makeSong(page, uat, a, "Alpha one\n---\nAlpha two");
   await makeSong(page, uat, b, "Bravo one\n---\nBravo two");
-  await uat.open("/");
+  await uat.open("/", page);
   const main = page.getByRole("main");
   await expect(main.getByText(a).first()).toBeVisible();
   const hrefs = () =>
@@ -196,4 +196,78 @@ test("present~arrows-cross-items", async ({ page, uat }) => {
     await expect(el).toContainText("Alpha one");
   });
   await endSession(page);
+});
+
+test("present~qr-sign-in-remote", async ({ page: phone, uat, browser }, testInfo) => {
+  test.setTimeout(240000);
+  const use = testInfo.project.use || {};
+  const deskCtx = await browser.newContext({
+    baseURL: use.baseURL,
+    viewport: { width: 1440, height: 900 },
+  });
+  const desk = await deskCtx.newPage();
+  const who = await signIn(uat, 0, desk);
+  let joinPath = "";
+  try {
+    const signInToControl = phone.getByRole("link", { name: "Sign in to control", exact: true });
+    await uat.act(
+      "In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none), then on the phone, signed out, open the address in the QR code under Control from your phone",
+      phone.locator("body"),
+      async () => {
+        const presentLink = await presentTwoSongs(desk, uat);
+        await presentLink.click();
+        await desk.waitForURL(/\/present/);
+        const qr = desk.getByRole("img", {
+          name: "QR code to control from your phone",
+          exact: true,
+        });
+        await expect(qr).toBeVisible({ timeout: 20000 });
+        joinPath = new URL(await qr.getAttribute("data-join-url")).pathname;
+        await phone.goto(joinPath);
+      },
+    );
+    await uat.check(
+      "→ The phone shows the set's first song with a small Sign in to control",
+      signInToControl,
+      async (el) => {
+        await expect(el).toBeVisible({ timeout: 20000 });
+        await expect(phone.getByText("Alpha one").first()).toBeVisible();
+      },
+    );
+
+    await uat.act(
+      "Tap Sign in to control and sign in as the same person",
+      signInToControl,
+      async (el) => {
+        await el.click();
+        await phone.waitForURL(/\/login\?next=/);
+        const person = phone.getByRole("button", { name: who, exact: true });
+        if (await person.isVisible({ timeout: 10000 }).catch(() => false)) {
+          await person.click();
+        } else {
+          await signIn(uat, 0, phone);
+          await phone.goto(joinPath);
+        }
+      },
+    );
+    const slideTwo = phone.getByRole("button", { name: /^Present A .+, slide 2$/ });
+    await uat.check(
+      "→ The phone lands in the remote for that set, connected, with its slides and End session, without choosing the set or tapping Remote",
+      slideTwo,
+      async (el) => {
+        await expect(el).toBeVisible({ timeout: 20000 });
+        await expect(phone).toHaveURL(/\/\?tab=present$/);
+        await expect(phone.getByRole("button", { name: "End session", exact: true })).toBeVisible();
+        await expect(phone.getByRole("button", { name: /Remote/ })).toHaveCount(0);
+      },
+    );
+
+    await uat.act("Tap the second slide on the phone", slideTwo);
+    await uat.check("→ Present on the computer moves to that slide", preview(desk), async (el) => {
+      await expect(el).toContainText("Alpha two", { timeout: 15000 });
+    });
+  } finally {
+    await endSession(desk).catch(() => {});
+    await deskCtx.close();
+  }
 });
