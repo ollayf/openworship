@@ -21,8 +21,13 @@ Every change takes this road, urgent fixes included:
 - A change that `check-commit` does not pass, or that cannot be proven, is held on its branch
   while the rest lands. Report once at the end: what landed, what was held and why, and each
   decision made on the way.
-- Merging `develop` into `main` is the release step, and only the owner merges it. An agent may
-  open that pull request after the full test passes on Dev, and never merges it.
+- Merging `develop` into `main` is the release step. Only the owner merges it, with "Create a
+  merge commit".
+- Keep one release pull request from `develop` into `main` open for the owner. After a change
+  lands on `develop`, open it, or bring the open one's title and description up to date. Its
+  description holds all the owner needs to decide: what changes for a person, by pull request;
+  what was checked on Local and on Dev, and what was not; what to try on Dev; what the release
+  does to Prod and what the owner does by hand (migrations, settings); and each open decision.
 - A pushed branch is brought up to date by merging `origin/develop` into it, never by a rebase
   that would need a force-push.
 
