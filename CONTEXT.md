@@ -109,7 +109,7 @@ _Avoid_: Live (that word belongs to **Live session**), production site
 - Presenting a **Set** while signed in and online starts its **Live session**, or carries on the one already running; presenting signed out or offline shows it on this computer only
 - At most one computer and one phone control a **Live session** at a time, each an **Operator**; a tablet counts as a phone, and the latest change from either is the current **Slide**
 - Leaving Present does not end a **Live session**
-- A **Live session** ends when an **Operator** ends it, or by itself after six hours without a change of **Slide**
+- A **Live session** ends when an **Operator** ends it, or by itself after four hours without a change of **Slide**
 - Each **Live session** gets a new **Projection link** and a new **Sheet link** when it starts; both stop working when it ends, and nobody switches them on or off
 - Any number of **Screens** and **Followers** may use them; a **Set** that is not being presented has no links
 - A **Follower** sees the whole **Set** and which **Slide** is current; a **Screen** sees only the current **Slide**
