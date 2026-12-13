@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-const server = vi.hoisted(() => ({ answer: null as unknown, joins: [] as string[] }));
+const server = vi.hoisted(() => ({
+  answer: null as unknown,
+  joins: [] as string[],
+  joinFails: 0,
+  ended: false,
+}));
 const nav = vi.hoisted(() => ({ to: [] as unknown[] }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -11,22 +16,31 @@ vi.mock("@tanstack/react-router", () => ({
   Link: () => null,
   useNavigate: () => (o: unknown) => nav.to.push(o),
 }));
-vi.mock("@/api/client", async (real) => ({
-  ...(await real<typeof import("@/api/client")>()),
-  get: vi.fn(async (path: string) => {
-    if (path.startsWith("/live/join/")) {
-      server.joins.push(path);
-      return { live_id: "l", set_id: "s", workspace_id: "w", may_control: true };
-    }
-    return structuredClone(server.answer);
-  }),
-}));
+vi.mock("@/api/client", async (real) => {
+  const mod = await real<typeof import("@/api/client")>();
+  return {
+    ...mod,
+    get: vi.fn(async (path: string) => {
+      if (path.startsWith("/live/join/")) {
+        server.joins.push(path);
+        if (server.joinFails > 0) {
+          server.joinFails -= 1;
+          throw new mod.ApiError(503, null);
+        }
+        return { live_id: "l", set_id: "s", workspace_id: "w", may_control: true };
+      }
+      if (server.ended) throw new mod.ApiError(404, null);
+      return structuredClone(server.answer);
+    }),
+  };
+});
 vi.mock("@/adapters/live-channel", async (real) => ({
   ...(await real<typeof import("@/adapters/live-channel")>()),
   listen: () => ({ close() {} }),
 }));
 
 import { useAuthStore } from "@/lib/authStore";
+import { MAY_CONTROL_RETRY_MS } from "@/hooks/use-phone-views";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -96,6 +110,8 @@ beforeEach(() => {
   Element.prototype.requestFullscreen = fullscreen as never;
   server.answer = view(LYRIC);
   server.joins = [];
+  server.joinFails = 0;
+  server.ended = false;
   nav.to = [];
   useAuthStore.setState({ session: null, isLoading: false });
   as(MAC, 0);
@@ -147,6 +163,23 @@ describe("the Projection link opens straight on the Slide", () => {
     expect(document.body.textContent).not.toContain("Tap to enable video playback");
   });
 
+  it("shows the line as Output does: a pill on a dimmed page, in readable type", async () => {
+    server.answer = view(VIDEO);
+    await open();
+    const line = [...host.querySelectorAll("span, p, div")].find(
+      (e) => e.children.length === 0 && e.textContent === "Tap to enable video playback",
+    )!;
+    expect(line.className.split(" ")).toEqual(
+      expect.arrayContaining(["rounded-full", "border", "text-lg"]),
+    );
+    expect(line.className).not.toContain("text-[10px]");
+    const page = line.parentElement!;
+    expect(page.className.split(" ")).toEqual(
+      expect.arrayContaining(["absolute", "inset-0", "bg-black/70"]),
+    );
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+  });
+
   it("a key press counts as the first touch too", async () => {
     server.answer = view(VIDEO);
     await open();
@@ -183,6 +216,32 @@ describe("the Screen view's menu", () => {
     expect(nav.to).toEqual([{ href: "/sheet/S1", replace: true }]);
   });
 
+  it("signed out, Remote opens sign-in on top of the view, so Back returns to it", async () => {
+    as(IPHONE, 5);
+    await open();
+    await tap();
+    await act(async () => (menu() as HTMLButtonElement).click());
+    const remote = [...host.querySelectorAll("button")].find((b) => b.textContent === "Remote")!;
+    await act(async () => remote.click());
+    expect(nav.to).toEqual([
+      { href: `/login?next=${encodeURIComponent("/live/J1")}`, replace: false },
+    ]);
+  });
+
+  it("signed in, one failed check does not hide Remote: it is asked again", async () => {
+    as(IPHONE, 5);
+    useAuthStore.setState({ session: { user: { id: "u" } } as never, isLoading: false });
+    server.joinFails = 1;
+    await open();
+    await tap();
+    await act(async () => (menu() as HTMLButtonElement).click());
+    await settle();
+    expect(buttons()).not.toContain("Remote");
+    await settle(MAY_CONTROL_RETRY_MS);
+    expect(server.joins).toHaveLength(2);
+    expect(buttons()).toContain("Remote");
+  });
+
   it("stays while its menu is open", async () => {
     as(IPHONE, 5);
     await open();
@@ -211,5 +270,34 @@ describe("the Screen view's menu", () => {
     await open();
     await tap();
     expect(menu()).toBeNull();
+  });
+});
+
+describe("Turn this phone sideways", () => {
+  const upright = () => {
+    Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 844, configurable: true });
+  };
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
+  });
+
+  it("shows on an upright phone while a running Live session waits for its first Slide", async () => {
+    as(IPHONE, 5);
+    upright();
+    server.answer = { ...view(LYRIC), live: { seq: 0, state: {} } };
+    await open();
+    expect(document.body.textContent).toContain("Turn this phone sideways");
+    expect(document.body.textContent).toContain("Waiting for the operator");
+  });
+
+  it("does not show beside the ended message", async () => {
+    as(IPHONE, 5);
+    upright();
+    server.ended = true;
+    await open();
+    expect(document.body.textContent).toContain("ended");
+    expect(document.body.textContent).not.toContain("Turn this phone sideways");
   });
 });

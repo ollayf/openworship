@@ -1,4 +1,4 @@
-import { isTablet } from "./native-app";
+import { isHandheld, screenDevice } from "./screen-device";
 
 const DEVICE_KEY = "ow-device-v1";
 let memory: string | null = null;
@@ -24,6 +24,13 @@ export function deviceId(): string {
 
 export type Slot = "computer" | "phone";
 
-export function slotFor(phoneLayout: boolean, tablet: boolean = isTablet()): Slot {
-  return phoneLayout || tablet ? "phone" : "computer";
+export function handheldDevice(
+  ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent,
+  maxTouchPoints: number = typeof navigator === "undefined" ? 0 : (navigator.maxTouchPoints ?? 0),
+): boolean {
+  return isHandheld(screenDevice(ua, maxTouchPoints));
+}
+
+export function slotFor(handheld: boolean = handheldDevice()): Slot {
+  return handheld ? "phone" : "computer";
 }

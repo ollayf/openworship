@@ -127,7 +127,7 @@ describe("the Sheet link on a phone", () => {
     await pick("Remote");
     expect(nav.to).toEqual([
       { href: "/projection/P1", replace: true },
-      { href: "/login?next=%2Flive%2FJ1", replace: true },
+      { href: "/login?next=%2Flive%2FJ1", replace: false },
     ]);
   });
 

@@ -72,9 +72,8 @@ import { useNoAccount } from "@/lib/no-account";
 import { useIsSignedIn } from "@/lib/authStore";
 import { useRemote } from "@/lib/remote-client";
 import { useControl } from "@/lib/live-control";
-import { codeOf } from "@/lib/phone-views";
 import { ViewMenu } from "@/components/PhoneViews";
-import { useGoToView, useViewEntries } from "@/hooks/use-phone-views";
+import { useGoToView, useLiveCodes, useViewEntries } from "@/hooks/use-phone-views";
 import { SESSION_ENDED, VISITOR_LINE } from "@/lib/live-words";
 import {
   EndSessionButton,
@@ -509,11 +508,7 @@ function RemoteView({ gatheringId }: { gatheringId: string }) {
 }
 
 function RemoteMenu() {
-  const projection = codeOf(useControl((s) => s.projectionUrl));
-  const sheet = codeOf(useControl((s) => s.sheetUrl));
-  const join = codeOf(useControl((s) => s.joinUrl));
-  const codes = projection && sheet && join ? { projection, sheet, join } : null;
-  const entries = useViewEntries("remote", codes, true);
+  const entries = useViewEntries("remote", useLiveCodes(), true);
   const goTo = useGoToView((e) => {
     if (e.key !== "home") useRemote.getState().stop();
   });

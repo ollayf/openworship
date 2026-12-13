@@ -66,3 +66,26 @@ to prove that you're the owner."
   listener drops, it never joins again, and Output follows through the 1.5-second check. The owner
   put the fix off and reloads Present meanwhile.
 - The Set screen's List / Phone / Desktop switch on the phone.
+
+## Added after the first check, 13 December: a phone or tablet wide enough for the desktop layout
+
+The lead's choice, made while fixing what the first check found; the owner was not asked and is
+to confirm it. A phone held sideways is wide enough for the desktop layout, and pressing Remote
+sent it to Present in the computer's place, where it asked to knock the real computer out. On a
+tablet, Present had no menu and kept the phone place for 30 seconds after it was left.
+
+1. **A phone or a tablet always takes the phone place**, in any layout and either way up. Only a
+   computer takes the computer place. (Before, a tablet did; a phone held sideways did not.)
+2. **Where the desktop layout shows (a tablet, a phone held sideways), Present is that device's
+   Remote**, as it already was for a tablet. This keeps the app's one rule that width picks the
+   layout.
+3. **On a phone or tablet, Present's top bar carries the same three-bar menu** in place of its
+   Home button, listing Screen, Sheet and Home.
+4. **A phone or tablet that leaves Present frees the phone place at once**, whichever way it
+   leaves. Coming back takes it again, and asks only when another phone or tablet took it.
+5. **A computer is unchanged** in all of this: no menu, and leaving Present frees nothing.
+
+"Phone or tablet" is the rule the Projection page already used for its menu: an iPhone, iPad or
+iPod, a touch screen that reports a Mac (an iPad), or any Android device. The app's tablet test,
+which picks a tablet's layout, counts only devices this rule already counts, so the two never
+disagree on whether a device is a computer.

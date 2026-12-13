@@ -256,11 +256,13 @@ function ScreenView({ code }: { code: string }) {
         }}
       />
       {needsArm && (
-        <p className="mono pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center text-[10px] uppercase tracking-wider text-white/70">
-          Tap to enable video playback
-        </p>
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/70 text-white">
+          <span className="rounded-full border border-white/40 bg-black px-6 py-3 text-lg font-medium">
+            Tap to enable video playback
+          </span>
+        </div>
       )}
-      {waiting && handheld && upright && (
+      {waiting && phase === "live" && handheld && upright && (
         <p className="mono pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[10px] uppercase tracking-wider text-white/40">
           Turn this phone sideways
         </p>

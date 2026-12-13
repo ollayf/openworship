@@ -1,5 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
-import { signIn } from "./sign-in.mjs";
+import { COMPUTER, signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -37,7 +37,7 @@ async function atComputerSize(browser, uat, testInfo) {
   const use = testInfo.project.use || {};
   const ctx = await browser.newContext({
     baseURL: use.baseURL,
-    viewport: { width: 1440, height: 900 },
+    ...COMPUTER,
   });
   const page = await ctx.newPage();
   await signIn(uat, 0, page);
