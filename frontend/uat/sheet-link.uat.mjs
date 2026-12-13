@@ -1,5 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
-import { signIn } from "./sign-in.mjs";
+import { COMPUTER, signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 
@@ -23,7 +23,7 @@ async function atComputerSize(browser, uat, testInfo) {
   const use = testInfo.project.use || {};
   const ctx = await browser.newContext({
     baseURL: use.baseURL,
-    viewport: { width: 1440, height: 900 },
+    ...COMPUTER,
   });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await ctx.newPage();
@@ -315,7 +315,7 @@ test("sheet-link~phone-switch", async ({ page: phone, uat, browser }, testInfo) 
   const use = testInfo.project.use || {};
   const deskCtx = await browser.newContext({
     baseURL: use.baseURL,
-    viewport: { width: 1440, height: 900 },
+    ...COMPUTER,
   });
   await deskCtx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const desk = await deskCtx.newPage();

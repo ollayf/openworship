@@ -1,5 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
-import { signIn } from "./sign-in.mjs";
+import { COMPUTER, signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const photo = new URL("../../e2e/photo.png", import.meta.url).pathname;
@@ -298,7 +298,7 @@ test("projection-link~phone-menu", async ({ page: phone, uat, browser }, testInf
   const use = testInfo.project.use || {};
   const deskCtx = await browser.newContext({
     baseURL: use.baseURL,
-    viewport: { width: 1440, height: 900 },
+    ...COMPUTER,
   });
   const desk = await deskCtx.newPage();
   await signIn(uat, 0, desk);

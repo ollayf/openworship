@@ -24,3 +24,9 @@ This changes ADR 0005's consequences, not its rule. The operator's device still 
 - A device that stays silent for 30 seconds keeps its place until another device of the same kind joins, which then takes it without asking.
 - Each controlling device sends a request every 1.5 seconds during a service; the stored slide and the slots are one row per session.
 - The Set card no longer has Go live or End session; the Share dialog, with the Screen link and the Set link, lives in Present.
+
+## Note of 13 December 2026: the join code is no longer kept apart
+
+Since the phone's three views (`docs/decisions/2026-12-13-phone-three-views-and-projection-box.md`), the public Screen and Sheet views return the session's three codes (projection, sheet and join), so a phone can switch between them and reach the Remote. Anyone holding the Projection link or the Sheet link can now learn the join code. The paragraph above about "a code apart from the Screen link's" describes how it was before.
+
+This is safe because the join code grants nothing by itself. `GET /live/join/{code}` needs a signed-in person and only answers whether that person may control. Every call that changes something (start, control, beat, release, state, end) loads the session through the Workspace's membership check, so a signed-out person or a non-Member can change nothing with any of the three codes, and what `/live/<join code>` shows them, the Follower view, is what the Sheet link already shows. The review of pull request #70 checked this.

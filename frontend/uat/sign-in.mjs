@@ -1,3 +1,12 @@
+export const COMPUTER = {
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+  isMobile: false,
+  hasTouch: false,
+  userAgent:
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0",
+};
+
 const DEBOUNCE_MS = 500;
 const QUIET_MS = 300;
 const GIVE_UP_MS = 20000;

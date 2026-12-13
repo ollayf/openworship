@@ -1,5 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
-import { signIn } from "./sign-in.mjs";
+import { COMPUTER, signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const DESKTOP = { width: 1440, height: 900 };
@@ -106,7 +106,7 @@ async function signedOutPage(browser, testInfo, size) {
     deviceScaleFactor: size ? 1 : use.deviceScaleFactor,
     isMobile: size ? false : use.isMobile,
     hasTouch: size ? false : use.hasTouch,
-    userAgent: size ? undefined : use.userAgent,
+    userAgent: size ? COMPUTER.userAgent : use.userAgent,
   });
   return { ctx, page: await ctx.newPage() };
 }

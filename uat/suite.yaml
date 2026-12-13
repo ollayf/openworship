@@ -8,6 +8,9 @@ settings:
 scripts:
   dir: frontend/uat
 
+devices:
+  sideways: { width: 844, height: 390, scale: 2, touch: true, mobile: true }
+
 environments:
   local:
     url: http://localhost:5173
@@ -181,6 +184,7 @@ pages:
       - frontend/src/lib/live-*.ts
       - frontend/src/lib/kind-live.ts
       - frontend/src/lib/remote-*.ts
+      - frontend/src/lib/device.ts
       - frontend/src/lib/local-present.ts
       - frontend/src/lib/stage-sets.ts
       - frontend/src/hooks/use-live-*.ts
@@ -619,6 +623,44 @@ cases:
             expect: Present on the computer moves to that slide
           - do: On the first phone, tap the screen, press the menu button, then Remote
             expect: The first phone asks whether to take control or just watch
+      - id: sideways-remote
+        title: A phone held sideways controls as a phone, beside the computer
+        devices: [sideways]
+        steps:
+          - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none) and open Share to copy the Projection link; then on the phone held sideways, signed in as the same person, open the Projection link, tap the screen, press the three-bar menu button at the top left, then Remote
+            expect: The phone shows Present for that set with the three-bar menu button at the top left in place of Home, and asks nothing about another computer
+          - do: Tap the second slide of the first song on the phone
+            expect: Present on the computer moves to that slide, and the computer shows no question and no message that another device took control
+          - do: Press the menu button on the phone, then Screen
+            expect: The phone shows only the current slide
+          - do: On a second phone held upright, signed in as the same person, open the address in the QR code under Control from your phone
+            expect: The second phone lands in the remote and controls without being asked to take control
+      - id: tablet-remote
+        title: A tablet's Remote has the menu and gives up control when left
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none) and open Share to copy the Projection link; then on a tablet (an iPad), signed in as the same person, open the Projection link, tap the screen, press the three-bar menu button at the top left, then Remote
+            expect: The tablet shows Present for that set with the three-bar menu button at the top left in place of Home
+          - do: Press the menu button on the tablet
+            expect: The menu lists Screen, Sheet and Home
+          - do: Press Screen
+            expect: The tablet shows only the current slide
+          - do: On the phone, signed in as the same person, open the address in the QR code under Control from your phone
+            expect: The phone lands in the remote and controls without being asked to take control
+          - do: Tap the second slide on the phone
+            expect: Present on the computer moves to that slide
+          - do: On the tablet, tap the screen, press the menu button, then Remote
+            expect: The tablet asks whether to take control or just watch
+      - id: disconnect
+        title: Disconnect on the phone's Remote gives up control at once
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none); then on the phone, signed in as the same person, open the address in the QR code under Control from your phone
+            expect: The phone shows the remote for that set
+          - do: Press Settings at the bottom of the remote, then Disconnect, then Disconnect again in the question
+            expect: The phone no longer shows the slides and offers Remote again
+          - do: On a second phone, signed in as the same person, open the same QR code address
+            expect: The second phone lands in the remote and controls without being asked to take control
 
   - id: output-follows
     page: live

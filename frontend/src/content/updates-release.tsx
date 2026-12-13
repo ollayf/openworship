@@ -33,22 +33,28 @@ export function PhoneViewsEntry() {
           both open the Screen and the Sheet
         </FeatureItem>
         <FeatureItem>
-          Remote asks you to sign in first, and shows only to someone who may present the Set
+          Signed out, Remote asks you to sign in first. Signed in, it shows only to someone who may
+          present the Set
         </FeatureItem>
         <FeatureItem>
           Leaving the Remote for the Screen or the Sheet gives up control at once, so another phone
-          can take over without being asked. The session keeps running
+          can take over without being asked. The Live session keeps running
+        </FeatureItem>
+        <FeatureItem>
+          A tablet, or a phone held sideways, gets Present as its Remote, with the same menu in
+          place of Home. It controls as a phone, never in the computer&rsquo;s place, and leaving
+          Present gives up control at once
         </FeatureItem>
         <FeatureItem>
           On the Screen the menu button shows when you tap and hides again after 3 seconds, so a
-          phone connected to a TV shows only the slide
+          phone connected to a TV shows only the Slide
         </FeatureItem>
       </ul>
 
-      <div className={sectionCls}>The Projection link opens straight on the slide</div>
+      <div className={sectionCls}>The Projection link opens straight on the Slide</div>
       <ul className="mt-2 space-y-1">
         <FeatureItem>
-          No box to close first, and the page no longer goes full screen by itself. A video slide
+          No box to close first, and the page no longer goes full screen by itself. A video Slide
           asks for one tap before it plays
         </FeatureItem>
       </ul>
