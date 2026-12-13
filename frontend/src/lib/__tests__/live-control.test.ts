@@ -30,7 +30,7 @@ import {
   takeControl,
   useControl,
 } from "@/lib/live-control";
-import { remoteStatus } from "@/lib/remote-client";
+import { remoteStatus, useRemote } from "@/lib/remote-client";
 import { REQUEST_TIMEOUT_MS, startLiveReporting } from "@/lib/live-report";
 import { slotFor } from "@/lib/device";
 import type { Gathering } from "@/lib/types";
@@ -528,5 +528,42 @@ describe("slots and the phone remote", () => {
       "connected",
     );
     expect(remoteStatus({ role: "ended", held: [], screens: 0 }, "connected", false)).toBe("idle");
+  });
+});
+
+describe("leaving the phone remote", () => {
+  const releases = () => calls.filter((c) => c.url === `/api/live/${LIVE}/release`);
+
+  it("frees the phone's place on the server at once", async () => {
+    useRemote.getState().start(G);
+    await settle();
+    const start = calls.find((c) => c.url === `/api/sets/${G}/live`)!;
+    expect(start.body).toMatchObject({ slot: "phone" });
+    useRemote.getState().stop();
+    await settle();
+    expect(releases()).toHaveLength(1);
+    expect(releases()[0]).toMatchObject({ method: "POST", body: { device: start.body!.device } });
+    expect(useControl.getState().role).toBe("off");
+    await settle(BEAT_MS * 3);
+    expect(beats().length).toBe(0);
+  });
+
+  it("leaves at once even when the server cannot be reached", async () => {
+    useRemote.getState().start(G);
+    await settle();
+    offline = true;
+    useRemote.getState().stop();
+    expect(useControl.getState().role).toBe("off");
+    expect(useRemote.getState().status).toBe("idle");
+    await settle(BEAT_MS * 3);
+    expect(releases()).toHaveLength(1);
+  });
+
+  it("a computer leaving Present sends nothing", async () => {
+    present(G, "computer");
+    await settle();
+    leave();
+    await settle(BEAT_MS * 3);
+    expect(releases()).toHaveLength(0);
   });
 });

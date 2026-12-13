@@ -14,6 +14,7 @@ from app.features.live.service import join_topic, screen_topic, sheet_topic
 from app.features.media import links
 from app.features.public import preview as preview_links
 from app.features.public.schemas import (
+    LinkCodes,
     PreviewView,
     PublicEntry,
     PublicItem,
@@ -89,6 +90,12 @@ def _running(db: Session, column, code: str, ended: str) -> tuple[LiveSession, S
     return session, s
 
 
+def _codes(session: LiveSession) -> LinkCodes:
+    return LinkCodes(
+        projection=session.projection_code, sheet=session.sheet_code, join=session.join_code
+    )
+
+
 def screen(db: Session, code: str) -> ScreenView:
     session, s = _running(db, LiveSession.projection_code, code, PROJECTION_ENDED)
     _live_workspace(db, s.workspace_id, "set")
@@ -96,6 +103,7 @@ def screen(db: Session, code: str) -> ScreenView:
         set=_public_set(db, s),
         live=PublicLive(seq=session.seq, state=LiveState.model_validate(session.state or {})),
         channel=get_live_channel().listener_access(screen_topic(code)),
+        codes=_codes(session),
     )
 
 
@@ -106,6 +114,7 @@ def sheet(db: Session, code: str) -> SessionView:
         set=_public_set(db, s),
         live=PublicLive(seq=live.seq, state=LiveState.model_validate(live.state or {})),
         channel=get_live_channel().listener_access(sheet_topic(code)),
+        codes=_codes(live),
     )
 
 
@@ -116,6 +125,7 @@ def session(db: Session, code: str) -> SessionView:
         set=_public_set(db, s),
         live=PublicLive(seq=live.seq, state=LiveState.model_validate(live.state or {})),
         channel=get_live_channel().listener_access(join_topic(code)),
+        codes=_codes(live),
     )
 
 

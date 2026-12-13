@@ -44,7 +44,6 @@ const screen = await screenCtx.newPage();
 const screenErrors = [];
 screen.on("pageerror", (e) => screenErrors.push(String(e)));
 await screen.goto(screenUrl, { waitUntil: "networkidle" });
-await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
 await page.getByText("Amazing grace how sweet the sound").first().waitFor({ timeout: 15000 }).catch(() => {});
 await page.screenshot({ path: out + "s3-present.png" });
 

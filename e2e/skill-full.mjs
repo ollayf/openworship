@@ -52,7 +52,6 @@ try {
 
   const { handle: S } = await s.call("browser_open", { url: live.live.projection_url, purpose: "screen" });
   await wait(1500);
-  await s.call("browser_click", { handle: S, selector: "role=button[name=/close/i]", timeout_ms: 5000 }).catch(() => {});
   const { handle: P } = await s.call("browser_open", { url: `${base}/present?gathering=${set.id}`, purpose: "operator" });
   await s.call("browser_click", { handle: P, selector: "text=Amazing grace how sweet the sound >> nth=0", timeout_ms: 15000 });
   const first = await untilText(() => text(S), (x) => x.includes("amazing grace how sweet"));

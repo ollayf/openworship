@@ -12,6 +12,8 @@ import { usePublicFollow } from "@/hooks/use-public-follow";
 import { FollowerMessage } from "@/components/FollowerViewer";
 import { useFollowerSets } from "@/hooks/use-follower-sets";
 import { EMPTY_SET, LINK_ENDED } from "@/lib/live-words";
+import { ViewEntryButtons } from "@/components/PhoneViews";
+import { useGoToView, useHandheld, useViewEntries } from "@/hooks/use-phone-views";
 
 export const Route = createFileRoute("/sheet/$code")({
   head: () => ({
@@ -39,6 +41,9 @@ function Sheet() {
     PHONE_UI && isSignedIn && isLive && title !== null
       ? ownLiveGathering(localGatherings, (id) => isLiveNow(localGatherings[id]), title, itemIds)
       : null;
+  const handheld = useHandheld();
+  const views = useViewEntries("sheet", view?.codes ?? null, PHONE_UI && handheld && isLive);
+  const goTo = useGoToView();
 
   if (status === "loading") {
     return (
@@ -66,6 +71,7 @@ function Sheet() {
       liveSlideOcc={liveSlide.occ}
       pins
       menuExtra={PHONE_UI ? <LinkAccountMenu ownId={ownId} /> : undefined}
+      menuViews={views.length ? <ViewEntryButtons entries={views} onPick={goTo} /> : undefined}
     />
   );
 }

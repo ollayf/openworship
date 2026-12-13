@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { post } from "@/api/client";
+import { deviceId } from "./device";
 import { hapticRhythm } from "./haptics";
 import { leave, present, useControl, type ControlState } from "./live-control";
 
@@ -56,6 +58,8 @@ export const useRemote = create<RemoteStore>((set, get) => ({
   },
   stop: () => {
     const wasConnected = get().status === "connected";
+    const { liveId } = useControl.getState();
+    if (liveId) void post(`/live/${liveId}/release`, { device: deviceId() }).catch(() => {});
     leave();
     set({ status: "idle", gatheringId: null, proceeded: false, screens: 0, reconnecting: false });
     if (wasConnected) hapticRhythm("disconnect");

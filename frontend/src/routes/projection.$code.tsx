@@ -2,15 +2,11 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DissolveSlide } from "@/components/SlideView";
 import { BackgroundOverride } from "@/lib/background-override";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { APP_NAME } from "@/lib/appConfig";
 import { PHONE_UI } from "@/lib/phone-layout";
-import { isHandheld, screenDevice, type ScreenDevice } from "@/lib/screen-device";
+import type { ViewCodes } from "@/lib/phone-views";
+import { ViewMenu } from "@/components/PhoneViews";
+import { useGoToView, useHandheld, useViewEntries } from "@/hooks/use-phone-views";
 import { visibleVersions } from "@/lib/versions";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { usePreloadImages } from "@/hooks/use-preload-images";
@@ -45,11 +41,14 @@ function Screen() {
 
 type Phase = "loading" | "live" | "ended";
 
+const MENU_SHOWN_MS = 3000;
+
 function ScreenView({ code }: { code: string }) {
   const [meta, setMeta] = useState<PublicLook | null>(null);
   const [sets, setSets] = useState<Record<string, PhytoSet>>({});
   const [live, setLive] = useState<LiveState | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
+  const [codes, setCodes] = useState<ViewCodes | null>(null);
   const seqRef = useRef(-1);
 
   useEffect(() => {
@@ -76,6 +75,7 @@ function ScreenView({ code }: { code: string }) {
         if (stopped) return;
         setMeta(publicLook(view.set));
         setSets(publicSets(view.set));
+        setCodes(view.codes);
         adoptState(view.live.seq, view.live.state as Record<string, unknown>);
         setPhase("live");
         const access = view.channel as unknown as ChannelAccess;
@@ -96,6 +96,7 @@ function ScreenView({ code }: { code: string }) {
                 } else if (m.event === "ended") {
                   setPhase("ended");
                   setLive(null);
+                  setCodes(null);
                   down.stop();
                   listener?.close();
                   listener = null;
@@ -117,6 +118,7 @@ function ScreenView({ code }: { code: string }) {
         if (e instanceof ApiError && e.status === 404) {
           setPhase("ended");
           setLive(null);
+          setCodes(null);
           down.stop();
           listener?.close();
           listener = null;
@@ -154,31 +156,40 @@ function ScreenView({ code }: { code: string }) {
     };
   }, []);
 
-  const [device, setDevice] = useState<ScreenDevice>("computer");
   const [upright, setUpright] = useState(false);
   useEffect(() => {
-    setDevice(screenDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0));
     const on = () => setUpright(window.innerHeight > window.innerWidth);
     on();
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const handheld = isHandheld(device);
-  const [standalone, setStandalone] = useState(false);
-  useEffect(() => {
-    setStandalone(
-      (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-        window.matchMedia("(display-mode: standalone)").matches,
-    );
-  }, []);
+  const handheld = useHandheld();
 
-  const [popup, setPopup] = useState<"intro" | "steps" | null>("intro");
-  const [armed, setArmed] = useState(false);
-  const close = () => {
-    setPopup(null);
-    setArmed(true);
-    if (!handheld) document.documentElement.requestFullscreen?.().catch(() => {});
-  };
+  const [armed, setArmed] = useState(
+    () => typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive === true,
+  );
+  useEffect(() => {
+    if (armed) return;
+    const arm = () => setArmed(true);
+    window.addEventListener("pointerdown", arm, { once: true });
+    window.addEventListener("keydown", arm, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", arm);
+      window.removeEventListener("keydown", arm);
+    };
+  }, [armed]);
+
+  const views = useViewEntries("screen", codes, handheld);
+  const goTo = useGoToView();
+  const [touches, setTouches] = useState(0);
+  const [menuShown, setMenuShown] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!touches || menuOpen) return;
+    setMenuShown(true);
+    const t = setTimeout(() => setMenuShown(false), MENU_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [touches, menuOpen]);
 
   const set = live?.setId ? sets[live.setId] : undefined;
   const rawSlide = set?.slides.find((s) => s.id === live?.slideId) ?? null;
@@ -194,6 +205,7 @@ function ScreenView({ code }: { code: string }) {
         : set?.template;
   const hideContent = phase !== "live" || !meta || !live || !slide;
   const waiting = phase !== "live" || !live?.setId;
+  const needsArm = !armed && !hideContent && slide?.kind === "video";
 
   const media = useMemo(() => {
     const ids = meta?.setIds ?? [];
@@ -211,7 +223,10 @@ function ScreenView({ code }: { code: string }) {
   usePreloadImages(media.images);
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black">
+    <div
+      className="fixed inset-0 flex items-center justify-center bg-black"
+      onPointerDown={() => setTouches((n) => n + 1)}
+    >
       {hideContent || !meta || !live ? (
         <div className="h-full w-full bg-black" />
       ) : (
@@ -240,12 +255,17 @@ function ScreenView({ code }: { code: string }) {
               : undefined,
         }}
       />
-      {waiting && popup === null && handheld && upright && (
+      {needsArm && (
+        <p className="mono pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center text-[10px] uppercase tracking-wider text-white/70">
+          Tap to enable video playback
+        </p>
+      )}
+      {waiting && handheld && upright && (
         <p className="mono pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[10px] uppercase tracking-wider text-white/40">
           Turn this phone sideways
         </p>
       )}
-      {waiting && (popup === null || phase === "ended") && phase !== "loading" && (
+      {waiting && phase !== "loading" && (
         <p className="mono pointer-events-none absolute inset-x-0 bottom-[max(2rem,env(safe-area-inset-bottom))] text-center text-[10px] uppercase tracking-wider text-white/40">
           {phase === "live" ? (
             <>
@@ -258,65 +278,11 @@ function ScreenView({ code }: { code: string }) {
         </p>
       )}
 
-      <AlertDialog open={popup !== null && phase === "live"}>
-        <AlertDialogContent className="gap-0 rounded-3xl p-8">
-          {popup === "steps" ? (
-            <>
-              <AlertDialogTitle className="text-2xl font-normal leading-tight">
-                Add to Home Screen
-              </AlertDialogTitle>
-              <AlertDialogDescription asChild>
-                <ol className="mt-4 list-decimal space-y-2 pl-5 text-base text-foreground">
-                  <li>Tap the Share icon in Safari&apos;s toolbar.</li>
-                  <li>Scroll down and tap Add to Home Screen.</li>
-                  <li>
-                    Open {APP_NAME} from your home screen. It opens without Safari&apos;s bars, so
-                    only the slides show on your TV.
-                  </li>
-                </ol>
-              </AlertDialogDescription>
-              <div className="mt-8 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPopup("intro")}
-                  className="mono uppercase flex-1 rounded-full border border-foreground py-2 text-sm"
-                >
-                  Back
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <AlertDialogTitle className="text-2xl font-normal leading-tight">
-                Connect a screen
-              </AlertDialogTitle>
-              <AlertDialogDescription className="mt-4 text-pretty text-base text-foreground">
-                This screen shows the slides of a live session. They are controlled from {APP_NAME},
-                on a computer or a phone. Once you&apos;re ready, connect this device to your TV or
-                projector.
-              </AlertDialogDescription>
-              <div className="mt-8 flex gap-3">
-                <button
-                  type="button"
-                  onClick={close}
-                  className="mono uppercase flex-1 rounded-full bg-foreground py-2 text-sm text-background"
-                >
-                  Close
-                </button>
-                {device === "ios" && !standalone && (
-                  <button
-                    type="button"
-                    onClick={() => setPopup("steps")}
-                    className="mono uppercase flex-1 rounded-full border border-foreground py-2 text-sm"
-                  >
-                    Add to Home Screen
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
+      {(menuShown || menuOpen) && views.length > 0 && (
+        <div className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-20 duration-150 animate-in fade-in-0">
+          <ViewMenu entries={views} onPick={goTo} dark onOpenChange={setMenuOpen} />
+        </div>
+      )}
     </div>
   );
 }

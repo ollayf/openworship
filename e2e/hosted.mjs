@@ -65,7 +65,6 @@ try {
   const screenCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const screen = await screenCtx.newPage();
   await screen.goto(`${base}/projection/${live.projection_code}`, { waitUntil: "networkidle" });
-  await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
   await screen.waitForTimeout(4000);
   const text = async () => (await screen.locator("body").innerText()).replace(/\s+/g, " ").toLowerCase();
 

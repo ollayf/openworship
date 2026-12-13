@@ -109,10 +109,12 @@ _Avoid_: Live (that word belongs to **Live session**), production site
 - Presenting a **Set** while signed in and online starts its **Live session**, or carries on the one already running; presenting signed out or offline shows it on this computer only
 - At most one computer and one phone control a **Live session** at a time, each an **Operator**; a tablet counts as a phone, and the latest change from either is the current **Slide**
 - Leaving Present does not end a **Live session**
+- A phone that leaves its remote, for another view or by disconnecting, stops being an **Operator** at once; the **Live session** keeps running and another phone may take its place without being asked
 - A **Live session** ends when an **Operator** ends it, or by itself after four hours without a change of **Slide**
 - Each **Live session** gets a new **Projection link** and a new **Sheet link** when it starts; both stop working when it ends, and nobody switches them on or off
 - Any number of **Screens** and **Followers** may use them; a **Set** that is not being presented has no links
 - A **Follower** sees the whole **Set** and which **Slide** is current; a **Screen** sees only the current **Slide**
+- On a phone or tablet, the **Projection link** and the **Sheet link** each reach both views, as a **Screen** and as a **Follower**; from either, only a person allowed to present the **Set** reaches control, after signing in
 - Nothing reached through a **Projection link** or a **Sheet link** can change anything
 - Every **Set** and every **Item** belongs to exactly one **Workspace**; a **Workspace's** **Items** are its **Catalogue**
 - A person has exactly one **Personal workspace** and may be a **Member** of many **Groups**

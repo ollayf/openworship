@@ -105,7 +105,6 @@ const screen = await screenCtx.newPage();
 const screenErrors = [];
 screen.on("pageerror", (e) => screenErrors.push(String(e)));
 await screen.goto(base + path(first.projection_url), { waitUntil: "networkidle" });
-await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
 await laptop.getByText("Hallelujah to the Lamb").first().click();
 await untilBody(screen, "Hallelujah to the Lamb");
 check((await text(screen)).includes("Hallelujah to the Lamb"), "the Projection link follows a slide change");

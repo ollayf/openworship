@@ -213,6 +213,7 @@ pages:
     covers:
       - frontend/src/components/phone/**
       - frontend/src/components/PhoneViewer.tsx
+      - frontend/src/components/PhoneViews.tsx
       - frontend/src/components/TapRange.tsx
       - frontend/src/hooks/use-phone-*.ts
       - frontend/src/hooks/use-mobile.tsx
@@ -599,9 +600,25 @@ cases:
           - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none), then on the phone, signed out, open the address in the QR code under Control from your phone
             expect: The phone shows the set's first song with a small Sign in to control
           - do: Tap Sign in to control and sign in as the same person
-            expect: The phone lands in the remote for that set, connected, with its slides and End session, without choosing the set or tapping Remote
+            expect: The phone lands in the remote for that set, connected, with its slides, End session and a three-bar menu button at the top left in place of the Back arrow, without choosing the set or tapping Remote
           - do: Tap the second slide on the phone
             expect: Present on the computer moves to that slide
+      - id: give-up-control
+        title: A phone that leaves the Remote gives up control at once
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with two songs of at least two slides each (made first when there is none); then on the phone, signed in as the same person, open the address in the QR code under Control from your phone
+            expect: The phone shows the remote for that set
+          - do: Press the three-bar menu button at the top left
+            expect: The menu lists Screen, Sheet and Home
+          - do: Press Screen
+            expect: The phone shows only the current slide
+          - do: On a second phone, signed in as the same person, open the same QR code address
+            expect: The second phone lands in the remote and controls without being asked to take control
+          - do: Tap the second slide on the second phone
+            expect: Present on the computer moves to that slide
+          - do: On the first phone, tap the screen, press the menu button, then Remote
+            expect: The first phone asks whether to take control or just watch
 
   - id: output-follows
     page: live
@@ -628,7 +645,7 @@ cases:
       - do: Present a set holding a song and a media item with a picture (made first from e2e/photo.png when there is none), open Share and copy the Projection link
         expect: The Projection link shows, its address ending in /projection/ and a code
       - do: Click the song's first slide; then, in a separate signed-out session, open the Projection link after the other pages have loaded
-        expect: It shows the current slide, lyrics only, with no chords and no controls
+        expect: It opens straight on the current slide, lyrics only, with no chords, no controls and no box over it, and does not go full screen
       - do: Move to the picture slide in Present
         expect: The Projection page follows and the picture loads
       - do: In Present, click End session and confirm
@@ -643,6 +660,20 @@ cases:
             expect: It shows the same current slide as the Projection link
           - do: In Present, click End session and confirm
             expect: The /screen/ page says the link has ended
+      - id: phone-menu
+        title: On a phone the Projection page hides its menu until tapped
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with one song of at least two slides (made first when there is none) and click its first slide; then on the phone, signed out, open the Projection link
+            expect: The phone shows only the current slide, with no box and no buttons
+          - do: Tap the screen
+            expect: A three-bar menu button shows at the top left
+          - do: Wait 3 seconds without touching the phone
+            expect: The menu button is gone
+          - do: Tap the screen, then press the menu button
+            expect: The menu lists Remote and Sheet
+          - do: Press Sheet
+            expect: The phone shows the whole set with its section labels, the current slide marked
 
   - id: sheet-link
     page: links
@@ -668,6 +699,19 @@ cases:
         expect: Its key and chords are unchanged
       - do: In Present, click End session and confirm
         expect: The Sheet page says the link has ended
+    edge_cases:
+      - id: phone-switch
+        title: On a phone the Sheet link reaches the Screen and the Remote
+        devices: [phone]
+        steps:
+          - do: In a signed-in session at computer size, present a set with one song of at least two slides (made first when there is none) and click its first slide; then on the phone, signed out, open the Sheet link and press the three-bar menu at the top left
+            expect: The menu lists Remote and Screen above the reading settings
+          - do: Press Screen
+            expect: The phone shows only the current slide, as the audience sees it
+          - do: Tap the screen, press the menu button, then Remote
+            expect: The sign-in page opens
+          - do: Sign in as the same person
+            expect: The phone lands in the remote for that set, connected, with its slides and End session
 
   - id: sheet-pins
     page: links

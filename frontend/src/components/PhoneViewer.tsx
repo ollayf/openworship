@@ -114,6 +114,7 @@ export function PhoneViewer({
   onPrefsChange,
   onAddSet,
   menuExtra,
+  menuViews,
   bare = false,
   liveSlideId = null,
   liveSlideOcc = 0,
@@ -129,6 +130,7 @@ export function PhoneViewer({
   onAddSet?: () => void;
   /** More of the phone menu, under QR Code (the live link: account, Edit). */
   menuExtra?: ReactNode;
+  menuViews?: ReactNode;
   sets: PhoneSet[];
   /** Stable section keys hidden by the leader, keyed by set id. Those sections
    *  are dropped from the rendered content — the same hiding the presenter does. */
@@ -453,7 +455,7 @@ export function PhoneViewer({
                   (fade + slight zoom + slide from the hamburger). */}
               {menuOpen && (
                 <div
-                  className={`absolute left-0 top-full z-50 mt-1 w-[192px] origin-top-left rounded-2xl border p-4 shadow-xl duration-150 ${
+                  className={`absolute left-0 top-full z-50 mt-1 max-h-[calc(100dvh-4rem)] w-[192px] origin-top-left overflow-y-auto rounded-2xl border p-4 shadow-xl duration-150 ${
                     menuClosing
                       ? "animate-out fade-out-0 zoom-out-95 slide-out-to-top-2 fill-mode-forwards"
                       : "animate-in fade-in-0 zoom-in-95 slide-in-from-top-2"
@@ -464,6 +466,7 @@ export function PhoneViewer({
                   }`}
                   style={{ fontFamily: "'Space Mono', monospace", fontSize: "1rem" }}
                 >
+                  {menuViews && <div className="mb-4">{menuViews}</div>}
                   <ViewerSettings
                     prefs={prefs}
                     setPrefs={setPrefs}
