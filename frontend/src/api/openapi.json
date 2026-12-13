@@ -2008,6 +2008,75 @@
         }
       }
     },
+    "/api/live/{live_id}/release": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Release",
+        "operationId": "release_api_live__live_id__release_post",
+        "parameters": [
+          {
+            "name": "live_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Live Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeatIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/live/{live_id}/control": {
       "post": {
         "tags": [
@@ -4694,6 +4763,29 @@
         ],
         "title": "JoinOut"
       },
+      "LinkCodes": {
+        "properties": {
+          "projection": {
+            "type": "string",
+            "title": "Projection"
+          },
+          "sheet": {
+            "type": "string",
+            "title": "Sheet"
+          },
+          "join": {
+            "type": "string",
+            "title": "Join"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projection",
+          "sheet",
+          "join"
+        ],
+        "title": "LinkCodes"
+      },
       "ListenIn": {
         "properties": {
           "topic": {
@@ -5391,13 +5483,17 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Channel"
+          },
+          "codes": {
+            "$ref": "#/components/schemas/LinkCodes"
           }
         },
         "type": "object",
         "required": [
           "set",
           "live",
-          "channel"
+          "channel",
+          "codes"
         ],
         "title": "ScreenView"
       },
@@ -5413,13 +5509,17 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Channel"
+          },
+          "codes": {
+            "$ref": "#/components/schemas/LinkCodes"
           }
         },
         "type": "object",
         "required": [
           "set",
           "live",
-          "channel"
+          "channel",
+          "codes"
         ],
         "title": "SessionView"
       },

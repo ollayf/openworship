@@ -27,7 +27,6 @@ check((await page.locator("body").innerText()).includes(live.projection_url.spli
 const S = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const screen = await S.newPage();
 await screen.goto(live.projection_url, { waitUntil: "networkidle" });
-await screen.getByRole("button", { name: /close/i }).click().catch(() => {});
 await page.getByText("First slide words").first().waitFor({ timeout: 15000 }).catch(() => {});
 await page.screenshot({ path: out + "s8-remote-controls.png" });
 

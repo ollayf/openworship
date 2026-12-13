@@ -35,6 +35,11 @@ def beat(live_id: uuid.UUID, body: BeatIn, db: Db, user: CurrentUser) -> LiveOut
     return service.beat(db, user, live_id, body.device)
 
 
+@router.post("/live/{live_id}/release", response_model=LiveOut)
+def release(live_id: uuid.UUID, body: BeatIn, db: Db, user: CurrentUser) -> LiveOut:
+    return service.release(db, user, live_id, body.device)
+
+
 @router.post("/live/{live_id}/control", response_model=LiveOut)
 def control(live_id: uuid.UUID, body: ControlIn, db: Db, user: CurrentUser) -> LiveOut:
     return service.control(db, user, live_id, body)

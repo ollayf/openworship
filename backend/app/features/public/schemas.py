@@ -33,16 +33,24 @@ class PublicLive(BaseModel):
     state: LiveState
 
 
+class LinkCodes(BaseModel):
+    projection: str
+    sheet: str
+    join: str
+
+
 class ScreenView(BaseModel):
     set: PublicSet
     live: PublicLive
     channel: dict[str, Any]
+    codes: LinkCodes
 
 
 class SessionView(BaseModel):
     set: PublicSet
     live: PublicLive
     channel: dict[str, Any]
+    codes: LinkCodes
 
 
 class PreviewView(BaseModel):

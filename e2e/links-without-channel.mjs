@@ -56,7 +56,6 @@ await laptop.getByText("Morning has broken").first().click();
 
 const screen = await cutOff({ width: 1440, height: 900 });
 await screen.goto(base + path(live.projection_url), { waitUntil: "networkidle" });
-await screen.getByRole("button", { name: "Close", exact: true }).click({ timeout: 15000 });
 const sheet = await cutOff({ width: 390, height: 844 });
 await sheet.goto(base + path(live.sheet_url), { waitUntil: "networkidle" });
 await untilBody(sheet, "Praise for the singing");

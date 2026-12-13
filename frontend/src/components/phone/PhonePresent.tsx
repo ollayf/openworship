@@ -72,6 +72,9 @@ import { useNoAccount } from "@/lib/no-account";
 import { useIsSignedIn } from "@/lib/authStore";
 import { useRemote } from "@/lib/remote-client";
 import { useControl } from "@/lib/live-control";
+import { codeOf } from "@/lib/phone-views";
+import { ViewMenu } from "@/components/PhoneViews";
+import { useGoToView, useViewEntries } from "@/hooks/use-phone-views";
 import { SESSION_ENDED, VISITOR_LINE } from "@/lib/live-words";
 import {
   EndSessionButton,
@@ -461,7 +464,8 @@ function RemoteView({ gatheringId }: { gatheringId: string }) {
       <PhoneScreen
         header={
           <PhoneBackHeader
-            back="/"
+            back={null}
+            lead={<RemoteMenu />}
             title={<GatheringTitle gatheringId={gatheringId} />}
             actions={<DisconnectButton />}
           />
@@ -479,7 +483,8 @@ function RemoteView({ gatheringId }: { gatheringId: string }) {
   // underneath, Disconnect on the right. Before that: Present, like the tab.
   const header = showControls ? (
     <PhoneBackHeader
-      back="/"
+      back={null}
+      lead={<RemoteMenu />}
       title={<GatheringTitle gatheringId={gatheringId} />}
       actions={
         <>
@@ -501,6 +506,18 @@ function RemoteView({ gatheringId }: { gatheringId: string }) {
       )}
     </PhoneScreen>
   );
+}
+
+function RemoteMenu() {
+  const projection = codeOf(useControl((s) => s.projectionUrl));
+  const sheet = codeOf(useControl((s) => s.sheetUrl));
+  const join = codeOf(useControl((s) => s.joinUrl));
+  const codes = projection && sheet && join ? { projection, sheet, join } : null;
+  const entries = useViewEntries("remote", codes, true);
+  const goTo = useGoToView((e) => {
+    if (e.key !== "home") useRemote.getState().stop();
+  });
+  return <ViewMenu entries={entries} onPick={goTo} />;
 }
 
 /** Before a screen connects: the screen link to open on the TV's device. */

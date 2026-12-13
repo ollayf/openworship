@@ -3,6 +3,7 @@ import { ApiError, get } from "@/api/client";
 import type { PublicSet } from "@/api/types";
 import { listen, readWhileDown, type ChannelAccess } from "@/adapters/live-channel";
 import { MEDIA_LINK_REFRESH_MS } from "@/lib/media-links";
+import type { ViewCodes } from "@/lib/phone-views";
 
 export type FollowStatus = "loading" | "not-found" | "ready";
 
@@ -10,6 +11,7 @@ export type PublicFollowView = {
   set: PublicSet;
   live?: { seq: number; state: Record<string, unknown> | object } | null;
   channel: Record<string, unknown>;
+  codes?: ViewCodes | null;
 };
 
 export function usePublicFollow(path: string) {

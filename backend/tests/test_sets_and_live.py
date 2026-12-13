@@ -554,3 +554,81 @@ def test_a_controlling_device_is_given_the_sessions_push_channel(ada):
     ada.post(f"/api/live/{live['id']}/end")
     ended = ada.get(f"/api/live/{live['id']}").json()
     assert ended["channel"] is None
+
+
+def test_a_phone_that_releases_its_place_frees_it_at_once(ada):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
+    ada.post(f"/api/sets/{s['id']}/live", json=PHONE)
+    url = f"/api/live/{live['id']}/release"
+    freed = ada.post(url, json={"device": PHONE["device"]})
+    assert freed.status_code == 200 and freed.json()["held"] == ["computer"]
+    assert freed.json()["ended_at"] is None
+    assert ada.post(f"/api/sets/{s['id']}/live", json=PHONE2).json()["control"] == "yes"
+    gone = ada.post(f"/api/live/{live['id']}/beat", json={"device": PHONE["device"]}).json()
+    assert gone["control"] == "no"
+    laptop = ada.post(f"/api/live/{live['id']}/beat", json={"device": LAPTOP["device"]}).json()
+    assert laptop["control"] == "yes"
+
+
+def test_releasing_changes_nothing_else(ada):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
+    ada.post(f"/api/sets/{s['id']}/live", json=PHONE)
+    ada.put(
+        f"/api/live/{live['id']}/state",
+        json={"seq": 1, "device": PHONE["device"], "state": {"slideId": "s1"}},
+    )
+    before = ada.get(f"/api/live/{live['id']}").json()
+    ada.post(f"/api/live/{live['id']}/release", json={"device": PHONE["device"]})
+    after = ada.get(f"/api/live/{live['id']}").json()
+    for key in ("seq", "state", "operator_id", "last_change_at", "ended_at", "projection_code"):
+        assert after[key] == before[key]
+    assert after["held"] == ["computer"]
+
+
+def test_releasing_a_place_not_held_or_twice_succeeds_quietly(ada):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
+    url = f"/api/live/{live['id']}/release"
+    nobody = ada.post(url, json={"device": PHONE["device"]})
+    assert nobody.status_code == 200 and nobody.json()["held"] == ["computer"]
+    ada.post(f"/api/sets/{s['id']}/live", json=PHONE)
+    assert ada.post(url, json={"device": PHONE["device"]}).status_code == 200
+    again = ada.post(url, json={"device": PHONE["device"]})
+    assert again.status_code == 200 and again.json()["held"] == ["computer"]
+
+
+def test_releasing_an_ended_session_answers_as_the_beat_does(ada):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=PHONE).json()
+    ada.post(f"/api/live/{live['id']}/end")
+    url = f"/api/live/{live['id']}/release"
+    released = ada.post(url, json={"device": PHONE["device"]})
+    beat = ada.post(f"/api/live/{live['id']}/beat", json={"device": PHONE["device"]})
+    assert released.status_code == beat.status_code == 200
+    assert released.json()["control"] == beat.json()["control"] == "no"
+    assert released.json()["ended_at"] is not None
+
+
+def test_only_a_member_may_release_a_place(ada, ben, client):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=PHONE).json()
+    url = f"/api/live/{live['id']}/release"
+    assert ben.post(url, json={"device": PHONE["device"]}).status_code == 404
+    assert client.post(url, json={"device": PHONE["device"]}).status_code == 401
+    assert ada.post(url, json={"device": "short"}).status_code == 422
+    assert ada.get(f"/api/live/{live['id']}").json()["held"] == ["phone"]
+
+
+def test_each_public_view_gives_the_sessions_other_codes(ada, client):
+    s, _ = make_set(ada)
+    live = ada.post(f"/api/sets/{s['id']}/live", json=LAPTOP).json()
+    codes = {
+        "projection": live["projection_code"],
+        "sheet": live["sheet_code"],
+        "join": live["join_code"],
+    }
+    assert client.get(f"/api/public/screens/{codes['projection']}").json()["codes"] == codes
+    assert client.get(f"/api/public/sheet/{codes['sheet']}").json()["codes"] == codes
+    assert client.get(f"/api/public/live/{codes['join']}").json()["codes"] == codes

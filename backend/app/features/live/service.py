@@ -234,6 +234,17 @@ def beat(db: Session, user: User, live_id: uuid.UUID, device: str) -> LiveOut:
     return out(db, session, control="yes", content=content)
 
 
+def release(db: Session, user: User, live_id: uuid.UUID, device: str) -> LiveOut:
+    session = _load(db, user, live_id)
+    if session.ended_at is not None:
+        return out(db, session, control="no")
+    db.refresh(session, with_for_update=True)
+    controls = session.controls or {}
+    session.controls = {k: v for k, v in controls.items() if v.get("device") != device}
+    db.commit()
+    return out(db, session, control="no")
+
+
 def control(db: Session, user: User, live_id: uuid.UUID, want: ControlIn) -> LiveOut:
     session = _load(db, user, live_id)
     if session.ended_at is not None:

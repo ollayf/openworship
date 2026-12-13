@@ -20,6 +20,42 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function PhoneViewsEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 13, 2026</div>
+
+      <div className={sectionCls}>Remote, Screen and Sheet on one phone</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          On a phone or tablet, the three-bar menu at the top left switches between the Remote, the
+          Screen and the Sheet of the Set being presented. The Sheet link and the Projection link
+          both open the Screen and the Sheet
+        </FeatureItem>
+        <FeatureItem>
+          Remote asks you to sign in first, and shows only to someone who may present the Set
+        </FeatureItem>
+        <FeatureItem>
+          Leaving the Remote for the Screen or the Sheet gives up control at once, so another phone
+          can take over without being asked. The session keeps running
+        </FeatureItem>
+        <FeatureItem>
+          On the Screen the menu button shows when you tap and hides again after 3 seconds, so a
+          phone connected to a TV shows only the slide
+        </FeatureItem>
+      </ul>
+
+      <div className={sectionCls}>The Projection link opens straight on the slide</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          No box to close first, and the page no longer goes full screen by itself. A video slide
+          asks for one tap before it plays
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
 export function SheetAndProjectionLinksEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">

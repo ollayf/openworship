@@ -95,6 +95,7 @@ export function PhoneTitleHeader({ title, actions }: { title: ReactNode; actions
 /** A pushed screen's header: the back button, the title, actions on the right. */
 export function PhoneBackHeader({
   back,
+  lead,
   title,
   actions,
   border = true,
@@ -102,6 +103,7 @@ export function PhoneBackHeader({
   /** Where Back goes (a path with its search, e.g. "/?tab=catalogue");
    *  null for no Back. */
   back: string | null;
+  lead?: ReactNode;
   title: ReactNode;
   actions?: ReactNode;
   border?: boolean;
@@ -122,6 +124,7 @@ export function PhoneBackHeader({
           <ArrowUpLeft className="h-5 w-5" />
         </Link>
       )}
+      {lead}
       <div className="min-w-0 flex-1">{title}</div>
       {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
     </header>
