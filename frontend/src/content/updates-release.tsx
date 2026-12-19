@@ -58,6 +58,14 @@ export function PhoneViewsEntry() {
           asks for one tap before it plays
         </FeatureItem>
       </ul>
+
+      <div className={sectionCls}>Output opens with an ad blocker on</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          Some ad blockers stopped the Output window from opening, so pressing Output did nothing.
+          Output now opens in a tab when its window is stopped
+        </FeatureItem>
+      </ul>
     </li>
   );
 }
