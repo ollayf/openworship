@@ -1,11 +1,11 @@
 import { test, expect } from "./uat-fixture.mjs";
-import { signIn } from "./sign-in.mjs";
+import { COMPUTER, signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const photo = new URL("../../e2e/photo.png", import.meta.url).pathname;
 
 async function newItem(page, uat, kind, title) {
-  await uat.open("/");
+  await uat.open("/", page);
   await page.getByRole("button", { name: "New", exact: true }).last().click();
   await page.getByRole("menuitem", { name: kind }).click();
   await page.waitForURL(/\/set\//);
@@ -33,7 +33,7 @@ async function presentNewSet(page, uat, items) {
   const main = page.getByRole("main");
   const cardOf = (inside) =>
     inside.locator("xpath=ancestor::div[contains(@class,'rounded-3xl')][1]");
-  await uat.open("/");
+  await uat.open("/", page);
   await expect(main.getByText(items[0][0]).first()).toBeVisible({ timeout: 15000 });
   const presentLinks = () =>
     main
@@ -87,9 +87,6 @@ async function openSignedOut(browser, testInfo, address) {
   });
   const screen = await ctx.newPage();
   await screen.goto(address);
-  const notice = screen.getByRole("alertdialog", { name: "Connect a screen" });
-  await notice.getByRole("button", { name: "Close" }).click();
-  await expect(notice).toHaveCount(0);
   return { ctx, screen };
 }
 
@@ -173,9 +170,13 @@ test("projection-link", async ({ page, uat, browser }, testInfo) => {
       },
     );
     await uat.check(
-      "→ It shows the current slide, lyrics only, with no chords and no controls",
+      "→ It opens straight on the current slide, lyrics only, with no chords, no controls and no box over it, and does not go full screen",
       screen.getByText(/morning light is breaking/i),
-      () => showsOnly(screen, "Morning light is breaking", [/\b[GC]\b/, /Verse 1/i]),
+      async () => {
+        await showsOnly(screen, "Morning light is breaking", [/\b[GC]\b/, /Verse 1/i]);
+        await expect(screen.getByRole("alertdialog")).toHaveCount(0);
+        expect(await screen.evaluate(() => document.fullscreenElement)).toBeNull();
+      },
     );
 
     const pictureSection = page.locator('section[id^="set-section-"]').filter({ hasText: picture });
@@ -267,10 +268,6 @@ test("projection-link~screen-address", async ({ page, uat, browser }, testInfo) 
         await showsOnly(screen, "Still the river runs", [/Quiet night/i]);
         const same = await ctx.newPage();
         await same.goto(link);
-        await same
-          .getByRole("alertdialog", { name: "Connect a screen" })
-          .getByRole("button", { name: "Close" })
-          .click();
         await expect(same.locator("body")).toContainText("Still the river runs", {
           ignoreCase: true,
         });
@@ -291,5 +288,90 @@ test("projection-link~screen-address", async ({ page, uat, browser }, testInfo) 
   } finally {
     await endIfLive(page);
     if (ctx) await ctx.close().catch(() => {});
+  }
+});
+
+test("projection-link~phone-menu", async ({ page: phone, uat, browser }, testInfo) => {
+  test.setTimeout(180000);
+  const id = stamp();
+  const song = `Menu Song ${id}`;
+  const use = testInfo.project.use || {};
+  const deskCtx = await browser.newContext({
+    baseURL: use.baseURL,
+    ...COMPUTER,
+  });
+  const desk = await deskCtx.newPage();
+  await signIn(uat, 0, desk);
+  const menu = phone.getByRole("button", { name: "Menu", exact: true });
+  const tap = () => phone.touchscreen.tap(195, 600);
+  try {
+    await uat.act(
+      "In a signed-in session at computer size, present a set with one song of at least two slides (made first when there is none) and click its first slide; then on the phone, signed out, open the Projection link",
+      phone.locator("body"),
+      async () => {
+        await makeSong(desk, uat, song, "[Verse 1]\nRiver of mercy\n\n[Chorus 1]\nOcean of grace");
+        await presentNewSet(desk, uat, [[song, "song"]]);
+        await desk.getByRole("button", { name: /^River of mercy/ }).click();
+        await desk.waitForLoadState("networkidle");
+        const { link } = await copyProjectionLink(desk);
+        await desk.keyboard.press("Escape");
+        await phone.goto(link);
+      },
+    );
+    await uat.check(
+      "→ The phone shows only the current slide, with no box and no buttons",
+      phone.getByText(/river of mercy/i),
+      async (el) => {
+        await expect(el).toBeVisible({ timeout: 15000 });
+        await expect(phone.getByRole("alertdialog")).toHaveCount(0);
+        await expect(phone.getByRole("button")).toHaveCount(0);
+      },
+    );
+
+    await uat.act("Tap the screen", phone.locator("body"), () => tap());
+    await uat.check("→ A three-bar menu button shows at the top left", menu, async (el) => {
+      await expect(el).toBeVisible();
+      const box = await el.boundingBox();
+      expect(box.x).toBeLessThan(80);
+      expect(box.y).toBeLessThan(80);
+    });
+
+    await uat.act("Wait 3 seconds without touching the phone", phone.locator("body"), () =>
+      expect(menu).toHaveCount(0, { timeout: 5000 }),
+    );
+    await uat.check("→ The menu button is gone", phone.locator("body"), () =>
+      expect(menu).toHaveCount(0),
+    );
+
+    await uat.act("Tap the screen, then press the menu button", phone.locator("body"), async () => {
+      await tap();
+      await menu.click();
+    });
+    await uat.check(
+      "→ The menu lists Remote and Sheet",
+      phone.getByRole("button", { name: "Sheet", exact: true }),
+      async (el) => {
+        await expect(el).toBeVisible();
+        await expect(phone.getByRole("button", { name: "Remote", exact: true })).toBeVisible();
+        await expect(phone.getByRole("button", { name: "Home", exact: true })).toHaveCount(0);
+      },
+    );
+
+    await uat.act("Press Sheet", phone.getByRole("button", { name: "Sheet", exact: true }));
+    await uat.check(
+      "→ The phone shows the whole set with its section labels, the current slide marked",
+      phone.getByRole("button", { name: "Pin Verse 1" }),
+      async (el) => {
+        await expect(el).toBeVisible({ timeout: 15000 });
+        await expect(phone).toHaveURL(/\/sheet\//);
+        await expect(phone.getByText("Ocean of grace")).toBeVisible();
+        await expect(phone.locator('[aria-current="true"]').first()).toContainText(
+          "River of mercy",
+        );
+      },
+    );
+  } finally {
+    await endIfLive(desk);
+    await deskCtx.close().catch(() => {});
   }
 });

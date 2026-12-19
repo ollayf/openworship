@@ -1,5 +1,5 @@
 import { test, expect } from "./uat-fixture.mjs";
-import { signIn } from "./sign-in.mjs";
+import { COMPUTER, signIn } from "./sign-in.mjs";
 
 const stamp = () => Date.now().toString(36);
 const DESKTOP = { width: 1440, height: 900 };
@@ -106,16 +106,13 @@ async function signedOutPage(browser, testInfo, size) {
     deviceScaleFactor: size ? 1 : use.deviceScaleFactor,
     isMobile: size ? false : use.isMobile,
     hasTouch: size ? false : use.hasTouch,
-    userAgent: size ? undefined : use.userAgent,
+    userAgent: size ? COMPUTER.userAgent : use.userAgent,
   });
   return { ctx, page: await ctx.newPage() };
 }
 
 async function openProjection(screen, address) {
   await screen.goto(address);
-  const notice = screen.getByRole("alertdialog", { name: "Connect a screen" });
-  await notice.getByRole("button", { name: "Close" }).click();
-  await expect(notice).toHaveCount(0);
 }
 
 async function endSession(page) {
@@ -284,11 +281,7 @@ test("share", async ({ page, uat, browser }, testInfo) => {
         await sheet.reload();
         await expect(sheet.getByText(ENDED, { exact: true })).toBeVisible({ timeout: 15000 });
         await screen.reload();
-        const notice = screen.getByRole("alertdialog", { name: "Connect a screen" });
-        const ended = screen.getByText(PROJECTION_ENDED);
-        await expect(notice.or(ended).first()).toBeVisible({ timeout: 15000 });
-        if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
-        await expect(ended).toBeVisible({ timeout: 15000 });
+        await expect(screen.getByText(PROJECTION_ENDED)).toBeVisible({ timeout: 15000 });
       },
     );
   } finally {

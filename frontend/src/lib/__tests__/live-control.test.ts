@@ -30,7 +30,7 @@ import {
   takeControl,
   useControl,
 } from "@/lib/live-control";
-import { remoteStatus } from "@/lib/remote-client";
+import { remoteStatus, useRemote } from "@/lib/remote-client";
 import { REQUEST_TIMEOUT_MS, startLiveReporting } from "@/lib/live-report";
 import { slotFor } from "@/lib/device";
 import type { Gathering } from "@/lib/types";
@@ -90,6 +90,7 @@ let startAnswer: string;
 let offline: boolean;
 let refuse: boolean;
 let hang: boolean;
+let gates: Record<string, Promise<void> | undefined>;
 const calls: { method: string; url: string; body: Record<string, unknown> | undefined }[] = [];
 
 beforeEach(() => {
@@ -99,6 +100,7 @@ beforeEach(() => {
   offline = false;
   refuse = false;
   hang = false;
+  gates = {};
   startAnswer = "yes";
   server = { seq: 0, state: {} };
   setMeta.set(G, { version: 1, entryPairs: [["a", "entry-a"]], live: null });
@@ -112,6 +114,7 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, url, body });
+      if (gates[url]) await gates[url];
       if (offline) throw new TypeError("Failed to fetch");
       if (hang) {
         return new Promise((_, reject) =>
@@ -507,10 +510,9 @@ describe("Set changes and the end", () => {
 });
 
 describe("slots and the phone remote", () => {
-  it("tablets and phones take the phone slot", () => {
-    expect(slotFor(false, false)).toBe("computer");
-    expect(slotFor(true, false)).toBe("phone");
-    expect(slotFor(false, true)).toBe("phone");
+  it("a phone or tablet takes the phone slot, whatever its layout; a computer the computer slot", () => {
+    expect(slotFor(false)).toBe("computer");
+    expect(slotFor(true)).toBe("phone");
   });
 
   it("a phone goes straight to the controls when a computer is presenting", () => {
@@ -528,5 +530,81 @@ describe("slots and the phone remote", () => {
       "connected",
     );
     expect(remoteStatus({ role: "ended", held: [], screens: 0 }, "connected", false)).toBe("idle");
+  });
+});
+
+describe("leaving the phone remote", () => {
+  const releases = () => calls.filter((c) => c.url === `/api/live/${LIVE}/release`);
+
+  it("frees the phone's place on the server at once", async () => {
+    useRemote.getState().start(G);
+    await settle();
+    const start = calls.find((c) => c.url === `/api/sets/${G}/live`)!;
+    expect(start.body).toMatchObject({ slot: "phone" });
+    useRemote.getState().stop();
+    await settle();
+    expect(releases()).toHaveLength(1);
+    expect(releases()[0]).toMatchObject({ method: "POST", body: { device: start.body!.device } });
+    expect(useControl.getState().role).toBe("off");
+    await settle(BEAT_MS * 3);
+    expect(beats().length).toBe(0);
+  });
+
+  it("leaves at once even when the server cannot be reached", async () => {
+    useRemote.getState().start(G);
+    await settle();
+    offline = true;
+    useRemote.getState().stop();
+    expect(useControl.getState().role).toBe("off");
+    expect(useRemote.getState().status).toBe("idle");
+    await settle(BEAT_MS * 3);
+    expect(releases()).toHaveLength(1);
+  });
+
+  it("a release still on its way is answered before the next claim is sent", async () => {
+    useRemote.getState().start(G);
+    await settle();
+    let answer!: () => void;
+    gates[`/api/live/${LIVE}/release`] = new Promise((r) => (answer = r));
+    useRemote.getState().stop();
+    useRemote.getState().start(G);
+    await settle(1000);
+    const order = () =>
+      calls.filter((c) => c.method === "POST" && !c.url.endsWith("/beat")).map((c) => c.url);
+    expect(order()).toEqual([`/api/sets/${G}/live`, `/api/live/${LIVE}/release`]);
+    answer();
+    await settle();
+    expect(order()).toEqual([
+      `/api/sets/${G}/live`,
+      `/api/live/${LIVE}/release`,
+      `/api/sets/${G}/live`,
+    ]);
+    expect(useControl.getState().role).toBe("control");
+  });
+
+  it("Cancel before the start has answered frees the place once it answers", async () => {
+    let answer!: () => void;
+    gates[`/api/sets/${G}/live`] = new Promise((r) => (answer = r));
+    useRemote.getState().start(G);
+    await settle();
+    const device = calls.find((c) => c.url === `/api/sets/${G}/live`)!.body!.device;
+    useRemote.getState().stop();
+    await settle();
+    expect(releases()).toHaveLength(0);
+    answer();
+    await settle();
+    expect(releases()).toHaveLength(1);
+    expect(releases()[0].body).toEqual({ device });
+    expect(useControl.getState().role).toBe("off");
+    await settle(BEAT_MS * 3);
+    expect(beats()).toHaveLength(0);
+  });
+
+  it("a computer leaving Present sends nothing", async () => {
+    present(G, "computer");
+    await settle();
+    leave();
+    await settle(BEAT_MS * 3);
+    expect(releases()).toHaveLength(0);
   });
 });

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { hapticRhythm } from "./haptics";
-import { leave, present, useControl, type ControlState } from "./live-control";
+import { present, release, useControl, type ControlState } from "./live-control";
 
 export type RemoteStatus = "idle" | "connecting" | "waiting" | "connected" | "denied";
 
@@ -56,7 +56,7 @@ export const useRemote = create<RemoteStore>((set, get) => ({
   },
   stop: () => {
     const wasConnected = get().status === "connected";
-    leave();
+    release();
     set({ status: "idle", gatheringId: null, proceeded: false, screens: 0, reconnecting: false });
     if (wasConnected) hapticRhythm("disconnect");
   },

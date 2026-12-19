@@ -20,6 +20,56 @@ export function FeatureItem({ children }: { children: ReactNode }) {
 const sectionCls = "mt-8 text-xl";
 const subCls = "mono mt-5 text-xs uppercase tracking-wider opacity-80";
 
+export function PhoneViewsEntry() {
+  return (
+    <li className="border-t border-[var(--brand-white)]/20 pt-8">
+      <div className="text-2xl">December 13, 2026</div>
+
+      <div className={sectionCls}>Remote, Screen and Sheet on one phone</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          On a phone or tablet, the three-bar menu at the top left switches between the Remote, the
+          Screen and the Sheet of the Set being presented. The Sheet link and the Projection link
+          both open the Screen and the Sheet
+        </FeatureItem>
+        <FeatureItem>
+          Signed out, Remote asks you to sign in first. Signed in, it shows only to someone who may
+          present the Set
+        </FeatureItem>
+        <FeatureItem>
+          Leaving the Remote for the Screen or the Sheet gives up control at once, so another phone
+          can take over without being asked. The Live session keeps running
+        </FeatureItem>
+        <FeatureItem>
+          A tablet, or a phone held sideways, gets Present as its Remote, with the same menu in
+          place of Home. It controls as a phone, never in the computer&rsquo;s place, and leaving
+          Present gives up control at once
+        </FeatureItem>
+        <FeatureItem>
+          On the Screen the menu button shows when you tap and hides again after 3 seconds, so a
+          phone connected to a TV shows only the Slide
+        </FeatureItem>
+      </ul>
+
+      <div className={sectionCls}>The Projection link opens straight on the Slide</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          No box to close first, and the page no longer goes full screen by itself. A video Slide
+          asks for one tap before it plays
+        </FeatureItem>
+      </ul>
+
+      <div className={sectionCls}>Output opens with an ad blocker on</div>
+      <ul className="mt-2 space-y-1">
+        <FeatureItem>
+          Some ad blockers stopped the Output window from opening, so pressing Output did nothing.
+          Output now opens in a tab when its window is stopped
+        </FeatureItem>
+      </ul>
+    </li>
+  );
+}
+
 export function SheetAndProjectionLinksEntry() {
   return (
     <li className="border-t border-[var(--brand-white)]/20 pt-8">

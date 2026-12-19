@@ -389,6 +389,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/{live_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release */
+        post: operations["release_api_live__live_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/live/{live_id}/control": {
         parameters: {
             query?: never;
@@ -1305,6 +1322,15 @@ export interface components {
             /** May Control */
             may_control: boolean;
         };
+        /** LinkCodes */
+        LinkCodes: {
+            /** Projection */
+            projection: string;
+            /** Sheet */
+            sheet: string;
+            /** Join */
+            join: string;
+        };
         /** ListenIn */
         ListenIn: {
             /** Topic */
@@ -1573,6 +1599,7 @@ export interface components {
             channel: {
                 [key: string]: unknown;
             };
+            codes: components["schemas"]["LinkCodes"];
         };
         /** SessionView */
         SessionView: {
@@ -1582,6 +1609,7 @@ export interface components {
             channel: {
                 [key: string]: unknown;
             };
+            codes: components["schemas"]["LinkCodes"];
         };
         /** SetCreate */
         SetCreate: {
@@ -2875,6 +2903,43 @@ export interface operations {
         };
     };
     beat_api_live__live_id__beat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                live_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_api_live__live_id__release_post: {
         parameters: {
             query?: never;
             header?: {

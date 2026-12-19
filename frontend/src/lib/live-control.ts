@@ -67,6 +67,8 @@ let refreshing = false;
 let startFailed = false;
 let pushes: { topic: string; listener: Listener } | null = null;
 let listening = false;
+let releasing: Promise<void> = Promise.resolve();
+let starting: Promise<LiveOut | null> | null = null;
 
 function clearTimer() {
   if (timer) clearTimeout(timer);
@@ -263,11 +265,14 @@ function endHere(gatheringId: string) {
 }
 
 async function start(id: number, take = false) {
+  await releasing;
   const s = useControl.getState();
   if (id !== run || !s.gatheringId) return;
   const gatheringId = s.gatheringId;
   try {
-    const out = await startLive(gatheringId, { device: deviceId(), slot: s.slot, take });
+    const request = startLive(gatheringId, { device: deviceId(), slot: s.slot, take });
+    starting = request.catch(() => null);
+    const out = await request;
     if (id !== run) return;
     failures = 0;
     setOnline(true, id);
@@ -389,10 +394,27 @@ export function justWatch() {
 
 export function leave() {
   run += 1;
+  starting = null;
   clearTimer();
   stopPushes();
   dropQueuedReports();
   useControl.setState({ ...IDLE });
+}
+
+export function release() {
+  const { liveId } = useControl.getState();
+  const pending = liveId ? null : starting;
+  if (liveId || pending) {
+    const device = deviceId();
+    const before = releasing;
+    releasing = (async () => {
+      await before;
+      const id = liveId ?? (await pending)?.id;
+      if (!id) return;
+      await timed((signal) => post(`/live/${id}/release`, { device }, { signal })).catch(() => {});
+    })();
+  }
+  leave();
 }
 
 export async function endSession(): Promise<void> {

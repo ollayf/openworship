@@ -13,6 +13,8 @@ import { usePublicFollow } from "@/hooks/use-public-follow";
 import { useFollowerSets } from "@/hooks/use-follower-sets";
 import { FollowerMessage } from "@/components/FollowerViewer";
 import { PhoneViewer } from "@/components/PhoneViewer";
+import { ViewEntryButtons } from "@/components/PhoneViews";
+import { useGoToView, useHandheld, useViewEntries } from "@/hooks/use-phone-views";
 
 export const Route = createFileRoute("/live/$code")({
   head: () => ({
@@ -86,6 +88,9 @@ function SessionFollower({ code, signedIn }: { code: string; signedIn: boolean }
     `/public/live/${encodeURIComponent(code)}`,
   );
   const { sets, hiddenBySet, arrangementsBySet } = useFollowerSets(view?.set);
+  const handheld = useHandheld();
+  const views = useViewEntries("sheet", view?.codes ?? null, handheld);
+  const goTo = useGoToView();
   const title = view?.set.title ?? null;
   useEffect(() => {
     document.title = title || "Set";
@@ -110,6 +115,7 @@ function SessionFollower({ code, signedIn }: { code: string; signedIn: boolean }
         liveSlideId={liveSlide.id}
         liveSlideOcc={liveSlide.occ}
         pins
+        menuViews={views.length ? <ViewEntryButtons entries={views} onPick={goTo} /> : undefined}
       />
       {!signedIn && (
         <Link

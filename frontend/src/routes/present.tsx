@@ -30,8 +30,10 @@ import { SongTemplateEditor } from "@/components/SongTemplateEditor";
 import { ScriptureTemplateEditor } from "@/components/ScriptureTemplateEditor";
 import { BackgroundEditor } from "@/components/BackgroundEditor";
 import { ShareGatheringDialog } from "@/components/ShareGatheringDialog";
-import { canDrive, leave, present, useControl } from "@/lib/live-control";
+import { canDrive, leave, present, release, useControl } from "@/lib/live-control";
 import { slotFor } from "@/lib/device";
+import { ViewMenu } from "@/components/PhoneViews";
+import { useGoToView, useHandheld, useLiveCodes, useViewEntries } from "@/hooks/use-phone-views";
 import { OUTPUT_OFFLINE } from "@/lib/live-words";
 import { notify } from "@/lib/notice";
 import { isLiveNow } from "@/lib/live-session";
@@ -485,9 +487,12 @@ function Presenter() {
   const activeGatheringId = activeGathering?.id ?? null;
   useEffect(() => {
     if (!activeGatheringId) return;
-    present(activeGatheringId, slotFor(false));
+    present(activeGatheringId, slotFor());
   }, [activeGatheringId, isSignedIn]);
-  useEffect(() => () => leave(), []);
+  useEffect(() => () => (slotFor() === "phone" ? release() : leave()), []);
+  const handheld = useHandheld();
+  const views = useViewEntries("remote", useLiveCodes(), handheld);
+  const goToView = useGoToView();
   useEffect(() => shareStageSets(), []);
   const controlRole = useControl((s) => s.role);
   const controlOnline = useControl((s) => s.online);
@@ -799,7 +804,12 @@ function Presenter() {
       notify(OUTPUT_OFFLINE);
       return;
     }
-    window.open("/output", "_blank", "noopener,noreferrer,popup,width=1280,height=720");
+    if (window.open("/output", "_blank", "popup,width=1280,height=720")) return;
+    const tab = document.createElement("a");
+    tab.href = "/output";
+    tab.target = "_blank";
+    tab.rel = "noopener noreferrer";
+    tab.click();
   };
 
   // Where the set editor should return to when opened from here.
@@ -838,14 +848,18 @@ function Presenter() {
       <header className="sticky top-0 z-30 border-b border-foreground bg-background">
         <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-4 px-6 py-4">
           <div className="flex shrink-0 items-center gap-2 justify-self-start">
-            <Link
-              to="/"
-              className="pill flex h-10 w-10 items-center justify-center bg-foreground text-background transition hover:opacity-90"
-              title="Home"
-              aria-label="Home"
-            >
-              <House className="h-5 w-5" />
-            </Link>
+            {handheld ? (
+              <ViewMenu entries={views} onPick={goToView} />
+            ) : (
+              <Link
+                to="/"
+                className="pill flex h-10 w-10 items-center justify-center bg-foreground text-background transition hover:opacity-90"
+                title="Home"
+                aria-label="Home"
+              >
+                <House className="h-5 w-5" />
+              </Link>
+            )}
             <button
               onClick={() => setSidebarOpen((v) => !v)}
               className="rounded-full p-2 transition hover:bg-muted"

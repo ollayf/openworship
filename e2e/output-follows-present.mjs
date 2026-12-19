@@ -32,6 +32,24 @@ const shows = async (words) => {
   return (await output.locator("body").innerText()).includes(words);
 };
 check(await shows("Morning first words"), "the Output button opens an Output window that shows the live slide");
+check(await output.evaluate(() => window.opener === null), "the Output window cannot reach back into Present");
+await output.evaluate(() => {
+  window.__pause = 0;
+  let last = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    window.__pause = Math.max(window.__pause, now - last);
+    last = now;
+  }, 20);
+});
+await present.waitForTimeout(200);
+await present.evaluate(() => {
+  const end = performance.now() + 1000;
+  while (performance.now() < end) {}
+});
+await present.waitForTimeout(200);
+const pause = await output.evaluate(() => Math.round(window.__pause));
+check(pause < 500, `the Output window keeps running while Present is busy for a second (its longest pause was ${pause} ms)`);
 
 await present.keyboard.press("ArrowRight");
 check(await shows("Morning last words"), "→ moves Output to the next slide without Output being touched");

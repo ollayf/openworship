@@ -167,7 +167,7 @@ describe("Present's arrow keys on a computer", () => {
 });
 
 describe("Present's Output button", () => {
-  it("opens Output in a window of its own, so it can sit beside Present and stay in view", async () => {
+  const pressOutput = async (opened: object | null) => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     vi.stubGlobal("IntersectionObserver", Watcher);
     vi.stubGlobal("ResizeObserver", Watcher);
@@ -176,8 +176,14 @@ describe("Present's Output button", () => {
       addEventListener() {},
       removeEventListener() {},
     }));
-    const open = vi.fn();
+    const open = vi.fn(() => opened);
     vi.stubGlobal("open", open);
+    const tabs: { href: string | null; target: string; rel: string[] }[] = [];
+    const followed = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      tabs.push({ href: this.getAttribute("href"), target: this.target, rel: this.rel.split(" ") });
+    });
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
@@ -185,14 +191,27 @@ describe("Present's Output button", () => {
     await act(async () => root.render(<Present />));
     const button = document.querySelector<HTMLButtonElement>('button[aria-label="Output"]')!;
     await act(async () => button.click());
-    expect(open).toHaveBeenCalledTimes(1);
-    const [url, target, features] = open.mock.calls[0];
-    expect([url, target]).toEqual(["/output", "_blank"]);
-    expect(String(features).split(",")).toEqual(
-      expect.arrayContaining(["noopener", "noreferrer", "popup"]),
-    );
     act(() => root.unmount());
     host.remove();
+    followed.mockRestore();
     vi.unstubAllGlobals();
+    return { open, tabs };
+  };
+
+  it("opens Output in a window of its own, so it can sit beside Present and stay in view", async () => {
+    const { open, tabs } = await pressOutput({});
+    expect(open).toHaveBeenCalledTimes(1);
+    const [url, target, features] = open.mock.calls[0] as unknown as string[];
+    expect([url, target]).toEqual(["/output", "_blank"]);
+    expect(String(features).split(",")).toContain("popup");
+    expect(tabs).toEqual([]);
+  });
+
+  it("still opens Output, in a tab, when the browser or an ad blocker cancels the window", async () => {
+    const { open, tabs } = await pressOutput(null);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(tabs).toHaveLength(1);
+    expect([tabs[0].href, tabs[0].target]).toEqual(["/output", "_blank"]);
+    expect(tabs[0].rel).toEqual(expect.arrayContaining(["noopener", "noreferrer"]));
   });
 });
