@@ -804,7 +804,12 @@ function Presenter() {
       notify(OUTPUT_OFFLINE);
       return;
     }
-    window.open("/output", "_blank", "noopener,noreferrer,popup,width=1280,height=720");
+    if (window.open("/output", "_blank", "popup,width=1280,height=720")) return;
+    const tab = document.createElement("a");
+    tab.href = "/output";
+    tab.target = "_blank";
+    tab.rel = "noopener noreferrer";
+    tab.click();
   };
 
   // Where the set editor should return to when opened from here.

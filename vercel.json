@@ -17,6 +17,17 @@
       "excludeFiles": "{.vercel/**,.github/**,agents-workspace/**,docs/**,e2e/**,frontend/**,backend/.data/**,backend/.venv/**,backend/.pytest_cache/**,backend/.ruff_cache/**,backend/tests/**,backend/scripts/**,backend/migrations/**,**/.env*,*.json,*.md,*.lock,*.toml}"
     }
   },
+  "headers": [
+    {
+      "source": "/output",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
